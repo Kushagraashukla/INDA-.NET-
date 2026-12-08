@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Domain layer: no project references and no package references (ADR-02, layer rules). -->
+  <PropertyGroup>
+    <RootNamespace>Inventory.Domain</RootNamespace>
+  </PropertyGroup>
+</Project>
