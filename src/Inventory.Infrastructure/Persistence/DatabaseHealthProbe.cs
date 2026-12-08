@@ -6,9 +6,8 @@ namespace Inventory.Infrastructure.Persistence;
 
 /// <summary>
 /// Opens the same read-write connection the application uses (pragmas included) and runs a
-/// trivial query. EF Core's <c>CanConnectAsync</c> is not used: for SQLite it reported false for
-/// an existing, healthy database once the pragma interceptor was attached, and it does not
-/// exercise the runtime read-write connection anyway.
+/// trivial query. EF Core's <c>CanConnectAsync</c> is not used: for SQLite it only opens a
+/// read-only connection, which does not prove the database is usable for writes.
 /// </summary>
 internal sealed class DatabaseHealthProbe(InventoryDbContext dbContext) : IDatabaseHealthProbe
 {

@@ -36,4 +36,17 @@ public sealed class SqliteConnectionStringsTests
         Assert.Contains("synchronous = FULL", text, StringComparison.Ordinal);
         Assert.Contains("busy_timeout = 5000", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Read_only_connections_get_per_connection_pragmas_but_do_not_set_the_journal_mode()
+    {
+        using var readOnly = new SqliteConnection($"Data Source={DatabaseFile};Mode=ReadOnly");
+        using var readWrite = new SqliteConnection(SqliteConnectionStrings.ForRuntime(DatabaseFile));
+
+        var readOnlyText = SqlitePragmaInterceptor.CommandTextFor(readOnly);
+        Assert.Contains("foreign_keys = ON", readOnlyText, StringComparison.Ordinal);
+        Assert.DoesNotContain("journal_mode", readOnlyText, StringComparison.Ordinal);
+
+        Assert.Contains("journal_mode = WAL", SqlitePragmaInterceptor.CommandTextFor(readWrite), StringComparison.Ordinal);
+    }
 }
