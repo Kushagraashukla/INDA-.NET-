@@ -63,6 +63,7 @@ public static class DependencyInjection
         services.AddScoped<IAdministrationData, AdministrationData>();
         services.AddScoped<IBackupStore, SqliteBackupStore>();
         services.AddScoped<IListQueryData, ListQueryData>();
+        services.AddScoped<IDetailQueryData, DetailQueryData>();
         services.AddScoped<IOrganizationData, OrganizationData>();
         services.AddScoped<IPersonnelData, PersonnelData>();
         services.AddScoped<IIdentityData, IdentityData>();

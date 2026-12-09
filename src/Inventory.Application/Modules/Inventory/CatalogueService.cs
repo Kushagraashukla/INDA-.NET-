@@ -104,9 +104,14 @@ public sealed class CatalogueService(
     /// Adds a serialized item to the register in <c>PENDING</c> charge status; it is taken on
     /// charge by posting its receipt/opening document (Transactions).
     /// </summary>
-    public async Task<Guid> RegisterSerializedItemAsync(Guid itemTypeId, string serialNumber, string? remarks, CancellationToken cancellationToken)
+    /// <remarks>
+    /// Allowed to catalogue managers, and — for receiving existing catalogue items — to anyone who may
+    /// create documents in <paramref name="receivingUnitId"/>. That path registers serial numbers only;
+    /// it never creates or changes item types or categories.
+    /// </remarks>
+    public async Task<Guid> RegisterSerializedItemAsync(Guid itemTypeId, string serialNumber, string? remarks, CancellationToken cancellationToken, Guid? receivingUnitId = null)
     {
-        await access.DemandInstallationWideAsync(PermissionCatalog.CatalogueManage, cancellationToken).ConfigureAwait(false);
+        await DemandRegistrationAsync(receivingUnitId, cancellationToken).ConfigureAwait(false);
         var itemType = await RequireActiveItemTypeAsync(itemTypeId, cancellationToken).ConfigureAwait(false);
         Guard.Rule(itemType.IsSerialized, "inv.serialized_item.type", $"Item type '{itemType.ItemCode}' is not serialized.");
 
@@ -145,10 +150,11 @@ public sealed class CatalogueService(
         return identifier.Id;
     }
 
+    /// <remarks>Same authorization as <see cref="RegisterSerializedItemAsync"/> (lot numbers arrive with a receipt).</remarks>
     public async Task<Guid> CreateLotAsync(CreateLot command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
-        await access.DemandInstallationWideAsync(PermissionCatalog.CatalogueManage, cancellationToken).ConfigureAwait(false);
+        await DemandRegistrationAsync(command.ReceivingUnitId, cancellationToken).ConfigureAwait(false);
         var itemType = await RequireActiveItemTypeAsync(command.ItemTypeId, cancellationToken).ConfigureAwait(false);
         Guard.Rule(itemType.IsLotTracked, "inv.lot.type", $"Item type '{itemType.ItemCode}' is not lot-tracked.");
         Guard.Rule(command.ExpiryDate is null || command.ManufactureDate is null || command.ExpiryDate >= command.ManufactureDate,
@@ -169,6 +175,25 @@ public sealed class CatalogueService(
         data.Add(lot);
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return lot.Id;
+    }
+
+    /// <summary>Catalogue managers always; otherwise document makers of the receiving unit (serials and lots only).</summary>
+    private async Task DemandRegistrationAsync(Guid? receivingUnitId, CancellationToken cancellationToken)
+    {
+        if (receivingUnitId is not { } unitId)
+        {
+            await access.DemandInstallationWideAsync(PermissionCatalog.CatalogueManage, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        try
+        {
+            await access.DemandInstallationWideAsync(PermissionCatalog.CatalogueManage, cancellationToken).ConfigureAwait(false);
+        }
+        catch (AccessDeniedException)
+        {
+            await access.DemandAsync(PermissionCatalog.DocumentCreate, unitId, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     /// <summary>Records an authorized holding (entitlement); periods for one unit and item type may not overlap.</summary>

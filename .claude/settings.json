@@ -1,0 +1,19 @@
+{
+  "enabledPlugins": {
+    "microsoft-docs@claude-plugins-official": true,
+    "context7@claude-plugins-official": true,
+    "code-review@claude-plugins-official": true,
+    "code-simplifier@claude-plugins-official": true,
+    "security-guidance@claude-plugins-official": true,
+    "dotnet-agent-kit@dotnet-agent-kit": true
+  },
+  "extraKnownMarketplaces": {
+    "dotnet-agent-kit": {
+      "source": {
+        "source": "github",
+        "repo": "codewithmukesh/dotnet-agent-kit",
+        "ref": "8a45240877e59bba6420a6d03992f5893d52ccfd"
+      }
+    }
+  }
+}

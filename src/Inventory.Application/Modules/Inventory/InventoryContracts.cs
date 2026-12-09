@@ -15,7 +15,8 @@ public sealed record CreateItemType(
     Guid UnitOfMeasureValueId,
     bool IsControlled);
 
-public sealed record CreateLot(Guid ItemTypeId, string LotNumber, DateOnly? ManufactureDate, DateOnly? ExpiryDate, string? Remarks);
+/// <summary>New lot; <see cref="ReceivingUnitId"/> lets a document maker of that unit register it while receiving.</summary>
+public sealed record CreateLot(Guid ItemTypeId, string LotNumber, DateOnly? ManufactureDate, DateOnly? ExpiryDate, string? Remarks, Guid? ReceivingUnitId = null);
 
 public sealed record SetAuthorization(
     Guid UnitId,

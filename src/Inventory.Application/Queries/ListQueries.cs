@@ -47,7 +47,8 @@ public sealed record CategoryListItem(Guid Id, Guid? ParentCategoryId, string Ca
 
 public sealed record ItemTypeListItem(Guid Id, Guid CategoryId, string ItemCode, string Nomenclature, string TrackingModeCode, bool IsLotTracked, bool IsConsumable, bool IsControlled, bool IsActive);
 
-public sealed record DocumentListItem(Guid Id, string DocumentKindCode, string DocumentNumber, Guid UnitId, string StatusCode, DateTime EffectiveAt, Guid MakerUserId, DateTime? PostedAt, Guid? FromStoreId, Guid? ToStoreId, Guid? ReversesDocumentId);
+/// <summary><see cref="MakerName"/> is the maker's display name, visible only to readers of the record's unit.</summary>
+public sealed record DocumentListItem(Guid Id, string DocumentKindCode, string DocumentNumber, Guid UnitId, string StatusCode, DateTime EffectiveAt, Guid MakerUserId, DateTime? PostedAt, Guid? FromStoreId, Guid? ToStoreId, Guid? ReversesDocumentId, string? MakerName = null);
 
 public sealed record DocumentLineItem(Guid Id, int LineNo, Guid ItemTypeId, Guid? SerializedItemId, Guid? LotId, int Quantity, Guid? PersonId, Guid? TeamId, Guid? RelatedLineId, int? QuantityReturned, int? QuantityExpended, int? CasesDeposited, string? LineRemarks);
 
@@ -57,7 +58,8 @@ public sealed record AssignmentListItem(Guid Id, string AssignmentNumber, string
 
 public sealed record PeriodListItem(Guid Id, Guid UnitId, DateOnly StartDate, DateOnly EndDate, string StatusCode, DateTime? ClosedAt);
 
-public sealed record ApprovalRequestListItem(Guid Id, string ActionCode, string SubjectType, Guid SubjectId, string SubjectReference, Guid ScopeUnitId, Guid MakerUserId, string StatusCode, DateTime SubmittedAt, DateTime? CompletedAt);
+/// <summary><see cref="MakerName"/> is the requester's display name, visible only to approvers of the request's unit.</summary>
+public sealed record ApprovalRequestListItem(Guid Id, string ActionCode, string SubjectType, Guid SubjectId, string SubjectReference, Guid ScopeUnitId, Guid MakerUserId, string StatusCode, DateTime SubmittedAt, DateTime? CompletedAt, string? MakerName = null);
 
 public sealed record InspectionListItem(Guid Id, string InspectionNumber, Guid InspectionTypeId, Guid UnitId, Guid? StoreId, DateTime InspectedAt, string StatusCode);
 
@@ -214,11 +216,12 @@ public sealed class ListQueries(IListQueryData data, IAccessControl access)
         return await data.DocumentsAsync(filter, Validate(page), cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>A document with its lines; needs <c>inv.stock.view</c> on the document's unit.</summary>
+    /// <summary>A document with its lines; needs <c>inv.stock.view</c>, <c>trx.document.create</c>, <c>asg.manage</c> or <c>apr.decide</c> on the document's unit.</summary>
     public async Task<DocumentDetail> DocumentAsync(Guid documentId, CancellationToken cancellationToken)
     {
         var detail = Guard.Found(await data.DocumentAsync(documentId, cancellationToken).ConfigureAwait(false), "Document", documentId);
-        await DemandAnyAsync([PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.AssignmentManage],
+        // Approvers of the unit may read the record they are asked to decide (read-only).
+        await DemandAnyAsync([PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.AssignmentManage, PermissionCatalog.ApprovalDecide],
             p => access.DemandAsync(p, detail.Document.UnitId, cancellationToken)).ConfigureAwait(false);
         return detail;
     }

@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- WPF desktop client (ADR-14 option A): an HTTP client of the local API on 127.0.0.1.
+       It references no backend project and never opens the database. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>Inventory.Desktop</RootNamespace>
+    <AssemblyName>Inventory.Desktop</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- WithCulture=false: "Strings.hi.json" must stay in the main assembly, not become a "hi" satellite. -->
+    <EmbeddedResource Include="Localization\Strings.*.json" WithCulture="false" LogicalName="Inventory.Desktop.Localization.%(Filename)%(Extension)" />
+    <Content Include="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <Resource Include="Assets\AppIcon.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Inventory.Desktop.Tests" />
+  </ItemGroup>
+</Project>

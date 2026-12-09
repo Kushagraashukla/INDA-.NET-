@@ -1,0 +1,278 @@
+using System.Text.Json;
+
+namespace Inventory.Desktop.Api;
+
+/// <summary>
+/// Typed access to every API route the client uses (see docs/design/API_UI_MAPPING.md). One method
+/// per route; no business rule is re-implemented here — the API enforces all of them.
+/// </summary>
+public sealed class InventoryApi(ApiClient client)
+{
+    private static string Id(Guid id) => id.ToString("D");
+
+    // ---- Health, setup and session ----
+    public Task<HealthResponse> HealthAsync(CancellationToken ct) => client.GetAsync<HealthResponse>("api/health", ct);
+
+    public Task<SetupStatusResponse> SetupStatusAsync(CancellationToken ct) => client.GetAsync<SetupStatusResponse>("api/setup", ct);
+
+    public Task<SetupCompleted> SetUpAsync(InitialSetup command, CancellationToken ct) => client.PostAsync<SetupCompleted>("api/setup", command, ct);
+
+    public Task<LoginResponse> SignInAsync(string username, string password, CancellationToken ct) =>
+        client.PostAsync<LoginResponse>("api/session", new LoginRequest(username, password), ct);
+
+    public Task SignOutAsync(CancellationToken ct) => client.DeleteAsync("api/session", ct);
+
+    public Task ChangePasswordAsync(string currentPassword, string newPassword, CancellationToken ct) =>
+        client.PostAsync("api/session/password", new ChangePasswordRequest(currentPassword, newPassword), ct);
+
+    // ---- Identity ----
+    public Task<Page<UserListItem>> UsersAsync(ListQuery q, CancellationToken ct) => client.GetAsync<Page<UserListItem>>(ApiClient.WithQuery("api/users", q), ct);
+
+    public Task<IdResponse> CreateUserAsync(CreateUser command, CancellationToken ct) => client.PostAsync<IdResponse>("api/users", command, ct);
+
+    public Task ResetPasswordAsync(Guid userId, string temporaryPassword, CancellationToken ct) =>
+        client.PostAsync($"api/users/{Id(userId)}/password-reset", new { temporaryPassword }, ct);
+
+    public Task SetUserStatusAsync(Guid userId, string statusCode, CancellationToken ct) =>
+        client.PutAsync($"api/users/{Id(userId)}/status", new { statusCode }, ct);
+
+    public Task<IReadOnlyList<RoleGrantListItem>> RoleGrantsAsync(Guid userId, CancellationToken ct) =>
+        client.GetAsync<IReadOnlyList<RoleGrantListItem>>($"api/users/{Id(userId)}/grants", ct);
+
+    public Task<Page<RoleListItem>> RolesAsync(ListQuery q, CancellationToken ct) => client.GetAsync<Page<RoleListItem>>(ApiClient.WithQuery("api/roles", q), ct);
+
+    public Task<IdResponse> CreateRoleAsync(CreateRole command, CancellationToken ct) => client.PostAsync<IdResponse>("api/roles", command, ct);
+
+    public Task GrantPermissionAsync(Guid roleId, string permissionCode, CancellationToken ct) =>
+        client.PostAsync($"api/roles/{Id(roleId)}/permissions", new { permissionCode }, ct);
+
+    public Task RevokePermissionAsync(Guid roleId, string permissionCode, CancellationToken ct) =>
+        client.DeleteAsync($"api/roles/{Id(roleId)}/permissions/{Uri.EscapeDataString(permissionCode)}", ct);
+
+    public Task<IReadOnlyList<PermissionListItem>> PermissionsAsync(CancellationToken ct) => client.GetAsync<IReadOnlyList<PermissionListItem>>("api/permissions", ct);
+
+    public Task<IdResponse> GrantRoleAsync(GrantRole command, CancellationToken ct) => client.PostAsync<IdResponse>("api/role-grants", command, ct);
+
+    public Task EndRoleGrantAsync(Guid grantId, DateOnly date, CancellationToken ct) => client.PostAsync($"api/role-grants/{Id(grantId)}/end", new { date }, ct);
+
+    // ---- Organization ----
+    public Task<IReadOnlyList<LevelTypeListItem>> LevelTypesAsync(CancellationToken ct) => client.GetAsync<IReadOnlyList<LevelTypeListItem>>("api/organization/level-types", ct);
+
+    public Task<IReadOnlyList<UnitListItem>> UnitsAsync(CancellationToken ct) => client.GetAsync<IReadOnlyList<UnitListItem>>("api/organization/units", ct);
+
+    public Task<IdResponse> CreateUnitAsync(CreateUnit command, CancellationToken ct) => client.PostAsync<IdResponse>("api/organization/units", command, ct);
+
+    public Task<IReadOnlyList<LocationListItem>> LocationsAsync(CancellationToken ct) => client.GetAsync<IReadOnlyList<LocationListItem>>("api/organization/locations", ct);
+
+    public Task<IdResponse> CreateLocationAsync(CreateLocation command, CancellationToken ct) => client.PostAsync<IdResponse>("api/organization/locations", command, ct);
+
+    public Task<Page<StoreListItem>> StoresAsync(ListQuery q, CancellationToken ct) => client.GetAsync<Page<StoreListItem>>(ApiClient.WithQuery("api/organization/stores", q), ct);
+
+    public Task<IdResponse> CreateStoreAsync(CreateStore command, CancellationToken ct) => client.PostAsync<IdResponse>("api/organization/stores", command, ct);
+
+    public Task<Page<AppointmentListItem>> AppointmentsAsync(ListQuery q, CancellationToken ct) =>
+        client.GetAsync<Page<AppointmentListItem>>(ApiClient.WithQuery("api/organization/appointments", q), ct);
+
+    // ---- Personnel ----
+    public Task<Page<PersonListItem>> PersonnelAsync(ListQuery q, CancellationToken ct) => client.GetAsync<Page<PersonListItem>>(ApiClient.WithQuery("api/personnel", q), ct);
+
+    public Task<IdResponse> RegisterPersonAsync(RegisterPerson command, CancellationToken ct) => client.PostAsync<IdResponse>("api/personnel", command, ct);
+
+    public Task<IdResponse> StartPostingAsync(StartPosting command, CancellationToken ct) => client.PostAsync<IdResponse>("api/personnel/postings", command, ct);
+
+    // ---- Catalogue and stock ----
+    public Task<IReadOnlyList<CategoryListItem>> CategoriesAsync(CancellationToken ct) => client.GetAsync<IReadOnlyList<CategoryListItem>>("api/catalogue/categories", ct);
+
+    public Task<Page<ItemTypeListItem>> ItemTypesAsync(ListQuery q, CancellationToken ct) => client.GetAsync<Page<ItemTypeListItem>>(ApiClient.WithQuery("api/catalogue/item-types", q), ct);
+
+    public Task<IdResponse> RegisterSerializedItemAsync(SerializedItemRequest request, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<IdResponse>("api/catalogue/serialized-items", request, ct, idempotencyKey);
+
+    public Task<IdResponse> CreateLotAsync(CreateLot command, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<IdResponse>("api/catalogue/lots", command, ct, idempotencyKey);
+
+    public Task<IReadOnlyList<HoldingView>> StoreHoldingsAsync(Guid storeId, CancellationToken ct) =>
+        client.GetAsync<IReadOnlyList<HoldingView>>($"api/stock/stores/{Id(storeId)}/holdings", ct);
+
+    public Task<IReadOnlyList<StockPositionLine>> StoreStockPositionAsync(Guid storeId, CancellationToken ct) =>
+        client.GetAsync<IReadOnlyList<StockPositionLine>>($"api/stock/stores/{Id(storeId)}/position", ct);
+
+    public Task<IReadOnlyList<StockPositionLine>> OwnedStockPositionAsync(Guid unitId, CancellationToken ct) =>
+        client.GetAsync<IReadOnlyList<StockPositionLine>>($"api/stock/units/{Id(unitId)}/position", ct);
+
+    // ---- Transaction documents ----
+    public Task<Page<DocumentListItem>> DocumentsAsync(ListQuery q, CancellationToken ct) => client.GetAsync<Page<DocumentListItem>>(ApiClient.WithQuery("api/documents", q), ct);
+
+    public Task<DocumentDetail> DocumentAsync(Guid id, CancellationToken ct) => client.GetAsync<DocumentDetail>($"api/documents/{Id(id)}", ct);
+
+    public Task<DocumentCreated> CreateDocumentAsync(CreateDocument command, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<DocumentCreated>("api/documents", command, ct, idempotencyKey);
+
+    public Task<SubmissionResult> SubmitDocumentAsync(Guid id, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<SubmissionResult>($"api/documents/{Id(id)}/submit", null, ct, idempotencyKey);
+
+    public Task ReviseDocumentAsync(Guid id, CancellationToken ct) => client.PostAsync($"api/documents/{Id(id)}/revise", null, ct);
+
+    public Task CancelDocumentAsync(Guid id, string reason, CancellationToken ct) => client.PostAsync($"api/documents/{Id(id)}/cancel", new ReasonRequest(reason), ct);
+
+    public Task<Page<PeriodListItem>> PeriodsAsync(ListQuery q, CancellationToken ct) => client.GetAsync<Page<PeriodListItem>>(ApiClient.WithQuery("api/periods", q), ct);
+
+    // ---- Assignments and approvals ----
+    public Task<Page<AssignmentListItem>> AssignmentsAsync(ListQuery q, CancellationToken ct) => client.GetAsync<Page<AssignmentListItem>>(ApiClient.WithQuery("api/assignments", q), ct);
+
+    public Task<AssignmentCreated> IssueAsync(IssueOnAssignment command, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<AssignmentCreated>("api/assignments", command, ct, idempotencyKey);
+
+    public Task<DocumentCreated> CreateReturnAsync(Guid assignmentId, ReturnRequest request, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<DocumentCreated>($"api/assignments/{Id(assignmentId)}/returns", request, ct, idempotencyKey);
+
+    public Task<Page<ApprovalRequestListItem>> ApprovalsAsync(ListQuery q, CancellationToken ct) =>
+        client.GetAsync<Page<ApprovalRequestListItem>>(ApiClient.WithQuery("api/approvals", q), ct);
+
+    public Task<IReadOnlyList<Guid>> EligibleApproversAsync(Guid requestId, CancellationToken ct) =>
+        client.GetAsync<IReadOnlyList<Guid>>($"api/approvals/{Id(requestId)}/eligible-approvers", ct);
+
+    public Task<CodeResponse> DecideAsync(Guid requestId, bool approve, string? remarks, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<CodeResponse>($"api/approvals/{Id(requestId)}/decision", new DecisionRequest(approve, remarks), ct, idempotencyKey);
+
+    // ---- Maintenance ----
+    public Task<Page<InspectionListItem>> InspectionsAsync(ListQuery q, CancellationToken ct) =>
+        client.GetAsync<Page<InspectionListItem>>(ApiClient.WithQuery("api/maintenance/inspections", q), ct);
+
+    public Task<Page<DefectListItem>> DefectsAsync(ListQuery q, CancellationToken ct) => client.GetAsync<Page<DefectListItem>>(ApiClient.WithQuery("api/maintenance/defects", q), ct);
+
+    public Task<IdResponse> ReportDefectAsync(ReportDefect command, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<IdResponse>("api/maintenance/defects", command, ct, idempotencyKey);
+
+    public Task<Page<CaseListItem>> CasesAsync(ListQuery q, CancellationToken ct) => client.GetAsync<Page<CaseListItem>>(ApiClient.WithQuery("api/maintenance/cases", q), ct);
+
+    public Task<IdResponse> OpenCaseAsync(OpenCaseRequest request, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<IdResponse>("api/maintenance/cases", request, ct, idempotencyKey);
+
+    public Task AddCaseEntryAsync(Guid caseId, CaseEntryRequest request, CancellationToken ct) => client.PostAsync($"api/maintenance/cases/{Id(caseId)}/entries", request, ct);
+
+    public Task<IdResponse> RequestReturnToServiceAsync(Guid caseId, string remarks, CancellationToken ct) =>
+        client.PostAsync<IdResponse>($"api/maintenance/cases/{Id(caseId)}/return-to-service", new OutcomeRequest(remarks), ct);
+
+    public Task CloseNotRectifiableAsync(Guid caseId, string remarks, CancellationToken ct) =>
+        client.PostAsync($"api/maintenance/cases/{Id(caseId)}/close-not-rectifiable", new OutcomeRequest(remarks), ct);
+
+    // ---- Reconciliation ----
+    public Task<Page<VerificationListItem>> VerificationsAsync(ListQuery q, CancellationToken ct) =>
+        client.GetAsync<Page<VerificationListItem>>(ApiClient.WithQuery("api/reconciliation/verifications", q), ct);
+
+    public Task<Page<DiscrepancyListItem>> DiscrepanciesAsync(ListQuery q, CancellationToken ct) =>
+        client.GetAsync<Page<DiscrepancyListItem>>(ApiClient.WithQuery("api/reconciliation/discrepancies", q), ct);
+
+    public Task AddDiscrepancyNoteAsync(Guid discrepancyId, string text, CancellationToken ct) =>
+        client.PostAsync($"api/reconciliation/discrepancies/{Id(discrepancyId)}/notes", new NoteRequest(text), ct);
+
+    public Task<CodeResponse> ProposeResolutionAsync(Guid discrepancyId, ResolutionRequest request, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<CodeResponse>($"api/reconciliation/discrepancies/{Id(discrepancyId)}/resolution", request, ct, idempotencyKey);
+
+    // ---- Reports ----
+    public Task<Page<ReportListItem>> ReportsAsync(ListQuery q, CancellationToken ct) => client.GetAsync<Page<ReportListItem>>(ApiClient.WithQuery("api/reports", q), ct);
+
+    public Task<ReportGenerated> GenerateReportAsync(GenerateReport command, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<ReportGenerated>("api/reports", command, ct, idempotencyKey);
+
+    public Task<ReportDetails> ReportAsync(Guid id, CancellationToken ct) => client.GetAsync<ReportDetails>($"api/reports/{Id(id)}", ct);
+
+    public Task<ReportGenerated> RegenerateReportAsync(Guid id, string? outputFormat, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<ReportGenerated>($"api/reports/{Id(id)}/regenerate", new RegenerateRequest(outputFormat), ct, idempotencyKey);
+
+    public Task<DownloadedFile> DownloadReportAsync(Guid id, CancellationToken ct) => client.DownloadAsync($"api/reports/{Id(id)}/file", ct);
+
+    // ---- Session profile and detail routes ----
+    public Task<SessionProfile> MeAsync(CancellationToken ct) => client.GetAsync<SessionProfile>("api/session/me", ct);
+
+    public Task<IReadOnlyList<TeamListItem>> TeamsAsync(Guid unitId, CancellationToken ct) => client.GetAsync<IReadOnlyList<TeamListItem>>($"api/personnel/teams?unitId={Id(unitId)}", ct);
+
+    public Task<IReadOnlyList<AssignmentLineView>> AssignmentLinesAsync(Guid assignmentId, CancellationToken ct) =>
+        client.GetAsync<IReadOnlyList<AssignmentLineView>>($"api/assignments/{Id(assignmentId)}/lines", ct);
+
+    public Task<ApprovalRequestDetail> ApprovalRequestAsync(Guid id, CancellationToken ct) => client.GetAsync<ApprovalRequestDetail>($"api/approvals/{Id(id)}", ct);
+
+    public Task<IReadOnlyList<ApprovalRuleListItem>> ApprovalRulesAsync(CancellationToken ct) => client.GetAsync<IReadOnlyList<ApprovalRuleListItem>>("api/approvals/rules", ct);
+
+    public Task<IdResponse> CreateApprovalRuleAsync(CreateApprovalRule command, CancellationToken ct) => client.PostAsync<IdResponse>("api/approvals/rules", command, ct);
+
+    // ---- Draft editing, reversals and periods ----
+    public Task ReplaceDocumentLinesAsync(Guid id, IReadOnlyList<DocumentLineInput> lines, CancellationToken ct) => client.PutAsync($"api/documents/{Id(id)}/lines", lines, ct);
+
+    public Task<DocumentCreated> CreateReversalAsync(CreateReversal command, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<DocumentCreated>("api/documents/reversals", command, ct, idempotencyKey);
+
+    public Task<IdResponse> CreateNextPeriodAsync(Guid unitId, CancellationToken ct) => client.PostAsync<IdResponse>("api/periods/next", new { unitId }, ct);
+
+    public Task ClosePeriodAsync(Guid periodId, CancellationToken ct) => client.PostAsync($"api/periods/{Id(periodId)}/close", null, ct);
+
+    public Task<IdResponse> RequestPeriodReopenAsync(Guid periodId, CancellationToken ct) => client.PostAsync<IdResponse>($"api/periods/{Id(periodId)}/reopen-request", null, ct);
+
+    // ---- Inspections ----
+    public Task<IReadOnlyList<InspectionTypeListItem>> InspectionTypesAsync(CancellationToken ct) => client.GetAsync<IReadOnlyList<InspectionTypeListItem>>("api/maintenance/inspection-types", ct);
+
+    public Task<IReadOnlyList<TemplateView>> TemplatesAsync(CancellationToken ct) => client.GetAsync<IReadOnlyList<TemplateView>>("api/maintenance/templates", ct);
+
+    public Task<IReadOnlyList<ScheduleListItem>> SchedulesAsync(Guid unitId, CancellationToken ct) => client.GetAsync<IReadOnlyList<ScheduleListItem>>($"api/maintenance/schedules?unitId={Id(unitId)}", ct);
+
+    public Task<InspectionDetail> InspectionAsync(Guid id, CancellationToken ct) => client.GetAsync<InspectionDetail>($"api/maintenance/inspections/{Id(id)}", ct);
+
+    public Task<IdResponse> CreateInspectionAsync(CreateInspection command, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<IdResponse>("api/maintenance/inspections", command, ct, idempotencyKey);
+
+    public Task<IdResponse> RecordInspectionItemAsync(Guid inspectionId, InspectionItemRequest request, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<IdResponse>($"api/maintenance/inspections/{Id(inspectionId)}/items", request, ct, idempotencyKey);
+
+    public Task<CodeResponse> SubmitInspectionAsync(Guid inspectionId, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<CodeResponse>($"api/maintenance/inspections/{Id(inspectionId)}/submit", null, ct, idempotencyKey);
+
+    // ---- Stock checks ----
+    public Task<VerificationDetail> VerificationAsync(Guid id, CancellationToken ct) => client.GetAsync<VerificationDetail>($"api/reconciliation/verifications/{Id(id)}", ct);
+
+    public Task<IdResponse> StartVerificationAsync(VerificationRequest request, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<IdResponse>("api/reconciliation/verifications", request, ct, idempotencyKey);
+
+    public Task<IdResponse> RecordCountAsync(Guid verificationId, CountRequest request, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<IdResponse>($"api/reconciliation/verifications/{Id(verificationId)}/counts", request, ct, idempotencyKey);
+
+    public Task<IReadOnlyList<Guid>> CompleteVerificationAsync(Guid verificationId, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<IReadOnlyList<Guid>>($"api/reconciliation/verifications/{Id(verificationId)}/complete", null, ct, idempotencyKey);
+
+    // ---- Catalogue maintenance ----
+    public Task<IdResponse> CreateCategoryAsync(CreateItemCategory command, CancellationToken ct) => client.PostAsync<IdResponse>("api/catalogue/categories", command, ct);
+
+    public Task<IdResponse> CreateItemTypeAsync(CreateItemType command, CancellationToken ct) => client.PostAsync<IdResponse>("api/catalogue/item-types", command, ct);
+
+    // ---- Administration ----
+    public Task<IReadOnlyList<SettingView>> SettingsAsync(CancellationToken ct) => client.GetAsync<IReadOnlyList<SettingView>>("api/admin/settings", ct);
+
+    public Task SetSettingAsync(string key, string value, CancellationToken ct) => client.PutAsync($"api/admin/settings/{Uri.EscapeDataString(key)}", new { value }, ct);
+
+    public Task<IReadOnlyList<LookupListView>> LookupsAsync(CancellationToken ct) => client.GetAsync<IReadOnlyList<LookupListView>>("api/lookups", ct);
+
+    public Task<IdResponse> CreateLookupValueAsync(CreateLookupValue command, CancellationToken ct) => client.PostAsync<IdResponse>("api/admin/lookup-values", command, ct);
+
+    public Task SetLookupValueActiveAsync(Guid id, bool isActive, CancellationToken ct) => client.PutAsync($"api/admin/lookup-values/{Id(id)}/active", new { isActive }, ct);
+
+    public Task<IReadOnlyDictionary<string, string>> TermsAsync(string language, CancellationToken ct) =>
+        client.GetAsync<IReadOnlyDictionary<string, string>>($"api/terms/{Uri.EscapeDataString(language)}", ct);
+
+    public Task<Page<AuditListItem>> AuditAsync(ListQuery q, CancellationToken ct) => client.GetAsync<Page<AuditListItem>>(ApiClient.WithQuery("api/admin/audit", q), ct);
+
+    public Task<Page<SecurityEventListItem>> SecurityEventsAsync(ListQuery q, CancellationToken ct) =>
+        client.GetAsync<Page<SecurityEventListItem>>(ApiClient.WithQuery("api/admin/security-events", q), ct);
+
+    /// <summary>Holdings-versus-ledger differences (shape kept opaque: the UI shows the count and raw facets).</summary>
+    public Task<IReadOnlyList<JsonElement>> LedgerIntegrityAsync(CancellationToken ct) => client.GetAsync<IReadOnlyList<JsonElement>>("api/admin/ledger-integrity", ct);
+
+    public Task<IReadOnlyList<BackupManifest>> BackupsAsync(CancellationToken ct) => client.GetAsync<IReadOnlyList<BackupManifest>>("api/admin/backups", ct);
+
+    public Task<BackupManifest> CreateBackupAsync(CancellationToken ct, string? idempotencyKey = null) => client.PostAsync<BackupManifest>("api/admin/backups", null, ct, idempotencyKey);
+
+    public Task<BackupVerification> VerifyBackupAsync(string fileName, CancellationToken ct) =>
+        client.PostAsync<BackupVerification>($"api/admin/backups/{Uri.EscapeDataString(fileName)}/verify", null, ct);
+
+    public Task<BackupManifest> RestoreBackupAsync(string fileName, string confirmFileName, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<BackupManifest>("api/admin/backups/restore", new RestoreRequest(fileName, confirmFileName), ct, idempotencyKey);
+}

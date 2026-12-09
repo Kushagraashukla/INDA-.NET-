@@ -1,0 +1,62 @@
+<!-- THE COMMAND LEDGER — restrained dark alternative (optional; not a "tactical" black theme). -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <SolidColorBrush x:Key="Brush.Canvas" Color="#151A17" />
+  <SolidColorBrush x:Key="Brush.Surface" Color="#1C221E" />
+  <SolidColorBrush x:Key="Brush.SurfaceSubtle" Color="#232A25" />
+  <SolidColorBrush x:Key="Brush.SurfaceSunken" Color="#121613" />
+  <SolidColorBrush x:Key="Brush.RowHover" Color="#252D27" />
+  <SolidColorBrush x:Key="Brush.RowSelected" Color="#2B3A2F" />
+  <SolidColorBrush x:Key="Brush.Border" Color="#323B35" />
+  <SolidColorBrush x:Key="Brush.BorderStrong" Color="#4A554D" />
+  <SolidColorBrush x:Key="Brush.InputBorder" Color="#6E786F" />
+
+  <SolidColorBrush x:Key="Brush.Text" Color="#ECE9E0" />
+  <SolidColorBrush x:Key="Brush.TextSecondary" Color="#BCC0B8" />
+  <SolidColorBrush x:Key="Brush.TextTertiary" Color="#9AA097" />
+  <SolidColorBrush x:Key="Brush.TextDisabled" Color="#6A706A" />
+  <SolidColorBrush x:Key="Brush.TextOnPrimary" Color="#FFFFFF" />
+
+  <SolidColorBrush x:Key="Brush.Primary" Color="#3B6A4D" />
+  <SolidColorBrush x:Key="Brush.PrimaryHover" Color="#467A5A" />
+  <SolidColorBrush x:Key="Brush.PrimaryPressed" Color="#2F573F" />
+  <SolidColorBrush x:Key="Brush.PrimaryTint" Color="#24362A" />
+  <SolidColorBrush x:Key="Brush.Link" Color="#9CCBA9" />
+
+  <SolidColorBrush x:Key="Brush.Brass" Color="#C9A55A" />
+  <SolidColorBrush x:Key="Brush.BrassText" Color="#D9B871" />
+  <SolidColorBrush x:Key="Brush.Sage" Color="#8E9D83" />
+  <SolidColorBrush x:Key="Brush.SageTint" Color="#26302A" />
+  <SolidColorBrush x:Key="Brush.Focus" Color="#D9B871" />
+
+  <SolidColorBrush x:Key="Brush.Rail" Color="#101511" />
+  <SolidColorBrush x:Key="Brush.RailHover" Color="#1B241D" />
+  <SolidColorBrush x:Key="Brush.RailActive" Color="#22302A" />
+  <SolidColorBrush x:Key="Brush.RailText" Color="#ECE7DA" />
+  <SolidColorBrush x:Key="Brush.RailTextMuted" Color="#9AA597" />
+  <SolidColorBrush x:Key="Brush.RailDivider" Color="#222C25" />
+  <SolidColorBrush x:Key="Brush.RailAccent" Color="#C9A55A" />
+
+  <SolidColorBrush x:Key="Brush.TopBar" Color="#1A201C" />
+
+  <SolidColorBrush x:Key="Brush.Success" Color="#8FCB9F" />
+  <SolidColorBrush x:Key="Brush.SuccessTint" Color="#1E3326" />
+  <SolidColorBrush x:Key="Brush.SuccessBorder" Color="#3D6B4B" />
+  <SolidColorBrush x:Key="Brush.Warning" Color="#E8C07A" />
+  <SolidColorBrush x:Key="Brush.WarningTint" Color="#36290F" />
+  <SolidColorBrush x:Key="Brush.WarningBorder" Color="#7A5F25" />
+  <SolidColorBrush x:Key="Brush.Danger" Color="#F0A39F" />
+  <SolidColorBrush x:Key="Brush.DangerTint" Color="#3A1D1C" />
+  <SolidColorBrush x:Key="Brush.DangerBorder" Color="#7D3A37" />
+  <SolidColorBrush x:Key="Brush.DangerFill" Color="#9E3A37" />
+  <SolidColorBrush x:Key="Brush.DangerHover" Color="#B6413F" />
+  <SolidColorBrush x:Key="Brush.Info" Color="#A6C6DD" />
+  <SolidColorBrush x:Key="Brush.InfoTint" Color="#1C2A34" />
+  <SolidColorBrush x:Key="Brush.InfoBorder" Color="#3D5A6E" />
+  <SolidColorBrush x:Key="Brush.Neutral" Color="#C4C7BF" />
+  <SolidColorBrush x:Key="Brush.NeutralTint" Color="#262C27" />
+  <SolidColorBrush x:Key="Brush.NeutralBorder" Color="#3F4842" />
+
+  <SolidColorBrush x:Key="Brush.Scrim" Color="#99000000" />
+  <Color x:Key="Color.Shadow">#59000000</Color>
+</ResourceDictionary>

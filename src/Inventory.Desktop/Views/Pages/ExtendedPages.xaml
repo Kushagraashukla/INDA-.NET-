@@ -1,0 +1,449 @@
+<!-- Inspections, inspection recording, stock counts, accounting periods and approval rules. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:l="clr-namespace:Inventory.Desktop.Localization"
+                    xmlns:c="clr-namespace:Inventory.Desktop.Views.Components"
+                    xmlns:p="clr-namespace:Inventory.Desktop.ViewModels.Pages">
+
+  <DataTemplate x:Key="StatusCell3">
+    <c:StatusBadge Status="{Binding Status}" />
+  </DataTemplate>
+
+  <!-- ============================== Inspections ============================== -->
+  <DataTemplate DataType="{x:Type p:InspectionsViewModel}">
+    <DockPanel>
+      <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="0,0,0,12">
+        <Button DockPanel.Dock="Right" Style="{StaticResource Button.Primary}" Command="{Binding RecordCommand}" AutomationProperties.Name="{l:T Inspections.Record}"
+                Visibility="{Binding CanRecord, Converter={StaticResource BoolToVisible}}">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Style="{StaticResource Icon}" Text="&#xE9D5;" Margin="0,0,8,0" />
+            <TextBlock Text="{l:T Inspections.Record}" />
+          </StackPanel>
+        </Button>
+      </DockPanel>
+      <c:StatePanel State="{Binding State}" Error="{Binding LoadError}" RetryCommand="{Binding RefreshCommand}">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="16" />
+            <RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+          <Border Style="{StaticResource Panel.Flush}">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Top" Margin="20,14,20,10">
+                <TextBlock Text="{l:T Inspections.Upcoming}" Style="{StaticResource Text.Subtitle}" />
+                <TextBlock Text="{l:T Inspections.Upcoming.Hint}" Style="{StaticResource Text.Caption}" Margin="0,2,0,0" />
+              </StackPanel>
+              <TextBlock DockPanel.Dock="Top" Text="{l:T Inspections.Upcoming.None}" Style="{StaticResource Text.Secondary}" Margin="20,0,20,12"
+                         Visibility="{Binding Upcoming.Count, Converter={StaticResource EqualsToVisible}, ConverterParameter=0}" />
+              <DataGrid ItemsSource="{Binding Upcoming}" SelectedItem="{Binding SelectedSchedule}" AutomationProperties.Name="{l:T Inspections.Upcoming}">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="{l:T Column.InspectionType}" Binding="{Binding Type}" Width="*" />
+                  <DataGridTextColumn Header="{l:T Facet.Location}" Binding="{Binding Store}" Width="*" />
+                  <DataGridTextColumn Header="{l:T Column.NextDue}" Binding="{Binding NextDue, Converter={StaticResource LocalTime}}" Width="130" />
+                  <DataGridTemplateColumn Header="{l:T Column.Due}" Width="170">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate DataType="{x:Type p:ScheduleRow}">
+                        <Border x:Name="Chip" Padding="7,2" CornerRadius="3" HorizontalAlignment="Left" BorderThickness="1"
+                                Background="{DynamicResource Brush.NeutralTint}" BorderBrush="{DynamicResource Brush.NeutralBorder}">
+                          <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="Glyph" Style="{StaticResource Icon}" Text="&#xE787;" FontSize="11" Margin="0,1,6,0" Foreground="{DynamicResource Brush.Neutral}" />
+                            <TextBlock x:Name="Label" Text="{Binding DueText}" FontSize="{DynamicResource FontSize.Caption}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Neutral}" />
+                          </StackPanel>
+                        </Border>
+                        <DataTemplate.Triggers>
+                          <DataTrigger Binding="{Binding IsDueSoon}" Value="True">
+                            <Setter TargetName="Chip" Property="Background" Value="{DynamicResource Brush.WarningTint}" />
+                            <Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource Brush.WarningBorder}" />
+                            <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+                            <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+                          </DataTrigger>
+                          <DataTrigger Binding="{Binding IsOverdue}" Value="True">
+                            <Setter TargetName="Chip" Property="Background" Value="{DynamicResource Brush.DangerTint}" />
+                            <Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource Brush.DangerBorder}" />
+                            <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                            <Setter TargetName="Glyph" Property="Text" Value="&#xE7BA;" />
+                            <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                          </DataTrigger>
+                        </DataTemplate.Triggers>
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                  <DataGridTemplateColumn Width="150">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <Button Style="{StaticResource Button.Link}" Content="{l:T Inspections.RecordNow}" AutomationProperties.Name="{l:T Inspections.RecordNow}"
+                                Command="{Binding DataContext.RecordForScheduleCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"
+                                Visibility="{Binding DataContext.CanRecord, RelativeSource={RelativeSource AncestorType=DataGrid}, Converter={StaticResource BoolToVisible}}" />
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                </DataGrid.Columns>
+              </DataGrid>
+            </DockPanel>
+          </Border>
+          <Border Grid.Row="2" Style="{StaticResource Panel.Flush}">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Top" Text="{l:T Inspections.Recorded}" Style="{StaticResource Text.Subtitle}" Margin="20,14,20,10" />
+              <DataGrid ItemsSource="{Binding Recorded}" SelectedItem="{Binding SelectedInspection}" AutomationProperties.Name="{l:T Inspections.Recorded}">
+                <DataGrid.InputBindings>
+                  <MouseBinding Gesture="LeftDoubleClick" Command="{Binding OpenCommand}" />
+                  <KeyBinding Key="Enter" Command="{Binding OpenCommand}" />
+                </DataGrid.InputBindings>
+                <DataGrid.Columns>
+                  <DataGridTemplateColumn Header="{l:T Column.Number}" Width="200">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <Button Style="{StaticResource Button.Link}" Content="{Binding Number}" FontFamily="{DynamicResource Font.Mono}" AutomationProperties.Name="{Binding Number}"
+                                Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                  <DataGridTextColumn Header="{l:T Column.When}" Binding="{Binding InspectedAt, Converter={StaticResource LocalTime}}" Width="160" />
+                  <DataGridTextColumn Header="{l:T Facet.Location}" Binding="{Binding Store}" Width="*" />
+                  <DataGridTemplateColumn Header="{l:T Column.Status}" Width="170" CellTemplate="{StaticResource StatusCell3}" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </DockPanel>
+          </Border>
+        </Grid>
+      </c:StatePanel>
+    </DockPanel>
+  </DataTemplate>
+
+  <!-- ============================== One inspection ============================== -->
+  <DataTemplate DataType="{x:Type p:InspectionViewModel}">
+    <c:StatePanel State="{Binding State}" Error="{Binding LoadError}" RetryCommand="{Binding RefreshCommand}">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <StackPanel Margin="0,0,8,8">
+          <c:MessageBar Message="{Binding ActionMessage}" />
+
+          <!-- Step 1: create -->
+          <Border Style="{StaticResource Panel}" Margin="0,0,0,16" Visibility="{Binding IsNew, Converter={StaticResource BoolToVisible}}">
+            <StackPanel>
+              <TextBlock Text="{l:T Inspection.Section.What}" Style="{StaticResource Text.Overline}" Margin="0,0,0,12" />
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <c:FormField Label="{l:T Inspection.Field.Type}" IsRequired="True" Margin="0,0,16,16">
+                  <ComboBox ItemsSource="{Binding Types}" SelectedItem="{Binding Type}" DisplayMemberPath="Name" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Inspection.Field.Type}" />
+                </c:FormField>
+                <c:FormField Grid.Column="1" Label="{l:T Inspection.Field.Template}" Hint="{l:T Inspection.Field.Template.Hint}" Margin="0,0,16,16">
+                  <ComboBox ItemsSource="{Binding Templates}" SelectedItem="{Binding Template}" DisplayMemberPath="Name" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Inspection.Field.Template}" />
+                </c:FormField>
+                <c:FormField Grid.Column="2" Label="{l:T Facet.Location}" Margin="0,0,0,16">
+                  <ComboBox ItemsSource="{Binding Stores}" SelectedItem="{Binding Store}" DisplayMemberPath="Name" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Facet.Location}" />
+                </c:FormField>
+              </Grid>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="200" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <c:FormField Label="{l:T Inspection.Field.Date}" IsRequired="True" Margin="0,0,16,16">
+                  <DatePicker SelectedDate="{Binding InspectedDate}" AutomationProperties.Name="{l:T Inspection.Field.Date}" />
+                </c:FormField>
+                <c:FormField Grid.Column="1" Label="{l:T Workflow.Field.Source}" Margin="0,0,0,16">
+                  <TextBox Text="{Binding SourceReference, UpdateSourceTrigger=PropertyChanged}" MaxLength="100" AutomationProperties.Name="{l:T Workflow.Field.Source}" />
+                </c:FormField>
+              </Grid>
+              <TextBlock Text="{Binding FormError}" Foreground="{DynamicResource Brush.Danger}" FontWeight="SemiBold" Margin="0,0,0,10"
+                         Visibility="{Binding FormError, Converter={StaticResource NullToVisible}}" />
+              <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Command="{Binding CreateCommand}" Content="{l:T Inspection.Create}" />
+            </StackPanel>
+          </Border>
+
+          <!-- Header of an existing inspection -->
+          <Border Style="{StaticResource Panel}" Margin="0,0,0,16" Visibility="{Binding IsNew, Converter={StaticResource BoolToCollapsed}}">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Style="{StaticResource Button.Primary}" Command="{Binding SubmitCommand}" Content="{l:T Inspection.Submit}" VerticalAlignment="Top"
+                      Visibility="{Binding CanEdit, Converter={StaticResource BoolToVisible}}" />
+              <StackPanel>
+                <TextBlock Text="{l:T Inspection.Title}" Style="{StaticResource Text.Overline}" />
+                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                  <TextBlock Text="{Binding Number}" Style="{StaticResource Text.Title}" FontFamily="{DynamicResource Font.Mono}" Margin="0,0,14,0" />
+                  <c:StatusBadge Status="{Binding Status}" />
+                </StackPanel>
+                <TextBlock Text="{Binding Template.Name, FallbackValue=''}" Style="{StaticResource Text.Secondary}" Margin="0,6,0,0" />
+              </StackPanel>
+            </DockPanel>
+          </Border>
+
+          <!-- Step 2: record items with checklist answers -->
+          <Border Style="{StaticResource Panel}" Margin="0,0,0,16" Visibility="{Binding CanEdit, Converter={StaticResource BoolToVisible}}">
+            <StackPanel>
+              <TextBlock Text="{l:T Inspection.Section.Item}" Style="{StaticResource Text.Overline}" Margin="0,0,0,12" />
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="2*" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <c:FormField Label="{l:T Defect.Field.Equipment}" IsRequired="True" Margin="0,0,16,16">
+                  <ComboBox ItemsSource="{Binding Equipment}" SelectedItem="{Binding SelectedEquipment}" DisplayMemberPath="Display" IsTextSearchEnabled="True" TextSearch.TextPath="Serial"
+                            Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Defect.Field.Equipment}" />
+                </c:FormField>
+                <c:FormField Grid.Column="1" Label="{l:T Inspection.Field.Result}" IsRequired="True" Margin="0,0,0,16">
+                  <ComboBox ItemsSource="{Binding Results}" SelectedValue="{Binding Result}" DisplayMemberPath="Label" SelectedValuePath="Code" AutomationProperties.Name="{l:T Inspection.Field.Result}" />
+                </c:FormField>
+              </Grid>
+              <TextBlock Text="{l:T Inspection.Checklist}" Style="{StaticResource Text.Label}" Visibility="{Binding Answers.Count, Converter={StaticResource EqualsToCollapsed}, ConverterParameter=0}" />
+              <ItemsControl ItemsSource="{Binding Answers}" Focusable="False" Margin="0,0,0,12">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="{x:Type p:ChecklistAnswer}">
+                    <Border BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1" Padding="0,8">
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                          <TextBlock>
+                            <Run Text="{Binding Item.ItemNo, Mode=OneWay, StringFormat={}{0}.}" Foreground="{DynamicResource Brush.TextSecondary}" />
+                            <Run Text="{Binding Parameter, Mode=OneWay}" />
+                          </TextBlock>
+                          <TextBlock Text="{l:T Inspection.Mandatory}" Style="{StaticResource Text.Caption}" Foreground="{DynamicResource Brush.BrassText}"
+                                     Visibility="{Binding Item.IsMandatory, Converter={StaticResource BoolToVisible}}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Visibility="{Binding IsText, Converter={StaticResource BoolToCollapsed}}">
+                          <RadioButton Style="{StaticResource Segment}" Content="{l:T Checklist.PASS}" IsChecked="{Binding Code, Converter={StaticResource EqualsTo}, ConverterParameter=PASS}"
+                                       GroupName="{Binding Item.Id}" AutomationProperties.Name="{l:T Checklist.PASS}" />
+                          <RadioButton Style="{StaticResource Segment}" Content="{l:T Checklist.FAIL}" IsChecked="{Binding Code, Converter={StaticResource EqualsTo}, ConverterParameter=FAIL}"
+                                       GroupName="{Binding Item.Id}" AutomationProperties.Name="{l:T Checklist.FAIL}" />
+                          <RadioButton Style="{StaticResource Segment}" Content="{l:T Checklist.NA}" IsChecked="{Binding Code, Converter={StaticResource EqualsTo}, ConverterParameter=NA}"
+                                       GroupName="{Binding Item.Id}" AutomationProperties.Name="{l:T Checklist.NA}"
+                                       Visibility="{Binding AllowsNotApplicable, Converter={StaticResource BoolToVisible}}" />
+                        </StackPanel>
+                        <TextBox Grid.Column="1" Width="320" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Visibility="{Binding IsText, Converter={StaticResource BoolToVisible}}"
+                                 AutomationProperties.Name="{Binding Parameter}" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <c:FormField Label="{l:T Workflow.Field.Remarks}">
+                <TextBox Text="{Binding ItemRemarks, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Workflow.Field.Remarks}" />
+              </c:FormField>
+              <TextBlock Text="{Binding FormError}" Foreground="{DynamicResource Brush.Danger}" FontWeight="SemiBold" Margin="0,0,0,10"
+                         Visibility="{Binding FormError, Converter={StaticResource NullToVisible}}" />
+              <Button Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left" Command="{Binding RecordItemCommand}" Content="{l:T Inspection.RecordItem}" />
+            </StackPanel>
+          </Border>
+
+          <!-- Items recorded -->
+          <Border Style="{StaticResource Panel.Flush}" Visibility="{Binding IsNew, Converter={StaticResource BoolToCollapsed}}">
+            <StackPanel>
+              <TextBlock Text="{l:T Inspection.Items}" Style="{StaticResource Text.Subtitle}" Margin="20,14,20,10" />
+              <TextBlock Text="{l:T Inspection.Items.None}" Style="{StaticResource Text.Secondary}" Margin="20,0,20,14"
+                         Visibility="{Binding Items.Count, Converter={StaticResource EqualsToVisible}, ConverterParameter=0}" />
+              <DataGrid ItemsSource="{Binding Items}" AutomationProperties.Name="{l:T Inspection.Items}">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="{l:T Column.Equipment}" Binding="{Binding Equipment}" Width="2*" />
+                  <DataGridTextColumn Header="{l:T Inspection.Field.Result}" Binding="{Binding Result, Converter={StaticResource StatusText}}" Width="150" />
+                  <DataGridTextColumn Header="{l:T Column.Answers}" Binding="{Binding Answers}" Width="100" />
+                  <DataGridTextColumn Header="{l:T Workflow.Field.Remarks}" Binding="{Binding Remarks}" Width="*" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </c:StatePanel>
+  </DataTemplate>
+
+  <!-- ============================== Stock count ============================== -->
+  <DataTemplate DataType="{x:Type p:StockCountViewModel}">
+    <c:StatePanel State="{Binding State}" Error="{Binding LoadError}" RetryCommand="{Binding RefreshCommand}">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <StackPanel Margin="0,0,8,8">
+          <c:MessageBar Message="{Binding ActionMessage}" />
+          <!-- Start -->
+          <Border Style="{StaticResource Panel}" Margin="0,0,0,16" Visibility="{Binding IsStarted, Converter={StaticResource BoolToCollapsed}}">
+            <StackPanel>
+              <TextBlock Text="{l:T StockCount.Section.Start}" Style="{StaticResource Text.Overline}" Margin="0,0,0,12" />
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <c:FormField Label="{l:T Facet.Location}" IsRequired="True" Margin="0,0,16,16">
+                  <ComboBox ItemsSource="{Binding Stores}" SelectedItem="{Binding Store}" DisplayMemberPath="Name" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Facet.Location}" />
+                </c:FormField>
+                <c:FormField Grid.Column="1" Label="{l:T StockCount.Field.Reference}" Hint="{l:T StockCount.Field.Reference.Hint}" Margin="0,0,0,16">
+                  <TextBox Text="{Binding SourceReference, UpdateSourceTrigger=PropertyChanged}" MaxLength="100" AutomationProperties.Name="{l:T StockCount.Field.Reference}" />
+                </c:FormField>
+              </Grid>
+              <TextBlock Text="{Binding FormError}" Foreground="{DynamicResource Brush.Danger}" FontWeight="SemiBold" Margin="0,0,0,10" Visibility="{Binding FormError, Converter={StaticResource NullToVisible}}" />
+              <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Command="{Binding StartCommand}" Content="{l:T StockCount.Start}" />
+            </StackPanel>
+          </Border>
+
+          <!-- Header -->
+          <Border Style="{StaticResource Panel}" Margin="0,0,0,16" Visibility="{Binding IsStarted, Converter={StaticResource BoolToVisible}}">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Style="{StaticResource Button.Primary}" Command="{Binding CompleteCommand}" Content="{l:T StockCount.Complete}" VerticalAlignment="Top"
+                      Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisible}}" />
+              <StackPanel>
+                <TextBlock Text="{l:T StockCount.Title}" Style="{StaticResource Text.Overline}" />
+                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                  <TextBlock Text="{Binding Number}" Style="{StaticResource Text.Title}" FontFamily="{DynamicResource Font.Mono}" Margin="0,0,14,0" />
+                  <c:StatusBadge Status="{Binding Detail.Verification.StatusCode, FallbackValue=''}" />
+                </StackPanel>
+                <TextBlock Text="{Binding Summary}" Style="{StaticResource Text.Secondary}" Margin="0,6,0,0" />
+              </StackPanel>
+            </DockPanel>
+          </Border>
+
+          <!-- Record a count -->
+          <Border Style="{StaticResource Panel}" Margin="0,0,0,16" Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisible}}">
+            <StackPanel>
+              <TextBlock Text="{l:T StockCount.Section.Count}" Style="{StaticResource Text.Overline}" Margin="0,0,0,4" />
+              <TextBlock Text="{l:T StockCount.Section.Count.Hint}" Style="{StaticResource Text.Caption}" Margin="0,0,0,12" />
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="2*" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="140" />
+                </Grid.ColumnDefinitions>
+                <c:FormField Label="{l:T Line.Item}" IsRequired="True" Margin="0,0,16,16">
+                  <ComboBox ItemsSource="{Binding Items}" SelectedItem="{Binding Item}" DisplayMemberPath="Nomenclature" IsTextSearchEnabled="True" TextSearch.TextPath="Nomenclature"
+                            Tag="{l:T Line.Item.Choose}" AutomationProperties.Name="{l:T Line.Item}" />
+                </c:FormField>
+                <Grid Grid.Column="1" Margin="0,0,16,0">
+                  <c:FormField Label="{l:T Column.Identity}" IsRequired="True" Visibility="{Binding IsSerialized, Converter={StaticResource BoolToVisible}}">
+                    <ComboBox ItemsSource="{Binding Serials}" SelectedItem="{Binding Serial}" DisplayMemberPath="Serial" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Column.Identity}" />
+                  </c:FormField>
+                  <c:FormField Label="{l:T Line.Lot}" IsRequired="True" Visibility="{Binding IsLotTracked, Converter={StaticResource BoolToVisible}}">
+                    <ComboBox ItemsSource="{Binding Lots}" SelectedItem="{Binding Lot}" DisplayMemberPath="Number" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Line.Lot}" />
+                  </c:FormField>
+                </Grid>
+                <c:FormField Grid.Column="2" Label="{l:T StockCount.Field.Counted}" IsRequired="True" Margin="0,0,0,16">
+                  <TextBox Text="{Binding CountedQuantity, UpdateSourceTrigger=PropertyChanged}" MaxLength="7" AutomationProperties.Name="{l:T StockCount.Field.Counted}" />
+                </c:FormField>
+              </Grid>
+              <c:FormField Label="{l:T Workflow.Field.Remarks}">
+                <TextBox Text="{Binding CountRemarks, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Workflow.Field.Remarks}" />
+              </c:FormField>
+              <TextBlock Text="{Binding FormError}" Foreground="{DynamicResource Brush.Danger}" FontWeight="SemiBold" Margin="0,0,0,10" Visibility="{Binding FormError, Converter={StaticResource NullToVisible}}" />
+              <Button Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left" Command="{Binding RecordCountCommand}" Content="{l:T StockCount.Record}" />
+            </StackPanel>
+          </Border>
+
+          <!-- Counts against book -->
+          <Border Style="{StaticResource Panel.Flush}" Visibility="{Binding IsStarted, Converter={StaticResource BoolToVisible}}">
+            <StackPanel>
+              <TextBlock Text="{l:T StockCount.Counts}" Style="{StaticResource Text.Subtitle}" Margin="20,14,20,10" />
+              <TextBlock Text="{l:T StockCount.Counts.None}" Style="{StaticResource Text.Secondary}" Margin="20,0,20,14"
+                         Visibility="{Binding Counts.Count, Converter={StaticResource EqualsToVisible}, ConverterParameter=0}" />
+              <DataGrid ItemsSource="{Binding Counts}" AutomationProperties.Name="{l:T StockCount.Counts}">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="{l:T Column.Item}" Binding="{Binding Item}" Width="2*" />
+                  <DataGridTextColumn Header="{l:T Column.Identity}" Binding="{Binding Identity}" Width="*" />
+                  <DataGridTextColumn Header="{l:T StockCount.Column.Book}" Binding="{Binding Book, Converter={StaticResource Quantity}}" Width="110" />
+                  <DataGridTextColumn Header="{l:T StockCount.Field.Counted}" Binding="{Binding Counted, Converter={StaticResource Quantity}}" Width="110" />
+                  <DataGridTemplateColumn Header="{l:T Column.Difference}" Width="190">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate DataType="{x:Type p:CountRow}">
+                        <StackPanel Orientation="Horizontal">
+                          <TextBlock x:Name="Glyph" Style="{StaticResource Icon}" Text="&#xE73E;" FontSize="12" Margin="0,0,6,0" Foreground="{DynamicResource Brush.Success}" />
+                          <TextBlock x:Name="Text" Text="{Binding DifferenceText}" FontWeight="SemiBold" />
+                        </StackPanel>
+                        <DataTemplate.Triggers>
+                          <DataTrigger Binding="{Binding Matches}" Value="False">
+                            <Setter TargetName="Glyph" Property="Text" Value="&#xE7BA;" />
+                            <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+                            <Setter TargetName="Text" Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+                          </DataTrigger>
+                        </DataTemplate.Triggers>
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                  <DataGridTextColumn Header="{l:T Workflow.Field.Remarks}" Binding="{Binding Remarks}" Width="*" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </c:StatePanel>
+  </DataTemplate>
+
+  <!-- ============================== Accounting periods ============================== -->
+  <DataTemplate DataType="{x:Type p:PeriodsViewModel}">
+    <DockPanel>
+      <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="0,0,0,12">
+        <Button DockPanel.Dock="Right" Style="{StaticResource Button.Primary}" Command="{Binding CreateNextCommand}" Content="{l:T Periods.Next}" />
+        <Button DockPanel.Dock="Left" Style="{StaticResource Button.Secondary}" Command="{Binding CloseCommand}" Content="{l:T Periods.Close}" Margin="0,0,8,0" />
+        <Button DockPanel.Dock="Left" Style="{StaticResource Button.Secondary}" Command="{Binding RequestReopenCommand}" Content="{l:T Periods.Reopen}" />
+      </DockPanel>
+      <c:MessageBar DockPanel.Dock="Top" Message="{Binding ActionMessage}" />
+      <Border Style="{StaticResource Panel.Flush}">
+        <c:StatePanel State="{Binding State}" Error="{Binding LoadError}" RetryCommand="{Binding RefreshCommand}"
+                      EmptyTitle="{l:T Periods.Empty.Title}" EmptyText="{l:T Periods.Empty.Text}" EmptyGlyph="&#xE787;">
+          <DataGrid ItemsSource="{Binding Periods}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{l:T Nav.Periods}">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="{l:T Column.Start}" Binding="{Binding Period.StartDate, Converter={StaticResource LocalTime}}" Width="150" />
+              <DataGridTextColumn Header="{l:T Column.End}" Binding="{Binding Period.EndDate, Converter={StaticResource LocalTime}}" Width="150" />
+              <DataGridTextColumn Header="{l:T Document.Field.Unit}" Binding="{Binding Unit}" Width="*" />
+              <DataGridTextColumn Header="{l:T Column.Closed}" Binding="{Binding Period.ClosedAt, Converter={StaticResource LocalTime}}" Width="170" />
+              <DataGridTemplateColumn Header="{l:T Column.Status}" Width="130">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <c:StatusBadge Status="{Binding Period.StatusCode}" />
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+            </DataGrid.Columns>
+          </DataGrid>
+        </c:StatePanel>
+      </Border>
+    </DockPanel>
+  </DataTemplate>
+
+  <!-- ============================== Approval rules ============================== -->
+  <DataTemplate DataType="{x:Type p:ApprovalRulesViewModel}">
+    <DockPanel>
+      <c:MessageBar DockPanel.Dock="Top" Message="{Binding ActionMessage}" />
+      <Border DockPanel.Dock="Bottom" Style="{StaticResource Panel}" Margin="0,16,0,0">
+        <StackPanel>
+          <TextBlock Text="{l:T Rules.New}" Style="{StaticResource Text.Subtitle}" Margin="0,0,0,12" />
+          <WrapPanel>
+            <c:FormField Label="{l:T Rules.Field.Action}" IsRequired="True" Width="260" Margin="0,0,12,12">
+              <ComboBox ItemsSource="{Binding Actions}" SelectedItem="{Binding NewAction}" DisplayMemberPath="Label" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Rules.Field.Action}" />
+            </c:FormField>
+            <c:FormField Label="{l:T Rules.Field.Scope}" Hint="{l:T Rules.Field.Scope.Hint}" Width="260" Margin="0,0,12,12">
+              <ComboBox ItemsSource="{Binding Units}" SelectedItem="{Binding NewScope}" DisplayMemberPath="Name" Tag="{l:T Rules.AllUnits}" AutomationProperties.Name="{l:T Rules.Field.Scope}" />
+            </c:FormField>
+            <c:FormField Label="{l:T Rules.Field.FirstStep}" Width="220" Margin="0,0,12,12" IsEnabled="{Binding NewRequiresApproval}">
+              <ComboBox ItemsSource="{Binding Roles}" SelectedItem="{Binding NewFirstRole}" DisplayMemberPath="Name" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Rules.Field.FirstStep}" />
+            </c:FormField>
+            <c:FormField Label="{l:T Rules.Field.SecondStep}" Width="220" Margin="0,0,12,12" IsEnabled="{Binding NewRequiresApproval}">
+              <ComboBox ItemsSource="{Binding Roles}" SelectedItem="{Binding NewSecondRole}" DisplayMemberPath="Name" Tag="{l:T Rules.None}" AutomationProperties.Name="{l:T Rules.Field.SecondStep}" />
+            </c:FormField>
+            <c:FormField Label="{l:T Roles.From}" IsRequired="True" Width="170" Margin="0,0,12,12">
+              <DatePicker SelectedDate="{Binding NewEffectiveFrom}" AutomationProperties.Name="{l:T Roles.From}" />
+            </c:FormField>
+          </WrapPanel>
+          <CheckBox IsChecked="{Binding NewRequiresApproval}" Content="{l:T Rules.Field.Requires}" Margin="0,0,0,12" />
+          <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Command="{Binding CreateCommand}" Content="{l:T Rules.Create.Confirm}" />
+        </StackPanel>
+      </Border>
+      <CheckBox DockPanel.Dock="Top" IsChecked="{Binding ShowHistory}" Content="{l:T Rules.ShowHistory}" Margin="0,0,0,10" />
+      <Border Style="{StaticResource Panel.Flush}">
+        <c:StatePanel State="{Binding State}" Error="{Binding LoadError}" RetryCommand="{Binding RefreshCommand}">
+          <DataGrid ItemsSource="{Binding Rules}" AutomationProperties.Name="{l:T Nav.ApprovalRules}">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="{l:T Rules.Field.Action}" Binding="{Binding Action}" Width="*" />
+              <DataGridTextColumn Header="{l:T Rules.Field.Scope}" Binding="{Binding Scope}" Width="*" />
+              <DataGridTextColumn Header="{l:T Rules.Field.Checkers}" Binding="{Binding Checkers}" Width="*" />
+              <DataGridTextColumn Header="{l:T Roles.From}" Binding="{Binding Rule.EffectiveFrom, Converter={StaticResource LocalTime}}" Width="120" />
+              <DataGridTextColumn Header="{l:T Column.Until}" Binding="{Binding Rule.EffectiveTo, Converter={StaticResource LocalTime}}" Width="120" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </c:StatePanel>
+      </Border>
+    </DockPanel>
+  </DataTemplate>
+</ResourceDictionary>

@@ -165,7 +165,8 @@ internal sealed class ListQueryData(InventoryDbContext db) : IListQueryData
         }
 
         return await PageAsync(query, page, new() { ["effectiveAt"] = d => d.EffectiveAt, ["documentNumber"] = d => d.DocumentNumber, ["createdAt"] = d => d.CreatedAt },
-            d => new DocumentListItem(d.Id, d.DocumentKindCode, d.DocumentNumber, d.UnitId, d.StatusCode, d.EffectiveAt, d.MakerUserId, d.PostedAt, d.FromStoreId, d.ToStoreId, d.ReversesDocumentId),
+            d => new DocumentListItem(d.Id, d.DocumentKindCode, d.DocumentNumber, d.UnitId, d.StatusCode, d.EffectiveAt, d.MakerUserId, d.PostedAt, d.FromStoreId, d.ToStoreId, d.ReversesDocumentId,
+                db.Users.Where(u => u.Id == d.MakerUserId).Select(u => u.DisplayName).FirstOrDefault()),
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -182,7 +183,8 @@ internal sealed class ListQueryData(InventoryDbContext db) : IListQueryData
                 l.QuantityReturned, l.QuantityExpended, l.CasesDeposited, l.LineRemarks))
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         return new DocumentDetail(
-            new DocumentListItem(d.Id, d.DocumentKindCode, d.DocumentNumber, d.UnitId, d.StatusCode, d.EffectiveAt, d.MakerUserId, d.PostedAt, d.FromStoreId, d.ToStoreId, d.ReversesDocumentId),
+            new DocumentListItem(d.Id, d.DocumentKindCode, d.DocumentNumber, d.UnitId, d.StatusCode, d.EffectiveAt, d.MakerUserId, d.PostedAt, d.FromStoreId, d.ToStoreId, d.ReversesDocumentId,
+                await db.Users.AsNoTracking().Where(u => u.Id == d.MakerUserId).Select(u => u.DisplayName).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false)),
             d.Remarks, d.SourceReference, d.AuthorityReference, d.ApprovalRequestId, lines);
     }
 
@@ -233,7 +235,8 @@ internal sealed class ListQueryData(InventoryDbContext db) : IListQueryData
         }
 
         return await PageAsync(query, page, new() { ["submittedAt"] = r => r.SubmittedAt },
-            r => new ApprovalRequestListItem(r.Id, r.ActionCode, r.SubjectType, r.SubjectId, r.SubjectReference, r.ScopeUnitId, r.MakerUserId, r.StatusCode, r.SubmittedAt, r.CompletedAt),
+            r => new ApprovalRequestListItem(r.Id, r.ActionCode, r.SubjectType, r.SubjectId, r.SubjectReference, r.ScopeUnitId, r.MakerUserId, r.StatusCode, r.SubmittedAt, r.CompletedAt,
+                db.Users.Where(u => u.Id == r.MakerUserId).Select(u => u.DisplayName).FirstOrDefault()),
             cancellationToken).ConfigureAwait(false);
     }
 

@@ -11,7 +11,14 @@ public sealed class ProjectReferenceRulesTests
     private const string Api = "Inventory.Api";
     private const string UnitTests = "Inventory.UnitTests";
     private const string IntegrationTests = "Inventory.IntegrationTests";
+    private const string Desktop = "Inventory.Desktop";
+    private const string DesktopTests = "Inventory.Desktop.Tests";
 
+    /// <summary>
+    /// The WPF client (ADR-14, option A) is an HTTP client of the local API: it references no
+    /// backend project, so it cannot reach the database or bypass the API's authorization. Its
+    /// tests host the real API in-process to check the client contracts against it.
+    /// </summary>
     private static readonly Dictionary<string, string[]> AllowedReferences = new(StringComparer.Ordinal)
     {
         [Domain] = [],
@@ -20,6 +27,8 @@ public sealed class ProjectReferenceRulesTests
         [Api] = [Application, Infrastructure],
         [UnitTests] = [Domain, Application, Infrastructure, Api],
         [IntegrationTests] = [Infrastructure, Api],
+        [Desktop] = [],
+        [DesktopTests] = [Desktop, Api],
     };
 
     [Fact]
@@ -37,6 +46,8 @@ public sealed class ProjectReferenceRulesTests
     [InlineData(Api)]
     [InlineData(UnitTests)]
     [InlineData(IntegrationTests)]
+    [InlineData(Desktop)]
+    [InlineData(DesktopTests)]
     public void Project_references_only_what_its_layer_allows(string projectName)
     {
         var actual = RepositoryLayout.LoadProject(projectName).ProjectReferences;
@@ -102,6 +113,17 @@ public sealed class ProjectReferenceRulesTests
         Assert.Equal("Microsoft.NET.Sdk", project.Sdk);
         Assert.Equal(["Microsoft.Extensions.DependencyInjection.Abstractions"], project.PackageReferences.ToList());
         Assert.Empty(project.FrameworkReferences);
+    }
+
+    [Fact]
+    public void Desktop_client_has_no_database_or_server_packages()
+    {
+        var project = RepositoryLayout.LoadProject(Desktop);
+
+        Assert.DoesNotContain(project.PackageReferences, p =>
+            p.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.OrdinalIgnoreCase)
+            || p.StartsWith("Microsoft.Data.Sqlite", StringComparison.OrdinalIgnoreCase)
+            || p.StartsWith("Microsoft.AspNetCore", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

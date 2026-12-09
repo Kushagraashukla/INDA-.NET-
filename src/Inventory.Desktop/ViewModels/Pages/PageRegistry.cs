@@ -1,0 +1,43 @@
+using Inventory.Desktop.ViewModels.Infrastructure;
+
+namespace Inventory.Desktop.ViewModels.Pages;
+
+/// <summary>Which view model implements each page (the view for each is chosen by DataTemplate).</summary>
+public static class PageRegistry
+{
+    private static readonly Dictionary<PageKey, Type> Types = new()
+    {
+        [PageKey.Workspace] = typeof(WorkspaceViewModel),
+        [PageKey.StockPosition] = typeof(StockPositionViewModel),
+        [PageKey.Receive] = typeof(ReceiveViewModel),
+        [PageKey.Issue] = typeof(IssueViewModel),
+        [PageKey.Return] = typeof(ReturnViewModel),
+        [PageKey.Replace] = typeof(ReplaceViewModel),
+        [PageKey.Transactions] = typeof(TransactionsViewModel),
+        [PageKey.DocumentDetail] = typeof(DocumentDetailViewModel),
+        [PageKey.Catalogue] = typeof(CatalogueViewModel),
+        [PageKey.Personnel] = typeof(PersonnelViewModel),
+        [PageKey.Assignments] = typeof(AssignmentsViewModel),
+        [PageKey.Maintenance] = typeof(MaintenanceViewModel),
+        [PageKey.ReportDefect] = typeof(ReportDefectViewModel),
+        [PageKey.Inspections] = typeof(InspectionsViewModel),
+        [PageKey.Inspection] = typeof(InspectionViewModel),
+        [PageKey.StockCount] = typeof(StockCountViewModel),
+        [PageKey.Periods] = typeof(PeriodsViewModel),
+        [PageKey.ApprovalRules] = typeof(ApprovalRulesViewModel),
+        [PageKey.Approvals] = typeof(ApprovalsViewModel),
+        [PageKey.Reconciliation] = typeof(ReconciliationViewModel),
+        [PageKey.Reports] = typeof(ReportsViewModel),
+        [PageKey.AuditLog] = typeof(AuditLogViewModel),
+        [PageKey.Organization] = typeof(OrganizationViewModel),
+        [PageKey.Users] = typeof(UsersViewModel),
+        [PageKey.Roles] = typeof(RolesViewModel),
+        [PageKey.Settings] = typeof(SettingsViewModel),
+        [PageKey.Backups] = typeof(BackupsViewModel),
+        [PageKey.Preferences] = typeof(PreferencesViewModel),
+    };
+
+    public static IEnumerable<Type> AllTypes => Types.Values.Distinct();
+
+    public static Type TypeOf(PageKey key) => Types[key];
+}

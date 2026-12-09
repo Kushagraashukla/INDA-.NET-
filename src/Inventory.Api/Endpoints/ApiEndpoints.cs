@@ -51,7 +51,7 @@ internal sealed record ClearFlagRequest(string ClearanceRemarks);
 
 internal sealed record MoveCategoryRequest(Guid? NewParentCategoryId);
 
-internal sealed record SerializedItemRequest(Guid ItemTypeId, string SerialNumber, string? Remarks);
+internal sealed record SerializedItemRequest(Guid ItemTypeId, string SerialNumber, string? Remarks, Guid? ReceivingUnitId = null);
 
 internal sealed record IdentifierRequest(Guid IdentifierTypeValueId, string IdentifierValue);
 
@@ -152,6 +152,7 @@ internal static class ApiEndpoints
             await s.ChangePasswordAsync(user.UserId!.Value, r.CurrentPassword, r.NewPassword, ct).ConfigureAwait(false);
             return Results.NoContent();
         }).WithTags("Session");
+        api.MapGet("/session/me", (DetailQueries s, CancellationToken ct) => s.ProfileAsync(ct)).WithTags("Session");
 
         var users = api.MapGroup("/users").WithTags("Users");
         users.MapGet("/", ([AsParameters] ListQuery q, ListQueries s, CancellationToken ct) => s.UsersAsync(q.Filter, q.Page, ct));
@@ -242,6 +243,7 @@ internal static class ApiEndpoints
             await s.EndAppointmentHoldingAsync(id, r.Date, ct).ConfigureAwait(false);
             return Results.NoContent();
         });
+        per.MapGet("/teams", ([AsParameters] ListQuery q, DetailQueries s, CancellationToken ct) => s.TeamsAsync(q.UnitId ?? Guid.Empty, ct));
         per.MapPost("/teams", async (CreateTeam cmd, PersonnelService s, CancellationToken ct) => Id(await s.CreateTeamAsync(cmd, ct).ConfigureAwait(false)));
         per.MapPost("/teams/{id:guid}/members", async (Guid id, TeamMemberRequest r, PersonnelService s, CancellationToken ct) => Id(await s.AddTeamMemberAsync(id, r.PersonId, r.FromDate, ct).ConfigureAwait(false)));
         per.MapPost("/team-members/{id:guid}/end", async (Guid id, EndDateRequest r, PersonnelService s, CancellationToken ct) =>
@@ -269,7 +271,7 @@ internal static class ApiEndpoints
         });
         cat.MapGet("/item-types", ([AsParameters] ListQuery q, ListQueries s, CancellationToken ct) => s.ItemTypesAsync(q.Filter, q.Page, ct));
         cat.MapPost("/item-types", async (CreateItemType cmd, CatalogueService s, CancellationToken ct) => Id(await s.CreateItemTypeAsync(cmd, ct).ConfigureAwait(false)));
-        cat.MapPost("/serialized-items", async (SerializedItemRequest r, CatalogueService s, CancellationToken ct) => Id(await s.RegisterSerializedItemAsync(r.ItemTypeId, r.SerialNumber, r.Remarks, ct).ConfigureAwait(false)));
+        cat.MapPost("/serialized-items", async (SerializedItemRequest r, CatalogueService s, CancellationToken ct) => Id(await s.RegisterSerializedItemAsync(r.ItemTypeId, r.SerialNumber, r.Remarks, ct, r.ReceivingUnitId).ConfigureAwait(false)));
         cat.MapPost("/serialized-items/{id:guid}/identifiers", async (Guid id, IdentifierRequest r, CatalogueService s, CancellationToken ct) =>
             Id(await s.AddIdentifierAsync(id, r.IdentifierTypeValueId, r.IdentifierValue, ct).ConfigureAwait(false)));
         cat.MapPost("/lots", async (CreateLot cmd, CatalogueService s, CancellationToken ct) => Id(await s.CreateLotAsync(cmd, ct).ConfigureAwait(false)));
@@ -327,6 +329,7 @@ internal static class ApiEndpoints
         var asg = api.MapGroup("/assignments").WithTags("Assignments");
         asg.MapGet("/", ([AsParameters] ListQuery q, ListQueries s, CancellationToken ct) => s.AssignmentsAsync(q.Filter, q.Page, ct));
         asg.MapPost("/", (IssueOnAssignment cmd, AssignmentService s, CancellationToken ct) => s.IssueAsync(cmd, ct));
+        asg.MapGet("/{id:guid}/lines", (Guid id, DetailQueries s, CancellationToken ct) => s.AssignmentLinesAsync(id, ct));
         asg.MapPost("/{id:guid}/returns", (Guid id, ReturnRequest r, AssignmentService s, CancellationToken ct) => s.CreateReturnAsync(id, r.EffectiveAt, r.Lines, ct));
 
         var apr = api.MapGroup("/approvals").WithTags("Approvals");
@@ -334,12 +337,18 @@ internal static class ApiEndpoints
         apr.MapPost("/{id:guid}/decision", async (Guid id, DecisionRequest r, ApprovalService s, CancellationToken ct) =>
             Results.Ok(new CodeResponse(await s.DecideAsync(id, r.Approve, r.Remarks, ct).ConfigureAwait(false))));
         apr.MapGet("/{id:guid}/eligible-approvers", (Guid id, ApprovalService s, CancellationToken ct) => s.GetEligibleApproversAsync(id, ct));
+        apr.MapGet("/{id:guid}", (Guid id, DetailQueries s, CancellationToken ct) => s.ApprovalRequestAsync(id, ct));
+        apr.MapGet("/rules", (DetailQueries s, CancellationToken ct) => s.ApprovalRulesAsync(ct));
         apr.MapPost("/rules", async (CreateApprovalRule cmd, ApprovalService s, CancellationToken ct) => Id(await s.CreateRuleAsync(cmd, ct).ConfigureAwait(false)));
     }
 
     private static void MapMaintenance(RouteGroupBuilder api)
     {
         var mnt = api.MapGroup("/maintenance").WithTags("Maintenance");
+        mnt.MapGet("/inspection-types", (DetailQueries s, CancellationToken ct) => s.InspectionTypesAsync(ct));
+        mnt.MapGet("/templates", (DetailQueries s, CancellationToken ct) => s.TemplatesAsync(ct));
+        mnt.MapGet("/schedules", ([AsParameters] ListQuery q, DetailQueries s, CancellationToken ct) => s.SchedulesAsync(q.UnitId ?? Guid.Empty, ct));
+        mnt.MapGet("/inspections/{id:guid}", (Guid id, DetailQueries s, CancellationToken ct) => s.InspectionAsync(id, ct));
         mnt.MapPost("/inspection-types", async (InspectionTypeRequest r, MaintenanceService s, CancellationToken ct) => Id(await s.CreateInspectionTypeAsync(r.TypeCode, r.Name, r.FrequencyMonths, ct).ConfigureAwait(false)));
         mnt.MapPost("/templates", async (TemplateRequest r, MaintenanceService s, CancellationToken ct) => Id(await s.CreateTemplateAsync(r.TemplateCode, r.InspectionTypeId, r.ItemCategoryId, r.Name, ct).ConfigureAwait(false)));
         mnt.MapPost("/templates/{id:guid}/items", async (Guid id, ChecklistItemRequest r, MaintenanceService s, CancellationToken ct) =>
@@ -379,6 +388,7 @@ internal static class ApiEndpoints
     {
         var rec = api.MapGroup("/reconciliation").WithTags("Reconciliation");
         rec.MapGet("/verifications", ([AsParameters] ListQuery q, ListQueries s, CancellationToken ct) => s.VerificationsAsync(q.Filter, q.Page, ct));
+        rec.MapGet("/verifications/{id:guid}", (Guid id, DetailQueries s, CancellationToken ct) => s.VerificationAsync(id, ct));
         rec.MapPost("/verifications", async (VerificationRequest r, ReconciliationService s, CancellationToken ct) =>
             Id(await s.StartVerificationAsync(r.UnitId, r.StoreId, r.StartedAt, r.SourceReference, r.Remarks, ct).ConfigureAwait(false)));
         rec.MapPost("/verifications/{id:guid}/members", async (Guid id, MemberRequest r, ReconciliationService s, CancellationToken ct) =>

@@ -1,0 +1,71 @@
+<!-- THE COMMAND LEDGER — light institutional palette (primary presentation theme).
+     Contrast values are against the surface they are used on; see docs/design/DESIGN_SYSTEM.md. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Canvas and surfaces: warm ivory paper, white record sheets, stone rules -->
+  <SolidColorBrush x:Key="Brush.Canvas" Color="#F4F1E8" />
+  <SolidColorBrush x:Key="Brush.Surface" Color="#FFFEFB" />
+  <SolidColorBrush x:Key="Brush.SurfaceSubtle" Color="#F0ECE1" />
+  <SolidColorBrush x:Key="Brush.SurfaceSunken" Color="#E9E4D7" />
+  <SolidColorBrush x:Key="Brush.RowHover" Color="#F3EFE4" />
+  <SolidColorBrush x:Key="Brush.RowSelected" Color="#E3EADF" />
+  <SolidColorBrush x:Key="Brush.Border" Color="#DCD5C6" />
+  <SolidColorBrush x:Key="Brush.BorderStrong" Color="#B9B09D" />
+  <SolidColorBrush x:Key="Brush.InputBorder" Color="#8F897C" />
+
+  <!-- Text: graphite -->
+  <SolidColorBrush x:Key="Brush.Text" Color="#1E2320" />
+  <SolidColorBrush x:Key="Brush.TextSecondary" Color="#4A514C" />
+  <SolidColorBrush x:Key="Brush.TextTertiary" Color="#646A65" />
+  <SolidColorBrush x:Key="Brush.TextDisabled" Color="#9A9E98" />
+  <SolidColorBrush x:Key="Brush.TextOnPrimary" Color="#FFFFFF" />
+
+  <!-- Primary: deep forest green -->
+  <SolidColorBrush x:Key="Brush.Primary" Color="#1F3D2C" />
+  <SolidColorBrush x:Key="Brush.PrimaryHover" Color="#2B5039" />
+  <SolidColorBrush x:Key="Brush.PrimaryPressed" Color="#152C1F" />
+  <SolidColorBrush x:Key="Brush.PrimaryTint" Color="#E4ECE3" />
+  <SolidColorBrush x:Key="Brush.Link" Color="#1F5136" />
+
+  <!-- Accent: restrained antique brass (rules, active indicators, focus) and sage -->
+  <SolidColorBrush x:Key="Brush.Brass" Color="#A27F33" />
+  <SolidColorBrush x:Key="Brush.BrassText" Color="#7A5D1C" />
+  <SolidColorBrush x:Key="Brush.Sage" Color="#76866B" />
+  <SolidColorBrush x:Key="Brush.SageTint" Color="#E6EADD" />
+  <SolidColorBrush x:Key="Brush.Focus" Color="#8A6A1F" />
+
+  <!-- Command rail (left navigation) -->
+  <SolidColorBrush x:Key="Brush.Rail" Color="#18291F" />
+  <SolidColorBrush x:Key="Brush.RailHover" Color="#223829" />
+  <SolidColorBrush x:Key="Brush.RailActive" Color="#2A4433" />
+  <SolidColorBrush x:Key="Brush.RailText" Color="#ECE7DA" />
+  <SolidColorBrush x:Key="Brush.RailTextMuted" Color="#A9B4A6" />
+  <SolidColorBrush x:Key="Brush.RailDivider" Color="#2C3F32" />
+  <SolidColorBrush x:Key="Brush.RailAccent" Color="#C9A55A" />
+
+  <!-- Top bar -->
+  <SolidColorBrush x:Key="Brush.TopBar" Color="#FFFEFB" />
+
+  <!-- Status (always paired with an icon and a word — never colour alone) -->
+  <SolidColorBrush x:Key="Brush.Success" Color="#25633A" />
+  <SolidColorBrush x:Key="Brush.SuccessTint" Color="#E1EEE3" />
+  <SolidColorBrush x:Key="Brush.SuccessBorder" Color="#9CC3A6" />
+  <SolidColorBrush x:Key="Brush.Warning" Color="#80530A" />
+  <SolidColorBrush x:Key="Brush.WarningTint" Color="#FBEFD6" />
+  <SolidColorBrush x:Key="Brush.WarningBorder" Color="#E0B862" />
+  <SolidColorBrush x:Key="Brush.Danger" Color="#A0262A" />
+  <SolidColorBrush x:Key="Brush.DangerTint" Color="#F8E2E0" />
+  <SolidColorBrush x:Key="Brush.DangerBorder" Color="#E0A09C" />
+  <SolidColorBrush x:Key="Brush.DangerFill" Color="#A0262A" />
+  <SolidColorBrush x:Key="Brush.DangerHover" Color="#86181C" />
+  <SolidColorBrush x:Key="Brush.Info" Color="#2C5571" />
+  <SolidColorBrush x:Key="Brush.InfoTint" Color="#E3EBF1" />
+  <SolidColorBrush x:Key="Brush.InfoBorder" Color="#A3BCCD" />
+  <SolidColorBrush x:Key="Brush.Neutral" Color="#525852" />
+  <SolidColorBrush x:Key="Brush.NeutralTint" Color="#ECE9E1" />
+  <SolidColorBrush x:Key="Brush.NeutralBorder" Color="#CCC6B8" />
+
+  <!-- Overlay behind dialogs -->
+  <SolidColorBrush x:Key="Brush.Scrim" Color="#7318291F" />
+  <Color x:Key="Color.Shadow">#26000000</Color>
+</ResourceDictionary>

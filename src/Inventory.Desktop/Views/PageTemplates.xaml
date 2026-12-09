@@ -1,0 +1,12 @@
+<!-- Maps each page view model to its view (view-model-first navigation). -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Views/Pages/WorkspacePages.xaml" />
+    <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Views/Pages/WorkflowPages.xaml" />
+    <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Views/Pages/RegisterPages.xaml" />
+    <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Views/Pages/OversightPages.xaml" />
+    <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Views/Pages/RecordsAdminPages.xaml" />
+    <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Views/Pages/ExtendedPages.xaml" />
+  </ResourceDictionary.MergedDictionaries>
+</ResourceDictionary>

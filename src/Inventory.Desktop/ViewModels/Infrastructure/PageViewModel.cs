@@ -1,0 +1,165 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Inventory.Desktop.Api;
+using Inventory.Desktop.Localization;
+using Inventory.Desktop.Services;
+
+namespace Inventory.Desktop.ViewModels.Infrastructure;
+
+public enum ViewState
+{
+    Loading,
+    Ready,
+    Empty,
+    Error,
+}
+
+/// <summary>The services every page needs, grouped so page constructors stay readable.</summary>
+public sealed class PageContext(InventoryApi api, UserSession session, ReferenceData reference, IDialogService dialogs, StatusFeed feed)
+{
+    public InventoryApi Api { get; } = api;
+
+    public UserSession Session { get; } = session;
+
+    public ReferenceData Reference { get; } = reference;
+
+    public IDialogService Dialogs { get; } = dialogs;
+
+    public StatusFeed Feed { get; } = feed;
+
+    /// <summary>Set by the navigator after construction (avoids a navigator ↔ page dependency cycle).</summary>
+    public Navigator? Navigator { get; set; }
+}
+
+/// <summary>
+/// Base of every page: title and navigation group, a load/refresh cycle with explicit Loading,
+/// Ready, Empty and Error states (an error page always says what to do next), and a guarded
+/// runner for actions so failures become plain-language messages instead of crashes.
+/// </summary>
+public abstract partial class PageViewModel(PageContext context) : ObservableObject
+{
+    protected PageContext Context { get; } = context;
+
+    protected InventoryApi Api => Context.Api;
+
+    protected UserSession Session => Context.Session;
+
+    protected ReferenceData Reference => Context.Reference;
+
+    protected IDialogService Dialogs => Context.Dialogs;
+
+    protected static Loc L => Loc.Instance;
+
+    /// <summary>Localization key of the page title.</summary>
+    public abstract string TitleKey { get; }
+
+    /// <summary>Localization key of the navigation group (first breadcrumb).</summary>
+    public abstract string GroupKey { get; }
+
+    public PageKey Key { get; internal set; }
+
+    public string Title => L[TitleKey];
+
+    public string GroupTitle => L[GroupKey];
+
+    /// <summary>The breadcrumb is shown only when it adds information (not "My workspace › My workspace").</summary>
+    public bool ShowBreadcrumb => GroupTitle != Title;
+
+    /// <summary>One plain sentence under the title explaining what the page is for.</summary>
+    public virtual string? SubtitleKey => null;
+
+    public string? Subtitle => SubtitleKey is null ? null : L[SubtitleKey];
+
+    [ObservableProperty]
+    public partial ViewState State { get; set; } = ViewState.Loading;
+
+    /// <summary>Why the page could not load (State = Error).</summary>
+    [ObservableProperty]
+    public partial UserMessage? LoadError { get; set; }
+
+    /// <summary>Outcome of the last action on this page (error or success), shown inline.</summary>
+    [ObservableProperty]
+    public partial UserMessage? ActionMessage { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsBusy { get; set; }
+
+    protected string UnitName => Session.CurrentUnit is { } u ? u.ShortName ?? u.Name : string.Empty;
+
+    protected Guid UnitId => Session.CurrentUnit?.Id ?? Guid.Empty;
+
+    /// <summary>Called by the navigator when the page is shown.</summary>
+    public virtual Task OnNavigatedToAsync(object? parameter, CancellationToken ct) => LoadSafelyAsync(ct);
+
+    [RelayCommand]
+    private Task RefreshAsync(CancellationToken ct) => LoadSafelyAsync(ct);
+
+    /// <summary>Loads the page's data; return false when there is nothing to show (empty state).</summary>
+    protected abstract Task<bool> LoadAsync(CancellationToken ct);
+
+    protected async Task LoadSafelyAsync(CancellationToken ct)
+    {
+        State = ViewState.Loading;
+        LoadError = null;
+        try
+        {
+            State = await LoadAsync(ct) ? ViewState.Ready : ViewState.Empty;
+        }
+        catch (ApiException ex)
+        {
+            LoadError = UserMessage.From(ex, UnitName);
+            State = ViewState.Error;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // navigated away; nothing to show
+        }
+    }
+
+    /// <summary>
+    /// Runs a user action: marks the page busy, converts API failures into <see cref="ActionMessage"/>
+    /// and returns whether it succeeded. Never reports success unless the API confirmed it.
+    /// </summary>
+    protected async Task<bool> RunActionAsync(Func<Task> action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        IsBusy = true;
+        ActionMessage = null;
+        try
+        {
+            await action();
+            return true;
+        }
+        catch (ApiException ex)
+        {
+            ActionMessage = UserMessage.From(ex, UnitName);
+            return false;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>Confirms an outcome in the shell's persistent notification strip (one place, not repeated on the page).</summary>
+    protected void Announce(UserMessage message, string? activity = null, string? reference = null)
+    {
+        ActionMessage = null;
+        Context.Feed.Show(message);
+        if (activity is not null)
+        {
+            Context.Feed.Record(activity, reference);
+        }
+    }
+
+    protected Task NavigateAsync(PageKey key, object? parameter = null) =>
+        Context.Navigator?.NavigateAsync(key, parameter) ?? Task.CompletedTask;
+
+    /// <summary>Re-reads localized properties after a language switch.</summary>
+    public virtual void OnLanguageChanged()
+    {
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(GroupTitle));
+        OnPropertyChanged(nameof(Subtitle));
+    }
+}

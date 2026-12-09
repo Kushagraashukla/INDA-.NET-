@@ -1,0 +1,177 @@
+using System.Windows;
+using System.Windows.Input;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Inventory.Desktop.Localization;
+using Inventory.Desktop.ViewModels.Infrastructure;
+
+namespace Inventory.Desktop.Views;
+
+/// <summary>State of a confirmation or prompt dialog (view-layer model; built by <see cref="DialogService"/>).</summary>
+public sealed partial class DialogModel : ObservableObject
+{
+    public required string Title { get; init; }
+
+    public required string Message { get; init; }
+
+    public required string ConfirmText { get; init; }
+
+    public string? Label { get; init; }
+
+    public string? Consequence { get; init; }
+
+    public IReadOnlyList<KeyValuePair<string, string>> Facts { get; init; } = [];
+
+    public bool HasFacts => Facts.Count > 0;
+
+    public bool IsPrompt { get; init; }
+
+    public bool IsPassword { get; init; }
+
+    public bool Required { get; init; }
+
+    public bool IsDestructive { get; init; }
+
+    public string? TypeToConfirm { get; init; }
+
+    [ObservableProperty]
+    public partial string Answer { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string? AnswerError { get; set; }
+
+    /// <summary>Validates the answer; returns false (with a message) when the dialog must stay open.</summary>
+    public bool Accept()
+    {
+        if (!IsPrompt)
+        {
+            return true;
+        }
+
+        if (Required && string.IsNullOrWhiteSpace(Answer))
+        {
+            AnswerError = Loc.Instance["Dialog.Required"];
+            return false;
+        }
+
+        if (TypeToConfirm is not null && !string.Equals(Answer.Trim(), TypeToConfirm, StringComparison.Ordinal))
+        {
+            AnswerError = Loc.Instance["Dialog.TypeExactly"];
+            return false;
+        }
+
+        return true;
+    }
+}
+
+/// <summary>Modal dialog chrome; the only logic here is closing with the result.</summary>
+public sealed partial class DialogWindow : Window
+{
+    public DialogWindow(DialogModel model)
+    {
+        InitializeComponent();
+        DataContext = model;
+        if (model.IsDestructive)
+        {
+            Rule.Background = (System.Windows.Media.Brush)FindResource("Brush.Danger");
+            HeaderGlyph.Foreground = (System.Windows.Media.Brush)FindResource("Brush.Danger");
+            HeaderGlyph.Text = "";
+            ConfirmButton.Style = (Style)FindResource("Button.Danger");
+        }
+
+        Loaded += (_, _) =>
+        {
+            if (model.IsPrompt)
+            {
+                Keyboard.Focus(model.IsPassword ? Secret : Answer);
+            }
+            else
+            {
+                // Destructive confirmations start on Cancel so Enter does not confirm by accident.
+                ConfirmButton.IsDefault = !model.IsDestructive;
+                ConfirmButton.Focus();
+            }
+        };
+        MouseLeftButtonDown += (_, _) => DragMove();
+    }
+
+    private DialogModel Model => (DialogModel)DataContext;
+
+    private void OnConfirm(object sender, RoutedEventArgs e)
+    {
+        if (Model.Accept())
+        {
+            DialogResult = true;
+        }
+    }
+
+    private void OnCancel(object sender, RoutedEventArgs e) => DialogResult = false;
+
+    private void OnSecretChanged(object sender, RoutedEventArgs e) => Model.Answer = Secret.Password;
+}
+
+/// <summary>WPF implementation of <see cref="IDialogService"/>.</summary>
+public sealed class DialogService : IDialogService
+{
+    public Task<bool> ConfirmAsync(ConfirmRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var model = new DialogModel
+        {
+            Title = request.Title, Message = request.Message, ConfirmText = request.ConfirmText, Facts = request.Facts ?? [],
+            Consequence = request.Consequence, IsDestructive = request.IsDestructive,
+        };
+        return Task.FromResult(Show(model));
+    }
+
+    public Task<string?> PromptAsync(PromptRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var model = new DialogModel
+        {
+            Title = request.Title, Message = request.Message, ConfirmText = request.ConfirmText, Label = request.Label, IsPrompt = true,
+            Required = request.Required, TypeToConfirm = request.TypeToConfirm, IsDestructive = request.IsDestructive, IsPassword = request.IsPassword,
+        };
+        return Task.FromResult(Show(model) ? model.Answer.Trim() : null);
+    }
+
+    public Task<string?> SaveFileAsync(string suggestedName, byte[] content)
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            FileName = suggestedName,
+            Filter = suggestedName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase) ? "Excel (*.xlsx)|*.xlsx" : "PDF (*.pdf)|*.pdf",
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+        };
+        if (dialog.ShowDialog(Application.Current?.MainWindow) != true)
+        {
+            return Task.FromResult<string?>(null);
+        }
+
+        System.IO.File.WriteAllBytes(dialog.FileName, content);
+        return Task.FromResult<string?>(dialog.FileName);
+    }
+
+    public void OpenFile(string path)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            // No program is associated with the file type; the file is saved and its path was shown.
+        }
+    }
+
+    private static bool Show(DialogModel model)
+    {
+        var owner = Application.Current?.MainWindow;
+        var window = new DialogWindow(model) { Owner = owner is { IsLoaded: true } ? owner : null };
+        if (window.Owner is null)
+        {
+            window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        }
+
+        return window.ShowDialog() == true;
+    }
+}

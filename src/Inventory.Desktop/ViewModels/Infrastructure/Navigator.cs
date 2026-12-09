@@ -1,0 +1,192 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using Inventory.Desktop.Services;
+
+namespace Inventory.Desktop.ViewModels.Infrastructure;
+
+/// <summary>Every page of the application.</summary>
+public enum PageKey
+{
+    Workspace,
+    StockPosition,
+    Receive,
+    Issue,
+    Return,
+    Replace,
+    Transactions,
+    DocumentDetail,
+    Catalogue,
+    Personnel,
+    Assignments,
+    Maintenance,
+    ReportDefect,
+    Inspections,
+    Inspection,
+    StockCount,
+    Periods,
+    ApprovalRules,
+    Approvals,
+    Reconciliation,
+    Reports,
+    AuditLog,
+    Organization,
+    Users,
+    Roles,
+    Settings,
+    Backups,
+    Preferences,
+}
+
+/// <summary>One entry of the left navigation. Visible when the account has any of <see cref="RequiresAny"/> (or always when empty).</summary>
+public sealed record NavItem(PageKey Key, string LabelKey, string Glyph, params Capability[] RequiresAny)
+{
+    public bool IsAvailable(UserSession session) => RequiresAny.Length == 0 || RequiresAny.Any(session.Can);
+}
+
+/// <summary>A task-oriented navigation group (not one entry per backend module; see INFORMATION_ARCHITECTURE.md).</summary>
+public sealed record NavGroup(string LabelKey, string Glyph, IReadOnlyList<NavItem> Items);
+
+public static class NavigationCatalog
+{
+    private const Capability Stock = Capability.StockView;
+
+    public static IReadOnlyList<NavGroup> Groups { get; } =
+    [
+        new("Nav.Group.Workspace", Glyphs.Home,
+        [
+            new(PageKey.Workspace, "Nav.Workspace", Glyphs.Home),
+        ]),
+        new("Nav.Group.Stock", Glyphs.Package,
+        [
+            new(PageKey.StockPosition, "Nav.StockPosition", Glyphs.Package, Stock),
+            new(PageKey.Receive, "Nav.Receive", Glyphs.Receive, Capability.RecordStock),
+            new(PageKey.Issue, "Nav.Issue", Glyphs.Issue, Capability.RecordStock),
+            new(PageKey.Return, "Nav.Return", Glyphs.Return, Capability.RecordStock),
+            new(PageKey.Replace, "Nav.Replace", Glyphs.Replace, Capability.RecordStock),
+            new(PageKey.Transactions, "Nav.Transactions", Glyphs.Document, Stock),
+            new(PageKey.Catalogue, "Nav.Catalogue", Glyphs.Library),
+        ]),
+        new("Nav.Group.People", Glyphs.People,
+        [
+            new(PageKey.Personnel, "Nav.Personnel", Glyphs.People, Capability.PersonnelView),
+            new(PageKey.Assignments, "Nav.Assignments", Glyphs.Contact, Stock, Capability.PersonnelView),
+        ]),
+        new("Nav.Group.Maintenance", Glyphs.Repair,
+        [
+            new(PageKey.Maintenance, "Nav.Maintenance", Glyphs.Repair, Capability.MaintenanceView),
+            new(PageKey.ReportDefect, "Nav.ReportDefect", Glyphs.Warning, Capability.MaintenanceView),
+            new(PageKey.Inspections, "Nav.Inspections", Glyphs.Checklist, Capability.MaintenanceRecord, Capability.MaintenanceView, Capability.StockView),
+        ]),
+        new("Nav.Group.Approvals", Glyphs.Approve,
+        [
+            new(PageKey.Approvals, "Nav.Approvals", Glyphs.Approve, Capability.ApprovalDecide),
+            new(PageKey.Reconciliation, "Nav.Reconciliation", Glyphs.Checklist, Capability.ReconciliationView),
+        ]),
+        new("Nav.Group.Reports", Glyphs.Report,
+        [
+            new(PageKey.Reports, "Nav.Reports", Glyphs.Report, Capability.Reports),
+            new(PageKey.AuditLog, "Nav.AuditLog", Glyphs.History, Capability.AuditView),
+        ]),
+        new("Nav.Group.Admin", Glyphs.Settings,
+        [
+            new(PageKey.Organization, "Nav.Organization", Glyphs.Organization, Capability.OrganizationManage, Capability.UserManage, Capability.RoleManage, Capability.SettingsManage),
+            new(PageKey.Users, "Nav.Users", Glyphs.Contact, Capability.UserManage),
+            new(PageKey.Roles, "Nav.Roles", Glyphs.Permissions, Capability.RoleManage),
+            new(PageKey.Periods, "Nav.Periods", Glyphs.Calendar, Capability.PeriodManage),
+            new(PageKey.ApprovalRules, "Nav.ApprovalRules", Glyphs.Approve, Capability.ApprovalRuleManage),
+            new(PageKey.Settings, "Nav.Settings", Glyphs.Settings, Capability.SettingsManage),
+            new(PageKey.Backups, "Nav.Backups", Glyphs.Backup, Capability.BackupRestore),
+        ]),
+    ];
+
+    public static NavItem? Find(PageKey key) => Groups.SelectMany(g => g.Items).FirstOrDefault(i => i.Key == key);
+
+    public static NavGroup? GroupOf(PageKey key) => Groups.FirstOrDefault(g => g.Items.Any(i => i.Key == key));
+}
+
+/// <summary>Segoe MDL2 Assets glyphs (built into Windows 10/11; one consistent icon family, no emoji).</summary>
+public static class Glyphs
+{
+    public const string Home = "";
+    public const string Package = "";
+    public const string Receive = "";
+    public const string Issue = "";
+    public const string Return = "";
+    public const string Replace = "";
+    public const string Document = "";
+    public const string Library = "";
+    public const string People = "";
+    public const string Contact = "";
+    public const string Repair = "";
+    public const string Warning = "";
+    public const string Approve = "";
+    public const string Checklist = "";
+    public const string Report = "";
+    public const string History = "";
+    public const string Settings = "";
+    public const string Organization = "";
+    public const string Permissions = "";
+    public const string Backup = "";
+    public const string Lock = "";
+    public const string Calendar = "";
+}
+
+/// <summary>
+/// View-model-first navigation with history. Page view models are created per visit by the
+/// factory (DI), so every page loads fresh data; availability follows the session's capabilities.
+/// </summary>
+public sealed partial class Navigator(Func<PageKey, PageViewModel> createPage, UserSession session) : ObservableObject
+{
+    private readonly Stack<(PageKey Key, object? Parameter)> _history = new();
+    private CancellationTokenSource? _loading;
+
+    [ObservableProperty]
+    public partial PageViewModel? Current { get; set; }
+
+    public bool CanGoBack => _history.Count > 0;
+
+    public async Task NavigateAsync(PageKey key, object? parameter = null, bool addToHistory = true)
+    {
+        var item = NavigationCatalog.Find(key);
+        if (item is not null && !item.IsAvailable(session))
+        {
+            key = PageKey.Workspace;
+            parameter = null;
+        }
+
+        if (addToHistory && Current is not null)
+        {
+            _history.Push((Current.Key, null));
+        }
+
+        if (_loading is not null)
+        {
+            await _loading.CancelAsync();
+            _loading.Dispose();
+        }
+
+        _loading = new CancellationTokenSource();
+        var page = createPage(key);
+        page.Key = key;
+        Current = page;
+        OnPropertyChanged(nameof(CanGoBack));
+        await page.OnNavigatedToAsync(parameter, _loading.Token);
+    }
+
+    public Task GoBackAsync()
+    {
+        if (_history.Count == 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        var (key, parameter) = _history.Pop();
+        return NavigateAsync(key, parameter, addToHistory: false);
+    }
+
+    public void Reset()
+    {
+        _history.Clear();
+        Current = null;
+        OnPropertyChanged(nameof(CanGoBack));
+    }
+}

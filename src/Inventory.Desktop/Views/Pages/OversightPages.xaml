@@ -1,0 +1,403 @@
+<!-- Approvals, reconciliation ("items that need checking"), maintenance and defect reporting. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:l="clr-namespace:Inventory.Desktop.Localization"
+                    xmlns:c="clr-namespace:Inventory.Desktop.Views.Components"
+                    xmlns:p="clr-namespace:Inventory.Desktop.ViewModels.Pages">
+
+  <DataTemplate x:Key="StatusCell2">
+    <c:StatusBadge Status="{Binding Status}" />
+  </DataTemplate>
+
+  <!-- ============================== Approvals ============================== -->
+  <DataTemplate DataType="{x:Type p:ApprovalsViewModel}">
+    <DockPanel>
+      <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,12">
+        <RadioButton Style="{StaticResource Segment}" GroupName="aptab" IsChecked="{Binding Tab, Converter={StaticResource EqualsTo}, ConverterParameter=Waiting}">
+          <TextBlock>
+            <Run Text="{l:T Approvals.Tab.Waiting}" /> <Run Text="{Binding WaitingCount, Mode=OneWay, StringFormat=({0})}" />
+          </TextBlock>
+        </RadioButton>
+        <RadioButton Style="{StaticResource Segment}" GroupName="aptab" Content="{l:T Approvals.Tab.Decided}"
+                     IsChecked="{Binding Tab, Converter={StaticResource EqualsTo}, ConverterParameter=Decided}" />
+      </StackPanel>
+      <c:MessageBar DockPanel.Dock="Top" Message="{Binding ActionMessage}" />
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="2*" MinWidth="360" />
+          <ColumnDefinition Width="16" />
+          <ColumnDefinition Width="3*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Queue -->
+        <Border Style="{StaticResource Panel.Flush}">
+          <c:StatePanel State="{Binding State}" Error="{Binding LoadError}" RetryCommand="{Binding RefreshCommand}"
+                        EmptyTitle="{l:T Approvals.Empty.Title}" EmptyText="{l:T Approvals.Empty.Text}" EmptyGlyph="&#xE8FB;">
+            <ListBox Style="{StaticResource List.Plain}" ItemsSource="{Binding Requests}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{l:T Nav.Approvals}">
+              <ListBox.ItemTemplate>
+                <DataTemplate DataType="{x:Type p:ApprovalRow}">
+                  <Border BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1" Padding="17,12,20,12">
+                    <StackPanel>
+                      <DockPanel>
+                        <c:StatusBadge DockPanel.Dock="Right" Status="{Binding Status}" />
+                        <TextBlock Text="{Binding Action}" FontWeight="SemiBold" />
+                      </DockPanel>
+                      <TextBlock Text="{Binding Reference}" Style="{StaticResource Text.Reference}" Margin="0,4,0,2" />
+                      <TextBlock Style="{StaticResource Text.Caption}">
+                        <Run Text="{Binding Requester, Mode=OneWay}" /> · <Run Text="{Binding SubmittedAt, Mode=OneWay, Converter={StaticResource LocalTime}}" />
+                      </TextBlock>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </c:StatePanel>
+        </Border>
+
+        <!-- Decision panel -->
+        <Border Grid.Column="2" Style="{StaticResource Panel.Flush}" Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisible}}">
+          <DockPanel>
+            <!-- Decision bar -->
+            <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,1,0,0" Padding="20,14" Background="{DynamicResource Brush.SurfaceSubtle}" CornerRadius="0,0,6,6">
+              <StackPanel>
+                <DockPanel Visibility="{Binding DecisionBlockedReason, Converter={StaticResource NullToVisible}}" Margin="0,0,0,0">
+                  <TextBlock Style="{StaticResource Icon}" Text="&#xE72E;" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,1,10,0" VerticalAlignment="Top" />
+                  <TextBlock Text="{Binding DecisionBlockedReason}" Style="{StaticResource Text.Body}" />
+                </DockPanel>
+                <TextBlock Text="{l:T Approvals.Decision.Hint}" Style="{StaticResource Text.Caption}" Margin="0,0,0,10" Visibility="{Binding CanDecide, Converter={StaticResource BoolToVisible}}" />
+                <StackPanel Orientation="Horizontal" Visibility="{Binding CanDecide, Converter={StaticResource BoolToVisible}}">
+                  <Button Style="{StaticResource Button.Primary.Large}" Command="{Binding ApproveCommand}" MinWidth="170" AutomationProperties.Name="{l:T Approvals.Approve}">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Style="{StaticResource Icon}" Text="&#xE73E;" Margin="0,0,10,0" />
+                      <TextBlock Text="{l:T Approvals.Approve}" />
+                    </StackPanel>
+                  </Button>
+                  <Button Style="{StaticResource Button.DangerOutline}" Command="{Binding RejectCommand}" MinWidth="150" MinHeight="44" Margin="12,0,0,0" AutomationProperties.Name="{l:T Approvals.Reject}">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Style="{StaticResource Icon}" Text="&#xE711;" Margin="0,0,10,0" />
+                      <TextBlock Text="{l:T Approvals.Reject}" />
+                    </StackPanel>
+                  </Button>
+                  
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+              <StackPanel Margin="24,20,24,16">
+                <TextBlock Text="{l:T Approvals.Detail.Overline}" Style="{StaticResource Text.Overline}" />
+                <TextBlock Text="{Binding Selected.Action, FallbackValue=''}" Style="{StaticResource Text.Title}" Margin="0,4,0,0" />
+                <TextBlock Text="{Binding Selected.Reference, FallbackValue=''}" Style="{StaticResource Text.Reference}" Margin="0,2,0,14" />
+                <ProgressBar IsIndeterminate="True" Visibility="{Binding IsLoadingDetail, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,12" />
+                <ItemsControl ItemsSource="{Binding SubjectFacts}" Focusable="False">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <UniformGrid Columns="2" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type p:ReviewFact}">
+                      <c:Fact Label="{Binding Label}"><TextBlock Text="{Binding Value}" TextWrapping="Wrap" /></c:Fact>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{l:T Approvals.Steps}" Style="{StaticResource Text.Overline}" Margin="0,4,0,6" Visibility="{Binding Steps.Count, Converter={StaticResource EqualsToCollapsed}, ConverterParameter=0}" />
+                <ItemsControl ItemsSource="{Binding Steps}" Focusable="False" Margin="0,0,0,12">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <DockPanel Margin="0,0,0,6">
+                        <c:StatusBadge DockPanel.Dock="Right" Status="{Binding DecisionCode, TargetNullValue=PENDING}" />
+                        <TextBlock>
+                          <Run Text="{Binding StepNo, Mode=OneWay, StringFormat={}{0}.}" Foreground="{DynamicResource Brush.TextSecondary}" /> <Run Text="{Binding RequiredRoleCode, Mode=OneWay}" FontWeight="SemiBold" />
+                          <Run Text="{Binding DecidedByName, Mode=OneWay}" /> <Run Text="{Binding DecidedAt, Mode=OneWay, Converter={StaticResource LocalTime}, TargetNullValue=''}" Foreground="{DynamicResource Brush.TextSecondary}" />
+                        </TextBlock>
+                      </DockPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel Visibility="{Binding SubjectDocumentId, Converter={StaticResource NullToVisible}}">
+                  <DockPanel Margin="0,8,0,8">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource Button.Subtle}" Content="{l:T Approvals.OpenRecord}" Command="{Binding OpenSubjectCommand}" />
+                    <TextBlock Text="{l:T Approvals.Items}" Style="{StaticResource Text.Subtitle}" VerticalAlignment="Center" />
+                  </DockPanel>
+                  <Border BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="4">
+                    <DataGrid ItemsSource="{Binding SubjectLines}" AutomationProperties.Name="{l:T Approvals.Items}">
+                      <DataGrid.Columns>
+                        <DataGridTextColumn Header="#" Binding="{Binding LineNo}" Width="44" />
+                        <DataGridTextColumn Header="{l:T Column.Item}" Binding="{Binding Item}" Width="2*" />
+                        <DataGridTextColumn Header="{l:T Column.Quantity}" Binding="{Binding Quantity, Converter={StaticResource Quantity}}" Width="80" />
+                        <DataGridTextColumn Header="{l:T Facet.Assigned}" Binding="{Binding AssignedTo}" Width="*" />
+                      </DataGrid.Columns>
+                    </DataGrid>
+                  </Border>
+                </StackPanel>
+              </StackPanel>
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
+      </Grid>
+    </DockPanel>
+  </DataTemplate>
+
+  <!-- ============================== Items that need checking ============================== -->
+  <DataTemplate DataType="{x:Type p:ReconciliationViewModel}">
+    <DockPanel>
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12" LastChildFill="False">
+        <ComboBox DockPanel.Dock="Left" Width="240" ItemsSource="{Binding Statuses}" SelectedValue="{Binding StatusFilter}" DisplayMemberPath="Label" SelectedValuePath="Code"
+                  AutomationProperties.Name="{l:T Filter.Status}" />
+        <Button DockPanel.Dock="Right" Style="{StaticResource Button.Primary}" Command="{Binding StartCountCommand}" AutomationProperties.Name="{l:T StockCount.New}"
+                Visibility="{Binding CanCount, Converter={StaticResource BoolToVisible}}">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Style="{StaticResource Icon}" Text="&#xE9D5;" Margin="0,0,8,0" />
+            <TextBlock Text="{l:T StockCount.New}" />
+          </StackPanel>
+        </Button>
+        <Border DockPanel.Dock="Left" Margin="12,0,0,0" Padding="12,6" CornerRadius="4" Background="{DynamicResource Brush.WarningTint}" BorderBrush="{DynamicResource Brush.WarningBorder}" BorderThickness="1">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Style="{StaticResource Icon}" Text="&#xE7BA;" Foreground="{DynamicResource Brush.Warning}" Margin="0,0,8,0" />
+            <TextBlock Foreground="{DynamicResource Brush.Warning}" FontWeight="SemiBold" Text="{Binding UnresolvedCount, StringFormat={}{0}}" />
+            <TextBlock Foreground="{DynamicResource Brush.Warning}" Text="{l:T Reconciliation.UnresolvedSuffix}" Margin="4,0,0,0" />
+          </StackPanel>
+        </Border>
+      </DockPanel>
+      <c:MessageBar DockPanel.Dock="Top" Message="{Binding ActionMessage}" />
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="*" MinHeight="260" />
+          <RowDefinition Height="16" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="3*" />
+            <ColumnDefinition Width="16" />
+            <ColumnDefinition Width="2*" />
+          </Grid.ColumnDefinitions>
+          <Border Style="{StaticResource Panel.Flush}">
+            <c:StatePanel State="{Binding State}" Error="{Binding LoadError}" RetryCommand="{Binding RefreshCommand}"
+                          EmptyTitle="{l:T Reconciliation.Empty.Title}" EmptyText="{l:T Reconciliation.Empty.Text}" EmptyGlyph="&#xE9D5;">
+              <DataGrid ItemsSource="{Binding Discrepancies}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{l:T Reconciliation.Discrepancies}">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Number}" Width="140" FontFamily="{DynamicResource Font.Mono}" />
+                  <DataGridTextColumn Header="{l:T Column.Item}" Binding="{Binding Item}" Width="*" MinWidth="140" />
+                  <DataGridTextColumn Header="{l:T Column.Difference}" Binding="{Binding DifferenceText}" Width="160" FontWeight="SemiBold" />
+                  <DataGridTemplateColumn Header="{l:T Column.Status}" Width="120" CellTemplate="{StaticResource StatusCell2}" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </c:StatePanel>
+          </Border>
+          <Border Grid.Column="2" Style="{StaticResource Panel.Flush}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+            <StackPanel Margin="20,16">
+              <TextBlock Text="{l:T Reconciliation.Detail}" Style="{StaticResource Text.Subtitle}" />
+              <TextBlock Text="{l:T Reconciliation.Detail.Choose}" Style="{StaticResource Text.Secondary}" Margin="0,8,0,0"
+                         Visibility="{Binding Selected, Converter={StaticResource NullToCollapsed}}" />
+              <StackPanel Visibility="{Binding Selected, Converter={StaticResource NullToVisible}}" Margin="0,12,0,0">
+                <TextBlock Text="{Binding Selected.Item, FallbackValue=''}" Style="{StaticResource Text.Strong}" />
+                <TextBlock Text="{Binding Selected.DifferenceText, FallbackValue=''}" Style="{StaticResource Text.Title}" Foreground="{DynamicResource Brush.Warning}" Margin="0,6,0,10" />
+                <WrapPanel>
+                  <c:Fact Label="{l:T Column.Type}"><TextBlock Text="{Binding Selected.Type, FallbackValue='', Converter={StaticResource CodeText}}" /></c:Fact>
+                  <c:Fact Label="{l:T Facet.Location}"><TextBlock Text="{Binding Selected.Store, FallbackValue=''}" /></c:Fact>
+                  <c:Fact Label="{l:T Column.Status}"><c:StatusBadge Status="{Binding Selected.Status, FallbackValue=''}" /></c:Fact>
+                </WrapPanel>
+                <TextBlock Text="{l:T Reconciliation.WhatNext}" Style="{StaticResource Text.Overline}" Margin="0,8,0,8" />
+                <Button Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left" Command="{Binding AddNoteCommand}" Margin="0,0,0,12" AutomationProperties.Name="{l:T Reconciliation.AddNote}">
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource Icon}" Text="&#xE70F;" Margin="0,0,8,0" />
+                    <TextBlock Text="{l:T Reconciliation.AddNote}" />
+                  </StackPanel>
+                </Button>
+                <TextBlock Text="{l:T Reconciliation.Propose}" Style="{StaticResource Text.Label}" />
+                <ItemsControl ItemsSource="{Binding Resolutions}" Focusable="False">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <WrapPanel />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Button Style="{StaticResource Button.Secondary}" Content="{Binding Label}" Margin="0,0,8,8"
+                              Command="{Binding DataContext.ProposeResolutionCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{l:T Reconciliation.Propose.Hint}" Style="{StaticResource Text.Caption}" />
+              </StackPanel>
+            </StackPanel>
+            </ScrollViewer>
+          </Border>
+        </Grid>
+
+        <!-- Verification history -->
+        <Border Grid.Row="2" Style="{StaticResource Panel.Flush}">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Text="{l:T Reconciliation.History}" Style="{StaticResource Text.Subtitle}" Margin="20,14,20,10" />
+            <DataGrid ItemsSource="{Binding Verifications}" SelectedItem="{Binding SelectedVerification}" MaxHeight="170" AutomationProperties.Name="{l:T Reconciliation.History}">
+              <DataGrid.InputBindings>
+                <MouseBinding Gesture="LeftDoubleClick" Command="{Binding OpenCountCommand}" CommandParameter="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
+              </DataGrid.InputBindings>
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Number}" Width="170" FontFamily="{DynamicResource Font.Mono}" />
+                <DataGridTextColumn Header="{l:T Facet.Location}" Binding="{Binding Store}" Width="*" />
+                <DataGridTextColumn Header="{l:T Column.Started}" Binding="{Binding StartedAt, Converter={StaticResource LocalTime}}" Width="160" />
+                <DataGridTextColumn Header="{l:T Column.Completed}" Binding="{Binding CompletedAt, Converter={StaticResource LocalTime}}" Width="160" />
+                <DataGridTemplateColumn Header="{l:T Column.Status}" Width="140" CellTemplate="{StaticResource StatusCell2}" />
+              </DataGrid.Columns>
+            </DataGrid>
+          </DockPanel>
+        </Border>
+      </Grid>
+    </DockPanel>
+  </DataTemplate>
+
+  <!-- ============================== Maintenance ============================== -->
+  <DataTemplate DataType="{x:Type p:MaintenanceViewModel}">
+    <DockPanel>
+      <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="0,0,0,12">
+        <RadioButton DockPanel.Dock="Left" Style="{StaticResource Segment}" GroupName="mt" Content="{l:T Maintenance.Tab.Defects}"
+                     IsChecked="{Binding Tab, Converter={StaticResource EqualsTo}, ConverterParameter=Defects}" />
+        <RadioButton DockPanel.Dock="Left" Style="{StaticResource Segment}" GroupName="mt" Content="{l:T Maintenance.Tab.Cases}"
+                     IsChecked="{Binding Tab, Converter={StaticResource EqualsTo}, ConverterParameter=Cases}" />
+        <Button DockPanel.Dock="Right" Style="{StaticResource Button.Primary}" Command="{Binding ReportDefectCommand}" AutomationProperties.Name="{l:T Nav.ReportDefect}">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Style="{StaticResource Icon}" Text="&#xE7BA;" Margin="0,0,8,0" />
+            <TextBlock Text="{l:T Nav.ReportDefect}" />
+          </StackPanel>
+        </Button>
+      </DockPanel>
+      <c:MessageBar DockPanel.Dock="Top" Message="{Binding ActionMessage}" />
+      <c:StatePanel State="{Binding State}" Error="{Binding LoadError}" RetryCommand="{Binding RefreshCommand}">
+        <Grid>
+          <!-- Defects -->
+          <DockPanel Visibility="{Binding Tab, Converter={StaticResource EqualsToVisible}, ConverterParameter=Defects}">
+            <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="0,0,0,10">
+              <ComboBox DockPanel.Dock="Left" Width="220" ItemsSource="{Binding DefectStatuses}" SelectedValue="{Binding DefectStatus}" DisplayMemberPath="Label" SelectedValuePath="Code"
+                        AutomationProperties.Name="{l:T Filter.Status}" />
+              <TextBlock DockPanel.Dock="Left" Text="{Binding DefectSummary}" Style="{StaticResource Text.Secondary}" VerticalAlignment="Center" Margin="12,0,0,0" />
+              <Button DockPanel.Dock="Right" Style="{StaticResource Button.Secondary}" Command="{Binding OpenCaseCommand}" Content="{l:T Maintenance.OpenCase}" />
+            </DockPanel>
+            <TextBlock DockPanel.Dock="Bottom" Text="{l:T Maintenance.InstallationWide}" Style="{StaticResource Text.Caption}" Margin="0,8,0,0" />
+            <Border Style="{StaticResource Panel.Flush}">
+              <DataGrid ItemsSource="{Binding Defects}" SelectedItem="{Binding SelectedDefect}" AutomationProperties.Name="{l:T Maintenance.Tab.Defects}">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Number}" Width="150" FontFamily="{DynamicResource Font.Mono}" />
+                  <DataGridTextColumn Header="{l:T Column.Equipment}" Binding="{Binding Equipment}" Width="2*" />
+                  <DataGridTextColumn Header="{l:T Column.Defect}" Binding="{Binding Description}" Width="2*" />
+                  <DataGridTextColumn Header="{l:T Column.Found}" Binding="{Binding DetectedAt, Converter={StaticResource LocalTime}, ConverterParameter=date}" Width="110" />
+                  <DataGridTemplateColumn Header="{l:T Column.Status}" Width="160" CellTemplate="{StaticResource StatusCell2}" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </Border>
+          </DockPanel>
+
+          <!-- Cases -->
+          <DockPanel Visibility="{Binding Tab, Converter={StaticResource EqualsToVisible}, ConverterParameter=Cases}">
+            <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="0,0,0,10">
+              <ComboBox DockPanel.Dock="Left" Width="220" ItemsSource="{Binding CaseStatuses}" SelectedValue="{Binding CaseStatus}" DisplayMemberPath="Label" SelectedValuePath="Code"
+                        AutomationProperties.Name="{l:T Filter.Status}" />
+              <TextBlock DockPanel.Dock="Left" Text="{Binding CaseSummary}" Style="{StaticResource Text.Secondary}" VerticalAlignment="Center" Margin="12,0,0,0" />
+              <Button DockPanel.Dock="Right" Style="{StaticResource Button.DangerOutline}" Command="{Binding CloseNotRepairableCommand}" Content="{l:T Maintenance.NotRepairable}" Margin="8,0,0,0" />
+              <Button DockPanel.Dock="Right" Style="{StaticResource Button.Primary}" Command="{Binding ReturnToServiceCommand}" Content="{l:T Maintenance.BackInService}" Margin="8,0,0,0" />
+              <Button DockPanel.Dock="Right" Style="{StaticResource Button.Secondary}" Command="{Binding AddCaseNoteCommand}" Content="{l:T Maintenance.AddNote}" />
+            </DockPanel>
+            <Border Style="{StaticResource Panel.Flush}">
+              <DataGrid ItemsSource="{Binding Cases}" SelectedItem="{Binding SelectedCase}" AutomationProperties.Name="{l:T Maintenance.Tab.Cases}">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Number}" Width="150" FontFamily="{DynamicResource Font.Mono}" />
+                  <DataGridTextColumn Header="{l:T Column.Equipment}" Binding="{Binding Equipment}" Width="2*" />
+                  <DataGridTextColumn Header="{l:T Column.Opened}" Binding="{Binding OpenedAt, Converter={StaticResource LocalTime}, ConverterParameter=date}" Width="120" />
+                  <DataGridTextColumn Header="{l:T Column.Closed}" Binding="{Binding ClosedAt, Converter={StaticResource LocalTime}, ConverterParameter=date}" Width="120" />
+                  <DataGridTemplateColumn Header="{l:T Column.Status}" Width="190" CellTemplate="{StaticResource StatusCell2}" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </Border>
+          </DockPanel>
+
+          <!-- Inspections -->
+          <DockPanel Visibility="{Binding Tab, Converter={StaticResource EqualsToVisible}, ConverterParameter=Inspections}">
+            <TextBlock DockPanel.Dock="Bottom" Text="{l:T Maintenance.Inspections.Gap}" Style="{StaticResource Text.Caption}" Margin="0,8,0,0" />
+            <Border Style="{StaticResource Panel.Flush}">
+              <DataGrid ItemsSource="{Binding Inspections}" AutomationProperties.Name="{l:T Maintenance.Tab.Inspections}">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Number}" Width="170" FontFamily="{DynamicResource Font.Mono}" />
+                  <DataGridTextColumn Header="{l:T Column.When}" Binding="{Binding InspectedAt, Converter={StaticResource LocalTime}}" Width="170" />
+                  <DataGridTextColumn Header="{l:T Facet.Location}" Binding="{Binding Store}" Width="*" />
+                  <DataGridTemplateColumn Header="{l:T Column.Status}" Width="160" CellTemplate="{StaticResource StatusCell2}" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </Border>
+          </DockPanel>
+        </Grid>
+      </c:StatePanel>
+    </DockPanel>
+  </DataTemplate>
+
+  <!-- ============================== Report a defect ============================== -->
+  <DataTemplate DataType="{x:Type p:ReportDefectViewModel}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+      <StackPanel MaxWidth="980" HorizontalAlignment="Left" Margin="0,0,8,8">
+        <c:MessageBar Message="{Binding ActionMessage}" />
+        <StackPanel Visibility="{Binding IsDone, Converter={StaticResource BoolToCollapsed}}">
+          <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
+            <StackPanel>
+              <TextBlock Text="{l:T Defect.Section.Which}" Style="{StaticResource Text.Overline}" Margin="0,0,0,12" />
+              <c:FormField Label="{l:T Defect.Field.Equipment}" Hint="{l:T Defect.Field.Equipment.Hint}" IsRequired="True" Error="{Binding EquipmentError}">
+                <StackPanel>
+                  <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Tag="{l:T Defect.Search}" Margin="0,0,0,8" AutomationProperties.Name="{l:T Defect.Search}" />
+                  <Border BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="4">
+                    <c:StatePanel State="{Binding State}" Error="{Binding LoadError}" RetryCommand="{Binding RefreshCommand}">
+                      <ListBox Style="{StaticResource List.Plain}" ItemsSource="{Binding Equipment}" SelectedItem="{Binding SelectedEquipment}" MaxHeight="240"
+                               AutomationProperties.Name="{l:T Defect.Field.Equipment}">
+                        <ListBox.ItemTemplate>
+                          <DataTemplate>
+                            <DockPanel Margin="13,8,16,8">
+                              <c:StatusBadge DockPanel.Dock="Right" Status="{Binding Presence}" />
+                              <StackPanel>
+                                <TextBlock Text="{Binding Display}" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding Store}" Style="{StaticResource Text.Caption}" />
+                              </StackPanel>
+                            </DockPanel>
+                          </DataTemplate>
+                        </ListBox.ItemTemplate>
+                      </ListBox>
+                    </c:StatePanel>
+                  </Border>
+                </StackPanel>
+              </c:FormField>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
+            <StackPanel>
+              <TextBlock Text="{l:T Defect.Section.What}" Style="{StaticResource Text.Overline}" Margin="0,0,0,12" />
+              <c:FormField Label="{l:T Defect.Field.Description}" Hint="{l:T Defect.Field.Description.Hint}" IsRequired="True" Error="{Binding DescriptionError}">
+                <TextBox Style="{StaticResource TextBox.Multiline}" Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" MaxLength="1000"
+                         AutomationProperties.Name="{l:T Defect.Field.Description}" />
+              </c:FormField>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <c:FormField Label="{l:T Defect.Field.Type}" Margin="0,0,16,0">
+                  <ComboBox ItemsSource="{Binding DefectTypes}" SelectedItem="{Binding DefectType}" DisplayMemberPath="Name" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Defect.Field.Type}" />
+                </c:FormField>
+                <c:FormField Grid.Column="1" Label="{l:T Defect.Field.When}" IsRequired="True" Margin="0,0,16,0">
+                  <DatePicker SelectedDate="{Binding DetectedDate}" AutomationProperties.Name="{l:T Defect.Field.When}" />
+                </c:FormField>
+                <c:FormField Grid.Column="2" Label="{l:T Defect.Field.ReportedBy}" Margin="0">
+                  <ComboBox ItemsSource="{Binding People}" SelectedItem="{Binding ReportedBy}" DisplayMemberPath="FullName" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Defect.Field.ReportedBy}" />
+                </c:FormField>
+              </Grid>
+            </StackPanel>
+          </Border>
+          <Button Style="{StaticResource Button.Primary.Large}" HorizontalAlignment="Left" Command="{Binding SubmitCommand}" Content="{l:T Defect.Submit}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Visibility="{Binding IsDone, Converter={StaticResource BoolToVisible}}">
+          <Button Style="{StaticResource Button.Primary}" Command="{Binding ReportAnotherCommand}" Content="{l:T Defect.Another}" Margin="0,0,12,0" />
+          <Button Style="{StaticResource Button.Secondary}" Command="{Binding ViewDefectsCommand}" Content="{l:T Defect.ViewAll}" />
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </DataTemplate>
+</ResourceDictionary>

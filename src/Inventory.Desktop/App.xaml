@@ -1,0 +1,17 @@
+<Application x:Class="Inventory.Desktop.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             ShutdownMode="OnMainWindowClose">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <!-- Palette first: ThemeService swaps it (light ⇄ dark) at runtime -->
+        <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Theme/Palette.Light.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Theme/Tokens.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Theme/Controls.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Theme/Components.xaml" />
+        <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Views/PageTemplates.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+</Application>

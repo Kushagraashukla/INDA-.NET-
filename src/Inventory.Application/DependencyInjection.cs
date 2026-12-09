@@ -52,6 +52,7 @@ public static class DependencyInjection
         services.AddScoped<InstallationService>();
         services.AddScoped<BackupService>();
         services.AddScoped<ListQueries>();
+        services.AddScoped<DetailQueries>();
 
         // Events up the module stack: approval outcomes and document postings (ADR-02).
         services.AddScoped<IApprovalOutcomeHandler, DocumentApprovalHandler>();
