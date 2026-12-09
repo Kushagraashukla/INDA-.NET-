@@ -153,7 +153,8 @@ public sealed class AdministrationDataTests
     [Fact]
     public async Task Lookup_list_that_has_values_cannot_be_deleted()
     {
-        using var db = await SchemaTestDatabase.CreateAsync(Ct);
+        // FK behaviour only: the no-delete triggers (tested separately) would refuse first.
+        using var db = await SchemaTestDatabase.CreateAsync(Ct, withSchemaSql: false);
         var list = new LookupList { ListCode = "FLAG_TYPE", Name = "Flag type" };
         list.Values.Add(new LookupValue { ValueCode = "MISSING_ITEMS", Name = "Missing items" });
         await using (var write = db.NewContext())

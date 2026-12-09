@@ -1,0 +1,20 @@
+namespace Inventory.Application.Common.Abstractions;
+
+/// <summary>
+/// Human-readable numbers for records numbered outside <c>trx_document_series</c> (assignments
+/// follow their issue document). Format <c>PREFIX/YYYY/NNNNN</c>, counted per prefix and year; the
+/// caller runs inside a write transaction and the column's unique index rejects any duplicate.
+/// </summary>
+public interface IRecordNumbers
+{
+    Task<string> NextAsync(RecordSeries series, int year, CancellationToken cancellationToken);
+}
+
+public enum RecordSeries
+{
+    Inspection,
+    Defect,
+    MaintenanceCase,
+    Verification,
+    Discrepancy,
+}

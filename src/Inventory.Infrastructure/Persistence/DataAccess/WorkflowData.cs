@@ -1,0 +1,158 @@
+using Inventory.Application.Common.Abstractions;
+using Inventory.Application.Modules.Approvals;
+using Inventory.Application.Modules.Assignments;
+using Inventory.Application.Modules.Maintenance;
+using Inventory.Application.Modules.Reconciliation;
+using Inventory.Domain.Modules.Approvals;
+using Inventory.Domain.Modules.Assignments;
+using Inventory.Domain.Modules.Identity;
+using Inventory.Domain.Modules.Maintenance;
+using Inventory.Domain.Modules.Reconciliation;
+using Microsoft.EntityFrameworkCore;
+
+namespace Inventory.Infrastructure.Persistence.DataAccess;
+
+internal sealed class ApprovalData(InventoryDbContext db) : IApprovalData
+{
+    public async Task<IReadOnlyList<ApprovalRule>> GetRulesAsync(string actionCode, CancellationToken cancellationToken) =>
+        await db.ApprovalRules.Where(r => r.ActionCode == actionCode).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<ApprovalRuleStep>> GetRuleStepsAsync(Guid ruleId, CancellationToken cancellationToken) =>
+        await db.ApprovalRuleSteps.AsNoTracking().Where(s => s.RuleId == ruleId).OrderBy(s => s.StepNo).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public Task<ApprovalRequest?> FindRequestAsync(Guid id, CancellationToken cancellationToken) =>
+        db.ApprovalRequests.FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<ApprovalRequestStep>> GetRequestStepsTrackedAsync(Guid requestId, CancellationToken cancellationToken) =>
+        await db.ApprovalRequestSteps.Where(s => s.RequestId == requestId).OrderBy(s => s.StepNo).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<Guid?> FindRoleIdAsync(string roleCode, CancellationToken cancellationToken) =>
+        await db.Roles.Where(r => r.RoleCode == roleCode && r.IsActive).Select(r => (Guid?)r.Id).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<RoleGrantView>> GetRoleGrantsAsync(Guid roleId, DateOnly date, CancellationToken cancellationToken) =>
+        await (
+            from g in db.UserRoles
+            join u in db.Users on g.UserId equals u.Id
+            where g.RoleId == roleId && g.ValidFrom <= date && (g.ValidTo == null || g.ValidTo >= date)
+                  && !u.IsSystem && u.StatusCode == UserStatuses.Active
+            select new RoleGrantView(g.UserId, g.ScopeUnitId, g.IncludeSubunits))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<Guid>> GetAppointmentHolderUserIdsAsync(Guid appointmentId, DateOnly date, CancellationToken cancellationToken) =>
+        await (
+            from h in db.AppointmentHoldings
+            join u in db.Users on h.PersonId equals u.PersonId
+            where h.AppointmentId == appointmentId && h.FromDate <= date && (h.ToDate == null || h.ToDate >= date)
+                  && !u.IsSystem && u.StatusCode == UserStatuses.Active
+            select u.Id)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public void Add(object entity) => db.Add(entity);
+}
+
+internal sealed class AssignmentData(InventoryDbContext db) : IAssignmentData
+{
+    public Task<Assignment?> FindAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Assignments.FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
+
+    public Task<Assignment?> FindByIssueDocumentAsync(Guid issueDocumentId, CancellationToken cancellationToken) =>
+        db.Assignments.FirstOrDefaultAsync(a => a.IssueDocumentId == issueDocumentId, cancellationToken);
+
+    public void Add(object entity) => db.Add(entity);
+}
+
+internal sealed class MaintenanceData(InventoryDbContext db) : IMaintenanceData
+{
+    public Task<InspectionType?> FindInspectionTypeAsync(Guid id, CancellationToken cancellationToken) =>
+        db.InspectionTypes.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
+
+    public Task<ChecklistTemplate?> FindTemplateAsync(Guid id, CancellationToken cancellationToken) =>
+        db.ChecklistTemplates.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<ChecklistTemplate>> GetTemplateVersionsAsync(string templateCode, CancellationToken cancellationToken) =>
+        await db.ChecklistTemplates.Where(e => e.TemplateCode == templateCode).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<ChecklistItem>> GetChecklistItemsAsync(Guid templateId, CancellationToken cancellationToken) =>
+        await db.ChecklistItems.Where(e => e.TemplateId == templateId).OrderBy(e => e.ItemNo).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public Task<InspectionSchedule?> FindScheduleAsync(Guid id, CancellationToken cancellationToken) =>
+        db.InspectionSchedules.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
+
+    public Task<Inspection?> FindInspectionAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Inspections.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<InspectionItem>> GetInspectionItemsAsync(Guid inspectionId, CancellationToken cancellationToken) =>
+        await db.InspectionItems.Where(e => e.InspectionId == inspectionId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<InspectionResponse>> GetResponsesAsync(Guid inspectionItemId, CancellationToken cancellationToken) =>
+        await db.InspectionResponses.Where(e => e.InspectionItemId == inspectionItemId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public Task<InspectionItem?> FindInspectionItemAsync(Guid id, CancellationToken cancellationToken) =>
+        db.InspectionItems.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
+
+    public Task<Defect?> FindDefectAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Defects.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<Defect>> GetCaseDefectsAsync(Guid caseId, CancellationToken cancellationToken) =>
+        await db.Defects.Where(e => e.CaseId == caseId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public Task<MaintenanceCase?> FindCaseAsync(Guid id, CancellationToken cancellationToken) =>
+        db.MaintenanceCases.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
+
+    public void Add(object entity) => db.Add(entity);
+}
+
+internal sealed class ReconciliationData(InventoryDbContext db) : IReconciliationData
+{
+    public Task<Verification?> FindVerificationAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Verifications.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<CountLine>> GetCountLinesAsync(Guid verificationId, CancellationToken cancellationToken) =>
+        await db.CountLines.Where(e => e.VerificationId == verificationId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public Task<bool> MemberExistsAsync(Guid verificationId, Guid personId, CancellationToken cancellationToken) =>
+        db.VerificationMembers.AnyAsync(e => e.VerificationId == verificationId && e.PersonId == personId, cancellationToken);
+
+    public Task<Discrepancy?> FindDiscrepancyAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Discrepancies.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
+
+    public void Add(object entity) => db.Add(entity);
+}
+
+/// <summary>
+/// <c>PREFIX/YYYY/NNNNN</c> numbers: saved rows plus rows added but not yet saved in this unit of
+/// work are counted, so several records numbered in one use case stay distinct.
+/// </summary>
+internal sealed class RecordNumbers(InventoryDbContext db) : IRecordNumbers
+{
+    public async Task<string> NextAsync(RecordSeries series, int year, CancellationToken cancellationToken)
+    {
+        var prefix = series switch
+        {
+            RecordSeries.Inspection => "INS",
+            RecordSeries.Defect => "DEF",
+            RecordSeries.MaintenanceCase => "CASE",
+            RecordSeries.Verification => "VER",
+            _ => "DSC",
+        };
+        var start = $"{prefix}/{year}/";
+        var count = series switch
+        {
+            RecordSeries.Inspection => await db.Inspections.CountAsync(e => e.InspectionNumber.StartsWith(start), cancellationToken).ConfigureAwait(false)
+                + Pending<Inspection>(e => e.InspectionNumber, start),
+            RecordSeries.Defect => await db.Defects.CountAsync(e => e.DefectNumber.StartsWith(start), cancellationToken).ConfigureAwait(false)
+                + Pending<Defect>(e => e.DefectNumber, start),
+            RecordSeries.MaintenanceCase => await db.MaintenanceCases.CountAsync(e => e.CaseNumber.StartsWith(start), cancellationToken).ConfigureAwait(false)
+                + Pending<MaintenanceCase>(e => e.CaseNumber, start),
+            RecordSeries.Verification => await db.Verifications.CountAsync(e => e.VerificationNumber.StartsWith(start), cancellationToken).ConfigureAwait(false)
+                + Pending<Verification>(e => e.VerificationNumber, start),
+            _ => await db.Discrepancies.CountAsync(e => e.DiscrepancyNumber.StartsWith(start), cancellationToken).ConfigureAwait(false)
+                + Pending<Discrepancy>(e => e.DiscrepancyNumber, start),
+        };
+        return FormattableString.Invariant($"{start}{count + 1:D5}");
+    }
+
+    private int Pending<T>(Func<T, string> number, string start)
+        where T : class =>
+        db.ChangeTracker.Entries<T>().Count(e => e.State == EntityState.Added && number(e.Entity).StartsWith(start, StringComparison.Ordinal));
+}

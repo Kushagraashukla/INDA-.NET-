@@ -20,19 +20,15 @@ public sealed class HealthEndpointTests
     }
 
     [Fact]
-    public async Task Health_is_503_Unhealthy_without_revealing_the_database_location()
+    public async Task Host_refuses_to_start_without_a_database_and_does_not_create_one()
     {
         using var database = TemporaryDatabase.CreateMissing();
         await using var factory = new InventoryApiFactory(database.FilePath, "Production");
-        using var client = factory.CreateClient();
 
-        using var response = await client.GetAsync(new Uri("/api/health", UriKind.Relative), TestContext.Current.CancellationToken);
-        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var error = Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
 
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
-        Assert.Equal("""{"status":"Unhealthy"}""", body);
-        Assert.DoesNotContain("inventory", body, StringComparison.OrdinalIgnoreCase);
-        Assert.False(File.Exists(database.FilePath), "The API must not create the database (ADR-16).");
+        Assert.Contains("does not exist", error.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(database.FilePath), "The API must not create the database unless Database:AllowCreate is set (ADR-16).");
     }
 
     [Fact]

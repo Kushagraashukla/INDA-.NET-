@@ -488,3 +488,11 @@ $RECYCLE.BIN/
 *.db-shm
 *.db-journal
 
+
+# Claude Code personal (machine-local) settings
+.claude/settings.local.json
+
+# InventorySystem runtime artifacts (never commit): one-time setup secret, backups and their manifests
+setup-token.txt
+*.db.partial
+*.db.manifest.json

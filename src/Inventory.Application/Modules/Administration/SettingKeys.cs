@@ -1,0 +1,108 @@
+using System.Globalization;
+using Inventory.Application.Common.Abstractions;
+
+namespace Inventory.Application.Modules.Administration;
+
+/// <summary>
+/// Setting keys used so far, with the seed values of DATABASE_DESIGN §12.1. The seeds are
+/// provisional starting values (not client requirements) and apply only when a setting is absent.
+/// </summary>
+public static class SettingKeys
+{
+    public const string LockoutThreshold = "LOCKOUT_THRESHOLD";
+    public const string LockoutMinutes = "LOCKOUT_MINUTES";
+    public const string TimezoneOffset = "TIMEZONE_OFFSET";
+    public const string BackdateMaxDays = "BACKDATE_MAX_DAYS";
+    public const string BlockIssueToFlagged = "BLOCK_ISSUE_TO_FLAGGED";
+    public const string ApprovalDefaultWhenNoRule = "APPROVAL_DEFAULT_WHEN_NO_RULE";
+    public const string ApprovalDefaultRoleCode = "APPROVAL_DEFAULT_ROLE_CODE";
+    public const string SessionIdleTimeoutMinutes = "SESSION_IDLE_TIMEOUT_MINUTES";
+    public const string PeriodLength = "PERIOD_LENGTH";
+    public const string AccountingStartDate = "ACCOUNTING_START_DATE";
+    public const string ParadeStateAsOnTime = "PARADE_STATE_AS_ON_TIME";
+    public const string BackupIntervalHours = "BACKUP_INTERVAL_HOURS";
+    public const string BackupRetentionCount = "BACKUP_RETENTION_COUNT";
+    public const string BackupTargetPath = "BACKUP_TARGET_PATH";
+    public const string DefaultLanguage = "DEFAULT_LANGUAGE";
+
+    /// <summary>Random identifier of this installation (not in §12.1): backups record it so a restore cannot replace another installation's database.</summary>
+    public const string InstallationId = "INSTALLATION_ID";
+
+    public const int LockoutThresholdSeed = 5;
+    public const int LockoutMinutesSeed = 15;
+    public const string TimezoneOffsetSeed = "+05:30";
+    public const int BackdateMaxDaysSeed = 7;
+    public const string ApprovalDefaultWhenNoRuleSeed = "REQUIRED";
+    public const string ApprovalDefaultRoleCodeSeed = "APPROVER";
+    public const int SessionIdleTimeoutMinutesSeed = 30;
+    public const string PeriodLengthSeed = "MONTHLY";
+    public const int BackupIntervalHoursSeed = 24;
+    public const int BackupRetentionCountSeed = 30;
+    public const string DefaultLanguageSeed = "en";
+
+    public static async Task<string> GetTextAsync(this IAdministrationReader reader, string key, string seed, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        var raw = await reader.GetSettingValueAsync(key, cancellationToken).ConfigureAwait(false);
+        return string.IsNullOrWhiteSpace(raw) ? seed : raw.Trim();
+    }
+
+    /// <summary>Boolean setting stored as <c>true</c>/<c>false</c>; the seed applies when absent or unreadable.</summary>
+    public static async Task<bool> GetBooleanAsync(this IAdministrationReader reader, string key, bool seed, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        var raw = await reader.GetSettingValueAsync(key, cancellationToken).ConfigureAwait(false);
+        return bool.TryParse(raw, out var value) ? value : seed;
+    }
+
+    /// <summary>Local calendar date of a UTC instant in the organization's fixed offset.</summary>
+    public static async Task<DateOnly> ToLocalDateAsync(this IAdministrationReader reader, DateTime utc, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        var raw = await reader.GetSettingValueAsync(TimezoneOffset, cancellationToken).ConfigureAwait(false);
+        var offset = ParseOffset(raw) ?? ParseOffset(TimezoneOffsetSeed)!.Value;
+        return DateOnly.FromDateTime(utc.Add(offset));
+    }
+
+    /// <summary>The organization's fixed UTC offset (<c>TIMEZONE_OFFSET</c>, §10.2).</summary>
+    public static async Task<TimeSpan> GetUtcOffsetAsync(this IAdministrationReader reader, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        var raw = await reader.GetSettingValueAsync(TimezoneOffset, cancellationToken).ConfigureAwait(false);
+        return ParseOffset(raw) ?? ParseOffset(TimezoneOffsetSeed)!.Value;
+    }
+
+    /// <summary>Whether <paramref name="raw"/> is a valid <c>TIMEZONE_OFFSET</c> value (<c>+hh:mm</c> or <c>-hh:mm</c>).</summary>
+    public static bool IsValidOffset(string raw) => (raw.StartsWith('+') || raw.StartsWith('-')) && ParseOffset(raw) is not null;
+
+    public static async Task<int> GetIntegerAsync(this IAdministrationReader reader, string key, int seed, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        var raw = await reader.GetSettingValueAsync(key, cancellationToken).ConfigureAwait(false);
+        return int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : seed;
+    }
+
+    /// <summary>
+    /// Today's date in the organization's fixed offset (<c>TIMEZONE_OFFSET</c>, §10.2; no daylight saving).
+    /// </summary>
+    public static async Task<DateOnly> GetLocalTodayAsync(this IAdministrationReader reader, IClock clock, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        ArgumentNullException.ThrowIfNull(clock);
+        return await reader.ToLocalDateAsync(clock.UtcNow, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static TimeSpan? ParseOffset(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var negative = raw.StartsWith('-');
+        var text = raw.TrimStart('+', '-');
+        return TimeSpan.TryParseExact(text, @"hh\:mm", CultureInfo.InvariantCulture, out var span)
+            ? (negative ? span.Negate() : span)
+            : null;
+    }
+}

@@ -1,5 +1,17 @@
 using Inventory.Domain.Modules.Administration;
+using Inventory.Domain.Modules.Approvals;
+using Inventory.Domain.Modules.Assignments;
+using Inventory.Domain.Modules.Audit;
+using Inventory.Domain.Modules.Identity;
+using Inventory.Domain.Modules.Inventory;
+using Inventory.Domain.Modules.Maintenance;
+using Inventory.Domain.Modules.Organization;
+using Inventory.Domain.Modules.Personnel;
+using Inventory.Domain.Modules.Reconciliation;
+using Inventory.Domain.Modules.Reporting;
+using Inventory.Domain.Modules.Transactions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Conventions;
 
 namespace Inventory.Infrastructure.Persistence;
 
@@ -22,6 +34,129 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
 
     public DbSet<LookupValue> LookupValues => Set<LookupValue>();
 
+    // Organization (T05–T10)
+    public DbSet<LevelType> LevelTypes => Set<LevelType>();
+
+    public DbSet<LevelRule> LevelRules => Set<LevelRule>();
+
+    public DbSet<Unit> Units => Set<Unit>();
+
+    public DbSet<Location> Locations => Set<Location>();
+
+    public DbSet<Store> Stores => Set<Store>();
+
+    public DbSet<Appointment> Appointments => Set<Appointment>();
+
+    // Personnel (T11–T16)
+    public DbSet<Person> Persons => Set<Person>();
+
+    public DbSet<Posting> Postings => Set<Posting>();
+
+    public DbSet<Team> Teams => Set<Team>();
+
+    public DbSet<TeamMember> TeamMembers => Set<TeamMember>();
+
+    public DbSet<AppointmentHolding> AppointmentHoldings => Set<AppointmentHolding>();
+
+    public DbSet<PersonnelFlag> PersonnelFlags => Set<PersonnelFlag>();
+
+    // Identity (T17–T23)
+    public DbSet<User> Users => Set<User>();
+
+    public DbSet<Role> Roles => Set<Role>();
+
+    public DbSet<Permission> Permissions => Set<Permission>();
+
+    public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
+
+    public DbSet<UserRole> UserRoles => Set<UserRole>();
+
+    public DbSet<Notification> Notifications => Set<Notification>();
+
+    public DbSet<NotificationRecipient> NotificationRecipients => Set<NotificationRecipient>();
+
+    // Inventory (T24–T30)
+    public DbSet<ItemCategory> ItemCategories => Set<ItemCategory>();
+
+    public DbSet<ItemType> ItemTypes => Set<ItemType>();
+
+    public DbSet<SerializedItem> SerializedItems => Set<SerializedItem>();
+
+    public DbSet<ItemIdentifier> ItemIdentifiers => Set<ItemIdentifier>();
+
+    public DbSet<Lot> Lots => Set<Lot>();
+
+    public DbSet<ItemAuthorization> ItemAuthorizations => Set<ItemAuthorization>();
+
+    public DbSet<Holding> Holdings => Set<Holding>();
+
+    // Transactions (T31–T36)
+    public DbSet<AccountingPeriod> AccountingPeriods => Set<AccountingPeriod>();
+
+    public DbSet<DocumentSeries> DocumentSeries => Set<DocumentSeries>();
+
+    public DbSet<TransactionDocument> Documents => Set<TransactionDocument>();
+
+    public DbSet<DocumentLine> DocumentLines => Set<DocumentLine>();
+
+    public DbSet<IdentifierCorrection> IdentifierCorrections => Set<IdentifierCorrection>();
+
+    public DbSet<LedgerEntry> LedgerEntries => Set<LedgerEntry>();
+
+    // Assignments (T37)
+    public DbSet<Assignment> Assignments => Set<Assignment>();
+
+    // Approvals (T38–T41)
+    public DbSet<ApprovalRule> ApprovalRules => Set<ApprovalRule>();
+
+    public DbSet<ApprovalRuleStep> ApprovalRuleSteps => Set<ApprovalRuleStep>();
+
+    public DbSet<ApprovalRequest> ApprovalRequests => Set<ApprovalRequest>();
+
+    public DbSet<ApprovalRequestStep> ApprovalRequestSteps => Set<ApprovalRequestStep>();
+
+    // Maintenance (T42–T51)
+    public DbSet<InspectionType> InspectionTypes => Set<InspectionType>();
+
+    public DbSet<ChecklistTemplate> ChecklistTemplates => Set<ChecklistTemplate>();
+
+    public DbSet<ChecklistItem> ChecklistItems => Set<ChecklistItem>();
+
+    public DbSet<InspectionSchedule> InspectionSchedules => Set<InspectionSchedule>();
+
+    public DbSet<Inspection> Inspections => Set<Inspection>();
+
+    public DbSet<InspectionItem> InspectionItems => Set<InspectionItem>();
+
+    public DbSet<InspectionResponse> InspectionResponses => Set<InspectionResponse>();
+
+    public DbSet<Defect> Defects => Set<Defect>();
+
+    public DbSet<MaintenanceCase> MaintenanceCases => Set<MaintenanceCase>();
+
+    public DbSet<CaseEntry> CaseEntries => Set<CaseEntry>();
+
+    // Reconciliation (T52–T56)
+    public DbSet<Verification> Verifications => Set<Verification>();
+
+    public DbSet<VerificationMember> VerificationMembers => Set<VerificationMember>();
+
+    public DbSet<CountLine> CountLines => Set<CountLine>();
+
+    public DbSet<Discrepancy> Discrepancies => Set<Discrepancy>();
+
+    public DbSet<DiscrepancyNote> DiscrepancyNotes => Set<DiscrepancyNote>();
+
+    // Audit (T57–T58)
+    public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+
+    public DbSet<SecurityEvent> SecurityEvents => Set<SecurityEvent>();
+
+    // Reporting (T59–T60)
+    public DbSet<GeneratedReport> GeneratedReports => Set<GeneratedReport>();
+
+    public DbSet<GeneratedReportContent> GeneratedReportContents => Set<GeneratedReportContent>();
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         IncrementRowVersions();
@@ -39,6 +174,15 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
         ArgumentNullException.ThrowIfNull(modelBuilder);
 
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(InventoryDbContext).Assembly);
+    }
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        ArgumentNullException.ThrowIfNull(configurationBuilder);
+
+        // The design lists every index per table (§5: "listed per table"); EF must not add
+        // unlisted indexes on foreign-key columns by itself.
+        configurationBuilder.Conventions.Remove<ForeignKeyIndexConvention>();
     }
 
     /// <summary>

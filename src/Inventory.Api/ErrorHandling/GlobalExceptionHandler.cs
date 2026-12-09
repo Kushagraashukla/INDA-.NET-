@@ -1,12 +1,15 @@
+using Inventory.Application.Common.Errors;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Inventory.Api.ErrorHandling;
 
 /// <summary>
-/// Last-resort handler for unhandled exceptions. The full exception is written to the local
-/// log; the client receives a generic 500 problem-details response with only a trace id, so
-/// no stack traces, SQL, file paths or other internals are disclosed.
+/// Maps Application errors to problem-details responses (400 business rule, 403 access denied,
+/// 404 not found, 409 concurrency conflict) whose text is written for the operator. Anything
+/// else is a last-resort 500: the full exception is written to the local log and the client
+/// receives only a generic title and a trace id, so no stack traces, SQL, file paths or other
+/// internals are disclosed.
 /// </summary>
 internal sealed partial class GlobalExceptionHandler(
     IProblemDetailsService problemDetailsService,
@@ -26,19 +29,43 @@ internal sealed partial class GlobalExceptionHandler(
             return true;
         }
 
-        LogUnhandledException(logger, exception, httpContext.Request.Method, httpContext.Request.Path, httpContext.TraceIdentifier);
+        var problem = exception switch
+        {
+            BusinessRuleException rule => Problem(StatusCodes.Status400BadRequest, rule.Message, rule.Code),
+            AccessDeniedException => Problem(StatusCodes.Status403Forbidden, "You are not authorized for this operation."),
+            NotFoundException => Problem(StatusCodes.Status404NotFound, "The requested record was not found."),
+            ConcurrencyConflictException conflict => Problem(StatusCodes.Status409Conflict, conflict.Message),
+            _ => null,
+        };
 
-        httpContext.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        if (problem is null)
+        {
+            LogUnhandledException(logger, exception, httpContext.Request.Method, httpContext.Request.Path, httpContext.TraceIdentifier);
+            problem = Problem(StatusCodes.Status500InternalServerError, "An unexpected error occurred.");
+        }
+        else
+        {
+            LogHandledError(logger, exception.GetType().Name, httpContext.Request.Method, httpContext.Request.Path, httpContext.TraceIdentifier);
+        }
+
+        httpContext.Response.StatusCode = problem.Status!.Value;
 
         return await problemDetailsService.TryWriteAsync(new ProblemDetailsContext
         {
             HttpContext = httpContext,
-            ProblemDetails = new ProblemDetails
-            {
-                Status = StatusCodes.Status500InternalServerError,
-                Title = "An unexpected error occurred.",
-            },
+            ProblemDetails = problem,
         }).ConfigureAwait(false);
+    }
+
+    private static ProblemDetails Problem(int status, string title, string? code = null)
+    {
+        var problem = new ProblemDetails { Status = status, Title = title };
+        if (code is not null)
+        {
+            problem.Extensions["code"] = code;
+        }
+
+        return problem;
     }
 
     [LoggerMessage(EventId = 1000, Level = LogLevel.Error,
@@ -48,4 +75,8 @@ internal sealed partial class GlobalExceptionHandler(
     [LoggerMessage(EventId = 1001, Level = LogLevel.Information,
         Message = "Request aborted by client for {Method} {Path} (trace {TraceId})")]
     private static partial void LogRequestAborted(ILogger logger, string method, PathString path, string traceId);
+
+    [LoggerMessage(EventId = 1002, Level = LogLevel.Information,
+        Message = "{ErrorType} returned for {Method} {Path} (trace {TraceId})")]
+    private static partial void LogHandledError(ILogger logger, string errorType, string method, PathString path, string traceId);
 }

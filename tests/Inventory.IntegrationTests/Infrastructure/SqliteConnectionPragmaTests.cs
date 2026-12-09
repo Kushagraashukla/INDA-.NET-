@@ -64,7 +64,13 @@ public sealed class SqliteConnectionPragmaTests
         var services = new ServiceCollection();
         services.Configure<DatabaseOptions>(options => options.Path = databaseFile);
         services.AddInfrastructure(AppContext.BaseDirectory);
+        services.AddScoped<Inventory.Application.Common.Abstractions.ICurrentUser, NoUser>(); // supplied by the host
         return services.BuildServiceProvider(validateScopes: true);
+    }
+
+    private sealed class NoUser : Inventory.Application.Common.Abstractions.ICurrentUser
+    {
+        public Guid? UserId => null;
     }
 
     private static async Task<string?> PragmaAsync(DbConnection connection, string name, CancellationToken ct)

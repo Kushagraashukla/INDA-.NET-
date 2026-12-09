@@ -1,5 +1,24 @@
 using Inventory.Application.Common.Abstractions;
+using Inventory.Application.Installation;
+using Inventory.Application.Queries;
+using Inventory.Application.Modules.Administration;
+using Inventory.Application.Modules.Approvals;
+using Inventory.Application.Modules.Assignments;
+using Inventory.Application.Modules.Audit;
+using Inventory.Application.Modules.Identity;
+using Inventory.Application.Modules.Inventory;
+using Inventory.Application.Modules.Maintenance;
+using Inventory.Application.Modules.Organization;
+using Inventory.Application.Modules.Personnel;
+using Inventory.Application.Modules.Reconciliation;
+using Inventory.Application.Modules.Reporting;
+using Inventory.Application.Modules.Transactions;
+using Inventory.Infrastructure.Audit;
+using Inventory.Infrastructure.Common;
 using Inventory.Infrastructure.Persistence;
+using Inventory.Infrastructure.Persistence.DataAccess;
+using Inventory.Infrastructure.Reporting;
+using Inventory.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -24,16 +43,43 @@ public static class DependencyInjection
         ArgumentException.ThrowIfNullOrWhiteSpace(baseDirectory);
 
         services.AddOptions<DatabaseOptions>();
+        services.AddSingleton(provider => new DatabaseFileLocation(provider.GetRequiredService<IOptions<DatabaseOptions>>().Value.ResolveFullPath(baseDirectory)));
+        services.AddSingleton<IInstallationSecret>(provider => new FileInstallationSecret(provider.GetRequiredService<DatabaseFileLocation>().SetupTokenFile));
+        services.AddSingleton<DatabaseInitializer>();
         services.AddSingleton<SqlitePragmaInterceptor>();
+        services.AddScoped<AuditContext>();
+        services.AddScoped<AuditInterceptor>();
         services.AddDbContext<InventoryDbContext>((provider, options) =>
         {
-            var databaseFile = provider.GetRequiredService<IOptions<DatabaseOptions>>().Value.ResolveFullPath(baseDirectory);
+            var databaseFile = provider.GetRequiredService<DatabaseFileLocation>().FullPath;
             options
                 .UseSqlite(SqliteConnectionStrings.ForRuntime(databaseFile))
-                .AddInterceptors(provider.GetRequiredService<SqlitePragmaInterceptor>());
+                .AddInterceptors(provider.GetRequiredService<SqlitePragmaInterceptor>(), provider.GetRequiredService<AuditInterceptor>());
         });
 
         services.AddScoped<IDatabaseHealthProbe, DatabaseHealthProbe>();
+        services.AddScoped<IUnitOfWork, EfUnitOfWork>();
+        services.AddScoped<IAdministrationReader, AdministrationReader>();
+        services.AddScoped<IAdministrationData, AdministrationData>();
+        services.AddScoped<IBackupStore, SqliteBackupStore>();
+        services.AddScoped<IListQueryData, ListQueryData>();
+        services.AddScoped<IOrganizationData, OrganizationData>();
+        services.AddScoped<IPersonnelData, PersonnelData>();
+        services.AddScoped<IIdentityData, IdentityData>();
+        services.AddScoped<IInventoryData, InventoryData>();
+        services.AddScoped<ITransactionData, TransactionData>();
+        services.AddScoped<IAssignmentData, AssignmentData>();
+        services.AddScoped<IApprovalData, ApprovalData>();
+        services.AddScoped<IMaintenanceData, MaintenanceData>();
+        services.AddScoped<IReconciliationData, ReconciliationData>();
+        services.AddScoped<IRecordNumbers, RecordNumbers>();
+        services.AddScoped<IReportingData, ReportingData>();
+        services.AddSingleton<IReportRenderer, PdfReportRenderer>();
+        services.AddSingleton<IReportRenderer, XlsxReportRenderer>();
+        services.AddScoped<ISecurityEventLog, SecurityEventLog>();
+        services.AddSingleton<ISessionStore, InMemorySessionStore>();
+        services.AddSingleton<IClock, SystemClock>();
+        services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
 
         return services;
     }

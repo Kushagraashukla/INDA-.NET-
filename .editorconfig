@@ -57,3 +57,7 @@ dotnet_diagnostic.IDE0005.severity = suggestion
 # Test method names use underscores
 [tests/**.cs]
 dotnet_diagnostic.CA1707.severity = none
+
+# EF Core migrations are tool-generated code: analyzers and style rules do not apply.
+[src/Inventory.Infrastructure/Persistence/Migrations/*.cs]
+generated_code = true

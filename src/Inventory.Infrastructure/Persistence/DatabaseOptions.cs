@@ -14,6 +14,12 @@ public sealed class DatabaseOptions
     /// </summary>
     public string Path { get; set; } = string.Empty;
 
+    /// <summary>Allows the host to create a new, empty database when the file does not exist (first installation only).</summary>
+    public bool AllowCreate { get; set; }
+
+    /// <summary>Allows the host to apply pending migrations at startup (a PRE_MIGRATION backup is taken first).</summary>
+    public bool ApplyMigrations { get; set; }
+
     /// <summary>
     /// Returns the absolute database file path.
     /// </summary>

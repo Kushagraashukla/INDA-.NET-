@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Inventory.Api.ErrorHandling;
+using Inventory.Application.Common.Errors;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -50,6 +51,46 @@ public sealed class GlobalExceptionHandlerTests
 
         Assert.True(handled);
         Assert.Equal(string.Empty, await ReadBodyAsync(context));
+    }
+
+    public static TheoryData<Exception, int> ApplicationErrors => new()
+    {
+        { new BusinessRuleException("org.unit.cycle", "A unit cannot be placed under itself."), StatusCodes.Status400BadRequest },
+        { new AccessDeniedException("org.manage"), StatusCodes.Status403Forbidden },
+        { new NotFoundException("Unit", Guid.Empty), StatusCodes.Status404NotFound },
+        { new ConcurrencyConflictException(new InvalidOperationException(SensitiveDetail)), StatusCodes.Status409Conflict },
+    };
+
+    [Theory]
+    [MemberData(nameof(ApplicationErrors))]
+    public async Task Application_errors_map_to_their_status_without_internal_details(Exception error, int expectedStatus)
+    {
+        await using var services = BuildServices();
+        var handler = CreateHandler(services);
+        var context = CreateContext(services);
+
+        Assert.True(await handler.TryHandleAsync(context, error, TestContext.Current.CancellationToken));
+
+        Assert.Equal(expectedStatus, context.Response.StatusCode);
+        var body = await ReadBodyAsync(context);
+        Assert.DoesNotContain("secret", body, StringComparison.OrdinalIgnoreCase);
+        using var json = JsonDocument.Parse(body);
+        Assert.Equal(expectedStatus, json.RootElement.GetProperty("status").GetInt32());
+        Assert.Equal(context.TraceIdentifier, json.RootElement.GetProperty("traceId").GetString());
+    }
+
+    [Fact]
+    public async Task Business_rule_response_carries_its_code_and_operator_message()
+    {
+        await using var services = BuildServices();
+        var context = CreateContext(services);
+
+        await CreateHandler(services).TryHandleAsync(
+            context, new BusinessRuleException("org.unit.cycle", "A unit cannot be placed under itself."), TestContext.Current.CancellationToken);
+
+        using var json = JsonDocument.Parse(await ReadBodyAsync(context));
+        Assert.Equal("org.unit.cycle", json.RootElement.GetProperty("code").GetString());
+        Assert.Equal("A unit cannot be placed under itself.", json.RootElement.GetProperty("title").GetString());
     }
 
     private static ServiceProvider BuildServices()
