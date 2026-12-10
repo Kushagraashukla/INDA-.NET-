@@ -1,6 +1,6 @@
 # Implementation status — desktop client
 
-Status: 2026-12-10 (integration and functional-completion phase). Branch: `feature/desktop-client`.
+Status: 2026-12-10 (integration and functional-completion phase). Code on `main` (f35adae); these documents on `feature/desktop-integration-docs`.
 
 ## 1. What exists
 
