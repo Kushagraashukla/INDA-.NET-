@@ -1,4 +1,4 @@
-<!-- Stock position, transaction register, record detail, catalogue, personnel and assignments. -->
+﻿<!-- Stock position, transaction register, record detail, catalogue, personnel and assignments. -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:l="clr-namespace:Inventory.Desktop.Localization"
@@ -351,13 +351,13 @@
                         EmptyTitle="{l:T Catalogue.Empty.Title}" EmptyText="{l:T Catalogue.Empty.Text}" EmptyGlyph="&#xE8F1;">
             <DataGrid ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem}" AutomationProperties.Name="{l:T Nav.Catalogue}">
               <DataGrid.Columns>
-                <DataGridTextColumn Header="{l:T Column.Code}" Binding="{Binding Code}" Width="130" />
-                <DataGridTextColumn Header="{l:T Column.Item}" Binding="{Binding Name}" Width="2*" />
-                <DataGridTextColumn Header="{l:T Column.Category}" Binding="{Binding Category}" Width="*" />
-                <DataGridTextColumn Header="{l:T Column.Tracking}" Binding="{Binding Tracking, Converter={StaticResource CodeText}}" Width="150" />
-                <DataGridCheckBoxColumn Header="{l:T Column.Lot}" Binding="{Binding IsLotTracked}" Width="70" />
-                <DataGridCheckBoxColumn Header="{l:T Column.Controlled}" Binding="{Binding IsControlled}" Width="100" />
-                <DataGridCheckBoxColumn Header="{l:T Column.Consumable}" Binding="{Binding IsConsumable}" Width="110" />
+                <DataGridTextColumn Header="{l:T Column.Code}" Binding="{Binding Code}" Width="105" />
+                <DataGridTextColumn Header="{l:T Column.Item}" Binding="{Binding Name}" Width="2*" MinWidth="140" />
+                <DataGridTextColumn Header="{l:T Column.Category}" Binding="{Binding Category}" Width="*" MinWidth="90" />
+                <DataGridTextColumn Header="{l:T Column.Tracking}" Binding="{Binding Tracking, Converter={StaticResource CodeText}}" Width="115" />
+                <DataGridCheckBoxColumn Header="{l:T Column.Lot}" Binding="{Binding IsLotTracked}" Width="50" />
+                <DataGridCheckBoxColumn Header="{l:T Column.Controlled}" Binding="{Binding IsControlled}" Width="90" />
+                <DataGridCheckBoxColumn Header="{l:T Column.Consumable}" Binding="{Binding IsConsumable}" Width="100" />
               </DataGrid.Columns>
             </DataGrid>
           </c:StatePanel>

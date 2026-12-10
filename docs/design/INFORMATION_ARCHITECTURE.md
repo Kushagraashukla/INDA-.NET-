@@ -45,12 +45,10 @@ Global: F5 refresh · Alt+Left back · Ctrl+Shift+U change working unit.
 
 ## 3. "Can record stock"
 
-Recording requires `trx.document.create` (and, to post without approval, `trx.document.post`). The API has no
-route that tells a user their own permissions (gap G-01). The client therefore:
-1. requires stock read access on the unit;
-2. when the account can read roles (`idn.role.manage`), reads its own grants and roles and requires a role
-   that includes `trx.document.create`;
-3. otherwise assumes it, and the API's 403 is shown in plain language if it is refused.
+Recording requires `trx.document.create` (and, to post without approval, `trx.document.post`). The client reads the
+user's own grants from `GET /api/session/me` and offers recording when a grant covering the working unit includes
+`trx.document.create` and stock read access. A grant covers its unit and, with "include subunits", the units
+below. The API still decides every request; a 403 is shown in plain language.
 
 ## 4. Screen hierarchy
 

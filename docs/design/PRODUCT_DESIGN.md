@@ -33,7 +33,7 @@ Product name used on screen: **Command Ledger** — *Inventory and Accountabilit
 | # | Decision | Alternatives considered | Why |
 |---|---|---|---|
 | D1 | **WPF client calls the local API** (ADR-14 option A), per the brief. | In-process Application host (option B). | Single security boundary; client cannot bypass authorization; the API is the tested contract. |
-| D2 | **Capability discovery by probing guarded list routes** (403 = not allowed). | Ask for a new `GET /api/session/me` (gap G-01). | No backend change was authorised. Probing uses the server's own decision and is never treated as permission for writes — the API still decides every action. |
+| D2 | **Capabilities read from `GET /api/session/me`** (own grants, permissions, scope; added in the integration phase). | Probing guarded list routes (phase 1 approach, retired). | One request; exact write permissions. Used only to show or hide screens — the API still decides every action. |
 | D3 | **Navigation hides pages the account cannot read**, and the workspace lists "What you can do here". | Show disabled items with locks. | Less clutter for operators; the access panel removes the confusion of missing items. |
 | D4 | **One efficient form + review step** for stock workflows (not a multi-page wizard). | Wizard per field group. | Repeated daily tasks must be fast; review step gives error prevention (GOV.UK *check answers*). |
 | D5 | **Idempotency key per submission attempt**, reused on retry; steps already completed in an attempt (registered serials, created draft) are reused. | New key per click. | Prevents duplicates from double clicks or lost responses, using the API's `Idempotency-Key` support. |
@@ -49,10 +49,10 @@ Sign-in · first-time setup · mandatory/voluntary password change · service-un
 shell (command rail, top bar, working-unit picker, account menu, notification strip, breadcrumbs) · My
 workspace (tasks, needs-attention figures, stock split, latest records, access, session activity) · Current
 stock (by store / by owner, facet detail) · Receive stock · Issue equipment · Return equipment · Replace
-equipment · All records + record detail (send / correct and resend / cancel draft) · Item catalogue ·
-Personnel · Who holds what · Defects and repairs (defects, repair cases, inspections) · Report a defect ·
+equipment · All records + record detail (send / correct and resend / cancel draft / edit draft lines / reverse) · Item catalogue (with category and item-type maintenance) ·
+Personnel (with registration and posting) · Who holds what · Defects and repairs · Report a defect · Inspections (due list, record, checklist, submit) · Stock check (book vs counted, complete) ·
 Waiting for approval · Items that need checking · Reports · Audit records · Organization · User accounts ·
-Roles and permissions · Settings and lists · Backup and restore (incl. records check) · Display and language.
+Roles and permissions · Accounting periods · Approval rules · Settings and lists · Backup and restore (incl. records check) · Display and language (Hindi marked as a working translation awaiting official review).
 
 Screenshots of the running application (1366 × 768, demonstration data): `docs/design/screenshots/`.
 

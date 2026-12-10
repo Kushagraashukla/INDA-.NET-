@@ -29,7 +29,7 @@ Tags (CR / ADR / A / OQ) have the same meaning as in SYSTEM_ARCHITECTURE.md §0.
 | ADR-11 | GUID v7 identifiers; integer quantities; UTC time; occurred-at vs recorded-at | Proposed |
 | ADR-12 | Reporting via read queries and a renderer port; PDF/Excel library choice | Proposed / library Pending (OQ-15) |
 | ADR-13 | API bound to loopback only; no outbound network | Proposed |
-| ADR-14 | WPF integration approach | Pending (OQ-16, OQ-26) |
+| ADR-14 | WPF integration approach | **Accepted** — option A, WPF → local API (OQ-16 closed) |
 | ADR-15 | Third-party library policy | Proposed / Pending (OQ-15) |
 | ADR-16 | Backup, restore and offline upgrades | Proposed |
 | ADR-17 | Testing strategy and automated architecture tests | Proposed |
@@ -183,7 +183,11 @@ Tags (CR / ADR / A / OQ) have the same meaning as in SYSTEM_ARCHITECTURE.md §0.
 - **Decision:** Kestrel listens on `127.0.0.1` only (HTTP on loopback; HTTPS optional on loopback). No outbound calls, no telemetry, no update checks. OpenAPI/Swagger UI enabled only in Development.
 - **Trade-offs:** no access from other computers — consistent with CR-01. Revisit when CR-19 is in scope.
 
-### ADR-14 — WPF integration approach (Pending OQ-16)
+### ADR-14 — WPF integration approach (Accepted: option A)
+
+- **Decision (accepted with the desktop-client phase):** the WPF client ("Command Ledger", `src/Inventory.Desktop`) is an HTTP client of the local API on loopback only. It has no project reference to Domain, Application or Infrastructure and no EF Core, SQLite or ASP.NET Core package; `ProjectReferenceRulesTests` enforces this. All authorization, scope and maker-checker rules stay in Application and are reached only through the API. The client reads the signed-in user's roles, permissions and scope from `GET /api/session/me` to show or hide screens; the API still decides every request.
+- **Consequences:** the API (Windows service) must be running for the client; only the installer/upgrade step applies migrations (ADR-16); background work runs only in the API host.
+- History:
 
 - Options A (WPF → local API) and B (WPF hosts Application in-process) are described in SYSTEM_ARCHITECTURE §8. The architecture supports both. **Must be decided before the WPF phase.**
 - **Review correction (F-C2):** v0.1 stated a provisional preference for B. That preference is **withdrawn** until OQ-26 (Phase 1 user interface) is answered. If an API-based UI (e.g. the existing prototype) is used in Phase 1, the API becomes the established security boundary and Option A becomes the natural continuation. Either way: Application enforces all authorization; only the installer/upgrade step applies migrations (ADR-16); scheduled background work runs in exactly one host (MODULE_BOUNDARIES §5).
@@ -327,7 +331,7 @@ The development lead authorized provisional architectural decisions in place of 
 | OQ-13 | PROVISIONAL | PD-19 — passwords only in Phase 1 |
 | OQ-14 | **OPEN** | PD-20 — not decided; schema encryption-neutral |
 | OQ-15 | OPEN | — |
-| OQ-16 | OPEN (future) | — |
+| OQ-16 | **CLOSED** | ADR-14 accepted: option A (WPF → local API) |
 | OQ-17 | PROVISIONAL | PD-09 — English/Hindi terminology; optional local-script names |
 | OQ-18 | PROVISIONAL (partial) | PD-24 — schedule/retention settings; media and custody open |
 | OQ-19 | PROVISIONAL | PD-21 — in-app notifications only |

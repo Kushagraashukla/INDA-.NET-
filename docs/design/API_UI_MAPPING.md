@@ -1,4 +1,4 @@
-# API ↔ UI mapping
+﻿# API ↔ UI mapping
 
 Status: v1.0 — 2026-12-09. Client contracts: `src/Inventory.Desktop/Api/ApiContracts.cs`; typed routes:
 `InventoryApi.cs`. Contract tests run the client against the real API (`ApiContractTests`).
@@ -21,18 +21,18 @@ Status: v1.0 — 2026-12-09. Client contracts: `src/Inventory.Desktop/Api/ApiCon
 | Screen | Read | Write |
 |---|---|---|
 | Sign-in / setup / password | `GET /api/setup`, `GET /api/health` | `POST /api/setup`, `POST /api/session`, `DELETE /api/session`, `POST /api/session/password` |
-| Shell / capabilities | `GET organization/units`; probes: `documents`, `approvals`, `personnel`, `reconciliation/discrepancies`, `reports` (unit), `maintenance/defects`, `users`, `roles`, `admin/settings`, `admin/audit`, `admin/backups` (`take=1`); `users/{me}/grants` + `roles` when readable | — |
+| Shell / capabilities | `GET /api/session/me` (identity, display name, active grants with permission codes and scope units), `GET organization/units` | — |
 | Reference data | `catalogue/item-types`, `catalogue/categories`, `lookups`, `organization/locations`, `organization/stores`, `personnel`, `organization/appointments`, `users` (when readable) | — |
 | My workspace | `approvals?status=PENDING`, `documents?status=SUBMITTED|DRAFT`, `assignments?status=ACTIVE`, `reconciliation/discrepancies?status=OPEN|UNDER_INVESTIGATION`, `maintenance/defects?status=OPEN`, `stock/units/{id}/position`, `documents?sort=createdAt` | — |
 | Current stock | `stock/stores/{id}/position`, `stock/stores/{id}/holdings`, `stock/units/{id}/position` | — |
-| Receive stock | reference data | `catalogue/serialized-items`, `catalogue/lots`, `documents`, `documents/{id}/submit` |
-| Issue equipment | `stock/stores/{id}/holdings` | `assignments`, `documents/{id}/submit` |
-| Return / Replace | `assignments?status=ACTIVE`, `documents/{issueId}`, `stock/stores/{id}/holdings` (serial numbers) | `assignments/{id}/returns`, `documents/{id}/submit` |
-| All records / detail | `documents`, `documents/{id}`, holdings (serial/lot numbers) | `documents/{id}/submit`, `/revise`, `/cancel` |
-| Item catalogue | `catalogue/categories`, `catalogue/item-types` | — |
-| Personnel | `personnel`, `assignments` | — |
+| Receive stock | reference data | `catalogue/serialized-items` and `catalogue/lots` with `receivingUnitId`, `documents`, `documents/{id}/submit` |
+| Issue equipment | `stock/stores/{id}/holdings`, `personnel/teams?unitId=` (issue to a team) | `assignments`, `documents/{id}/submit` |
+| Return / Replace | `assignments?status=ACTIVE`, `assignments/{id}/lines` (outstanding per line), `stock/stores/{id}/holdings` | `assignments/{id}/returns`, `documents/{id}/submit` |
+| All records / detail | `documents`, `documents/{id}` (with maker name), holdings (serial/lot numbers) | `documents/{id}/submit`, `/revise`, `/cancel`, `documents/{id}/lines` (PUT, draft edit), `documents/reversals` |
+| Item catalogue | `catalogue/categories`, `catalogue/item-types` | `catalogue/categories` (POST), `catalogue/item-types` (POST) — `inv.catalogue.manage` only |
+| Personnel | `personnel`, `assignments` | `personnel` (POST), `personnel/{id}/postings` (POST) |
 | Who holds what | `assignments` | — |
-| Waiting for approval | `approvals`, `documents/{subjectId}`, `approvals/{id}/eligible-approvers` | `approvals/{id}/decision` |
+| Waiting for approval | `approvals` (with requester name), `approvals/{id}` (steps and decisions), `documents/{subjectId}`, `approvals/{id}/eligible-approvers` | `approvals/{id}/decision` |
 | Items that need checking | `reconciliation/discrepancies`, `reconciliation/verifications` | `discrepancies/{id}/notes`, `discrepancies/{id}/resolution` |
 | Defects and repairs | `maintenance/defects`, `maintenance/cases`, `maintenance/inspections` | `maintenance/cases`, `cases/{id}/entries`, `/return-to-service`, `/close-not-rectifiable` |
 | Report a defect | holdings of unit stores (serials) | `maintenance/defects` |
@@ -44,30 +44,39 @@ Status: v1.0 — 2026-12-09. Client contracts: `src/Inventory.Desktop/Api/ApiCon
 | Settings and lists | `admin/settings`, `lookups` | `admin/settings/{key}`, `admin/lookup-values`, `admin/lookup-values/{id}/active` |
 | Backup and restore | `admin/backups`, `admin/ledger-integrity` | `admin/backups`, `admin/backups/{file}/verify`, `admin/backups/restore` |
 
+| Inspections | `maintenance/schedules?unitId=` (due list), `maintenance/inspections`, `maintenance/inspections/{id}`, `maintenance/inspection-types`, `maintenance/templates` | `maintenance/inspections` (POST), `inspections/{id}/items`, `inspections/{id}/submit` |
+| Stock check | `reconciliation/verifications/{id}` (book vs counted lines), holdings (lots) | `reconciliation/verifications` (start), `verifications/{id}/counts`, `verifications/{id}/complete` |
+| Accounting periods | `periods?unitId=` | `periods/next`, `periods/{id}/close`, `periods/{id}/reopen-request` |
+| Approval rules | `approvals/rules`, `roles` | `approvals/rules` (POST) |
+
 ## 3. API routes not yet used by a screen
 
 `organization/level-types` (POST), `organization/level-rules`, `units/{id}/move`, `units/{id}/level`,
-`organization/appointments` (POST), personnel writes (`personnel` POST, postings, appointment holdings, teams,
-flags), `catalogue/categories` (POST/move), `catalogue/item-types` (POST), identifiers, authorizations,
-`documents/reversals`, `documents/{id}/lines` (PUT), periods, `approvals/rules`, maintenance configuration
-(inspection types, templates, checklist items, schedules), inspections (create/record/submit), verification
-writes (start, members, counts, complete), responsible person, `admin/terms`, `ledger-integrity/rebuild`.
-These are available to administrators through the API and the demo script; screens are listed as next work in
-IMPLEMENTATION_STATUS.md.
+`organization/appointments` (POST), personnel appointment holdings, team maintenance and flags, category move,
+identifiers, item authorizations, maintenance configuration writes (inspection types, templates, checklist
+items, schedules), verification members, responsible person, `admin/terms`, `ledger-integrity/rebuild`.
+These remain available to administrators through the API and the demo script.
 
 ## 4. Gaps — capabilities the UI needs that the API does not provide
 
-Documented, **not faked**. Each is a proposal; none was implemented in the backend (no backend change was authorised).
+Closed in the integration phase (backend additions, each covered by integration tests in
+`tests/Inventory.IntegrationTests/Api/DesktopSupportEndpointsTests.cs`):
+
+| ID | Gap | Resolution |
+|---|---|---|
+| G-01 | No "who am I" route. | `GET /api/session/me`: own identity, display name, active grants with permission codes and scope. The client no longer probes. |
+| G-02 | Requester names not readable without `idn.user.manage`. | `makerName` on document and approval list items and on document detail (only for records the caller may already read). |
+| G-03 | Serials of new receipts needed catalogue-manager rights. | `receivingUnitId` on serial/lot registration: allowed with `trx.document.create` on that unit; uniqueness and tracking mode still enforced. Lookup by id remains via holdings. |
+| G-04 | No teams list. | `GET /api/personnel/teams?unitId=`. |
+| G-05 | No outstanding quantity per issue line. | `GET /api/assignments/{id}/lines` with issued, returned and outstanding. |
+| G-06 | No inspection types, templates, schedules or inspection detail. | `GET maintenance/inspection-types`, `templates`, `schedules?unitId=`, `inspections/{id}`. |
+| G-07 | No approval request detail. | `GET /api/approvals/{id}` with steps, decider names and remarks (maker or eligible approver only). |
+| —    | No stock-check detail; no rule list. | `GET reconciliation/verifications/{id}`, `GET approvals/rules`. |
+
+Still open (documented, not faked):
 
 | ID | Gap | Effect today | Proposed API addition |
 |---|---|---|---|
-| G-01 | No "who am I" route (display name, own grants/permissions). | Capabilities discovered by probing; write permissions exact only for role managers. | `GET /api/session/me` → user, display name, active grants with permission codes and scope units. |
-| G-02 | User names not readable without `idn.user.manage`. | Makers/requesters shown as "You" or "Another user (#ref)". | Include maker display name in document and approval list items, or a read-only `GET /api/users/names?ids=`. |
-| G-03 | No serialized-item / lot lookup by id. | Serial numbers resolved from store holdings of the working unit only. | `GET /api/catalogue/serialized-items/{id}` and a search route. |
-| G-04 | No teams list. | Issue to a team not offered. | `GET /api/personnel/teams?unitId=`. |
-| G-05 | No outstanding quantity per issue line. | Return shows issued quantity; the API rejects over-returns. | Return `quantityOutstanding` on assignment lines. |
-| G-06 | No list of inspection types, templates or schedules; no "due" query. | Upcoming/overdue inspections cannot be shown; inspections cannot be recorded from the client. | `GET` routes for types, templates (with items) and schedules with next-due dates. |
-| G-07 | No approval request detail (steps, decisions, remarks). | Decided requests show status only. | `GET /api/approvals/{id}` with steps. |
 | G-08 | No discrepancy / case detail (notes, entries, history). | Only list fields shown. | `GET` detail routes. |
 | G-09 | No notifications route although `idn_notification` exists. | No notification bell. | `GET /api/notifications`. |
-| G-10 | Approver-role vs `apr.decide`: users with `apr.decide` may still be ineligible. | Explained on screen via eligible-approvers. | Configuration guidance (B-02). |
+| G-10 | Users with `apr.decide` are eligible only if an approval rule names their role. | Explained on screen via eligible-approvers. | Configuration: grant `APPROVER` (default) or name roles in Approval rules. |

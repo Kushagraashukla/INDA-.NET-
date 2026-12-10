@@ -328,14 +328,14 @@ The WPF client is **not built** in this phase (CR-04). The architecture prepares
 3. Dependency registration is exposed as a host-agnostic extension (e.g. one call that registers Application + Infrastructure), usable by both the API host and a WPF host.
 4. `ICurrentUser` and `IClock` are abstractions; each host supplies its own implementation.
 
-Two integration options remain open (**OQ-16**, ADR-14):
+Two integration options were considered (**OQ-16**, ADR-14); **option A is accepted**:
 
 | Option | Description | Pros | Cons |
 |---|---|---|---|
 | **A — WPF calls the local Web API** | WPF is an HTTP client of the API on loopback. | Single entry point and security boundary; API is exercised by everyone. | Requires the API to be running (Windows service); HTTP plumbing in the client. |
 | **B — WPF hosts Application in-process** | WPF references Application + Infrastructure directly. | No web server; simplest deployment for a single PC. | Two hosts must apply the same auth/authorization; API and WPF must not run conflicting migrations. |
 
-Decision deferred until before the WPF phase. Both options are possible with this architecture.
+**Decision:** option A (ADR-14, accepted). The WPF client calls the local API only; an architecture test forbids references from the client to the server projects.
 
 **Phase 1 user interface — OPEN (OQ-26, added in review).** The brief says there is no frontend at first and that WPF comes later. On its own, though, the Web API gives operators no usable screen: Swagger/OpenAPI is a developer tool, not an operator interface. It is unresolved which interface operators will use for daily entry and for user acceptance testing before WPF exists. Candidates include the development team's existing UI prototype consuming this API (see OQ-20), or bringing WPF forward. The answer affects the WPF integration choice (ADR-14), the API authentication mechanism (ADR-19) and the timing of acceptance testing (IMPLEMENTATION_PLAN P14). It does not affect the Domain/Application design.
 

@@ -54,7 +54,7 @@ E:\Projects\InventorySystem\
    ├─ InventorySystem.Api.IntegrationTests\
    └─ InventorySystem.ArchitectureTests\
 
-Future (not created): src\InventorySystem.Desktop\  (WPF, ADR-14)
+src\Inventory.Desktop\  (WPF client, API-only; ADR-14 accepted, option A)
 ```
 
 **Why this shape (ADR-02):** four `src` projects make the Clean Architecture direction compiler-enforced (CR-03) with minimal ceremony for one developer. The twelve modules (MODULE_BOUNDARIES §1) exist as matching folders in each layer, so a module is always found in the same place. Module boundaries are checked by ArchitectureTests.
@@ -239,7 +239,7 @@ P8 depends only on P6, so it may be done before or alongside P7; it is shown in 
 
 ### P15 — WPF Desktop Client *(future, planned separately)*
 
-Decide ADR-14 (OQ-16) first. Not planned in detail now (CR-04).
+ADR-14 decided: option A (WPF → local API). Delivered as `src/Inventory.Desktop`; status in `docs/design/IMPLEMENTATION_STATUS.md`.
 
 ---
 
