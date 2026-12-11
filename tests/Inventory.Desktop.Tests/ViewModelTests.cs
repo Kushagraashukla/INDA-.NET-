@@ -162,6 +162,31 @@ public sealed class ViewModelTests
     }
 
     [Fact]
+    public async Task A_checker_whose_role_is_under_another_profile_is_told_to_switch_and_cannot_decide()
+    {
+        var me = Guid.NewGuid();
+        var request = new ApprovalRequestListItem(Guid.NewGuid(), "DMD.DEMAND", "dmd_demand", Guid.NewGuid(), "DMD/2026/00001", Unit.Id, Guid.NewGuid(), "PENDING", DateTime.UtcNow, null);
+        var handler = new StubHandler(r => r.RequestUri!.AbsolutePath switch
+        {
+            "/api/approvals" => StubHandler.Json(new { items = new[] { request }, total = 1, skip = 0, take = 200 }),
+            var p when p.EndsWith("/eligibility", StringComparison.Ordinal) => StubHandler.Json(new StepEligibility(false, Guid.NewGuid(), "idn.profile.switch_required")),
+            var p when p == $"/api/approvals/{request.Id}" => StubHandler.Json(new ApprovalRequestDetail(request, [new ApprovalStepView(1, "COY_COMMANDER", null, null, null, null, "APPROVE")])),
+            _ => StubHandler.Problem(HttpStatusCode.NotFound, "x"),
+        });
+        var world = new ClientWorld(handler);
+        world.SignedInAt(Unit, me, Capability.ApprovalDecide);
+        var vm = new ApprovalsViewModel(world.Context);
+
+        await vm.OnNavigatedToAsync(null, Ct);
+        await WaitUntilAsync(() => vm.EligibilityKnown);
+
+        Assert.False(vm.CanDecide);
+        Assert.Equal(Localization.Loc.Instance["Approvals.Blocked.SwitchProfile"], vm.DecisionBlockedReason);
+        Assert.Equal(request.SubjectId, vm.SubjectDemandId);
+        Assert.DoesNotContain(handler.Requests, r => r.Path.StartsWith("/api/documents/", StringComparison.Ordinal)); // a demand is not a stock record
+    }
+
+    [Fact]
     public async Task An_eligible_checker_can_decide_and_a_rejection_requires_a_reason()
     {
         var me = Guid.NewGuid();
@@ -170,7 +195,7 @@ public sealed class ViewModelTests
         var handler = new StubHandler(r => r.RequestUri!.AbsolutePath switch
         {
             "/api/approvals" => StubHandler.Json(new { items = new[] { request }, total = 1, skip = 0, take = 200 }),
-            var p when p.EndsWith("/eligible-approvers", StringComparison.Ordinal) => StubHandler.Json(new[] { me }),
+            var p when p.EndsWith("/eligibility", StringComparison.Ordinal) => StubHandler.Json(new StepEligibility(true, null, null)),
             var p when p.EndsWith("/decision", StringComparison.Ordinal) => StubHandler.Json(new { status = "REJECTED" }),
             var p when p == $"/api/approvals/{request.Id}" => StubHandler.Json(new ApprovalRequestDetail(request, [new ApprovalStepView(1, "APPROVER", null, null, null, null)])),
             var p when p.StartsWith("/api/documents/", StringComparison.Ordinal) => StubHandler.Json(detail),

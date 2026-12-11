@@ -21,4 +21,7 @@ public interface IAccessControl
     /// disabled, locked out, the System actor or must change its password. Used to record makers and checkers.
     /// </summary>
     Task<Guid> GetActiveUserIdAsync(CancellationToken cancellationToken);
+
+    /// <summary>The session's active profile grant, if any (see <see cref="ICurrentUser.ActiveUserRoleId"/>).</summary>
+    Guid? ActiveUserRoleId => null;
 }

@@ -34,6 +34,10 @@ public enum PageKey
     Settings,
     Backups,
     Preferences,
+    Demands,
+    Demand,
+    Dispatch,
+    IncomingDispatches,
 }
 
 /// <summary>One entry of the left navigation. Visible when the account has any of <see cref="RequiresAny"/> (or always when empty).</summary>
@@ -64,6 +68,12 @@ public static class NavigationCatalog
             new(PageKey.Replace, "Nav.Replace", Glyphs.Replace, Capability.RecordStock),
             new(PageKey.Transactions, "Nav.Transactions", Glyphs.Document, Stock),
             new(PageKey.Catalogue, "Nav.Catalogue", Glyphs.Library),
+        ]),
+        new("Nav.Group.Demands", Glyphs.Checklist,
+        [
+            new(PageKey.Demands, "Nav.Demands", Glyphs.Checklist, Capability.DemandRaise, Capability.ApprovalDecide, Stock),
+            new(PageKey.Dispatch, "Nav.Dispatch", Glyphs.Issue, Capability.RecordStock),
+            new(PageKey.IncomingDispatches, "Nav.IncomingDispatches", Glyphs.Receive, Capability.RecordStock),
         ]),
         new("Nav.Group.People", Glyphs.People,
         [

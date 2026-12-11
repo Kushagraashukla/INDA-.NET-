@@ -26,9 +26,18 @@ public interface IApprovalData
     void Add(object entity);
 }
 
-public sealed record RoleGrantView(Guid UserId, Guid ScopeUnitId, bool IncludeSubunits);
+/// <summary>A valid grant of a role: who, where, which grant row and the role's portal (null = general role).</summary>
+public sealed record RoleGrantView(Guid UserId, Guid ScopeUnitId, bool IncludeSubunits, Guid UserRoleId = default, string? PortalCode = null);
 
-public sealed record ApprovalStepInput(Guid? RequiredRoleId, Guid? RequiredAppointmentId, bool AllowPriorStepApprover = false);
+/// <param name="StepActionCode">What the step's decider does (<see cref="StepActions"/>); defaults to approval.</param>
+public sealed record ApprovalStepInput(Guid? RequiredRoleId, Guid? RequiredAppointmentId, bool AllowPriorStepApprover = false, string StepActionCode = StepActions.Approve);
+
+/// <summary>
+/// Whether the signed-in user can decide the current step of a request now. When they hold the
+/// required role only under another of their own profiles, <see cref="SwitchToUserRoleId"/> names
+/// that grant (the switch is never made automatically). <see cref="Reason"/> explains a refusal.
+/// </summary>
+public sealed record StepEligibility(bool CanDecideNow, Guid? SwitchToUserRoleId, string? Reason);
 
 /// <summary>New matrix rule; an open rule of the same action and scope is ended the day before.</summary>
 public sealed record CreateApprovalRule(
@@ -64,4 +73,7 @@ public interface IApprovalOutcomeHandler
     Task OnApprovedAsync(ApprovalRequest request, CancellationToken cancellationToken);
 
     Task OnRejectedAsync(ApprovalRequest request, CancellationToken cancellationToken);
+
+    /// <summary>The request was returned for correction. Subjects without a correction path treat it as a rejection.</summary>
+    Task OnReturnedAsync(ApprovalRequest request, CancellationToken cancellationToken) => OnRejectedAsync(request, cancellationToken);
 }

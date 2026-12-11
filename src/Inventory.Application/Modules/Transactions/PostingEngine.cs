@@ -24,7 +24,8 @@ public sealed class PostingEngine(
     IAdministrationReader administration,
     IUnitOfWork unitOfWork,
     IClock clock,
-    IEnumerable<IDocumentEventHandler> handlers)
+    IEnumerable<IDocumentEventHandler> handlers,
+    IEnumerable<IPostingCheck> checks)
 {
     /// <summary>Stock movement of one line: from a holding (−) and/or to a facet combination (+).</summary>
     private sealed record Movement(DocumentLine Line, Holding? Source, StockFacets? SourceFacets, StockFacets? Target, int Quantity);
@@ -115,6 +116,17 @@ public sealed class PostingEngine(
     {
         var used = new Dictionary<Guid, int>();
         var movements = new List<Movement>();
+        foreach (var check in checks)
+        {
+            await check.CheckAsync(document, lines, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (document.DocumentKindCode == DocumentKinds.Receipt && document.DispatchDocumentId is { } dispatchId)
+        {
+            await PlanDispatchReceiptAsync(document, dispatchId, lines, used, movements, cancellationToken).ConfigureAwait(false);
+            return movements;
+        }
+
         if (document.DocumentKindCode == DocumentKinds.Reversal)
         {
             await PlanReversalAsync(document, lines, used, movements, cancellationToken).ConfigureAwait(false);
@@ -141,6 +153,12 @@ public sealed class PostingEngine(
                     movements.Add(new Movement(line, null, null, target, line.Quantity));
                     break;
                 }
+
+                case DocumentKinds.Transfer when document.IsDispatch:
+                    // Dispatch: the stock stays in the sending store, with its owner and custodian, until a receipt takes it in.
+                    await TakeAsync(line, Query(line) with { StoreId = document.FromStoreId, OwnerUnitId = document.OwnerUnitId, PresenceCode = HoldingPresences.InStore },
+                        line.Quantity, f => f with { PresenceCode = HoldingPresences.InTransit }, used, movements, cancellationToken).ConfigureAwait(false);
+                    break;
 
                 case DocumentKinds.Transfer:
                 {
@@ -225,6 +243,35 @@ public sealed class PostingEngine(
         }
 
         return movements;
+    }
+
+    /// <summary>
+    /// Receipt against a dispatch: each line takes exactly the in-transit stock of its dispatch line
+    /// into the destination store (custodian: the receipt's, else the store's default). Ownership and
+    /// assignment are unchanged and no stock is created.
+    /// </summary>
+    private async Task PlanDispatchReceiptAsync(
+        TransactionDocument document, Guid dispatchId, IReadOnlyList<DocumentLine> lines, Dictionary<Guid, int> used, List<Movement> movements, CancellationToken cancellationToken)
+    {
+        var dispatch = Guard.Found(await data.FindDocumentAsync(dispatchId, cancellationToken).ConfigureAwait(false), "Document", dispatchId);
+        Guard.Rule(dispatch.IsDispatch && dispatch.StatusCode == DocumentStatuses.Posted, "trx.dispatch.not_posted", "Only a posted dispatch can be received.");
+        Guard.Rule(!await data.IsReversedAsync(dispatch.Id, cancellationToken).ConfigureAwait(false), "trx.dispatch.reversed", "The dispatch has been reversed.");
+        var dispatchLines = await data.GetLinesAsync(dispatch.Id, cancellationToken).ConfigureAwait(false);
+        Guard.Rule(
+            lines.Count == dispatchLines.Count && lines.All(l => dispatchLines.Any(d => d.Id == l.RelatedLineId && d.Quantity == l.Quantity && d.ItemTypeId == l.ItemTypeId
+                && d.SerializedItemId == l.SerializedItemId && d.LotId == l.LotId)),
+            "trx.dispatch.mismatch",
+            "The receipt must take in exactly the dispatched lines.");
+
+        var custodian = await TargetCustodianAsync(document, document.ToStoreId!.Value, cancellationToken).ConfigureAwait(false);
+        foreach (var line in lines)
+        {
+            await CheckSerialStatusAsync(document, line, cancellationToken).ConfigureAwait(false);
+            await TakeAsync(line, Query(line) with { StoreId = dispatch.FromStoreId, OwnerUnitId = dispatch.OwnerUnitId, PresenceCode = HoldingPresences.InTransit },
+                line.Quantity,
+                f => f.WithCustodian(custodian.AppointmentId, custodian.PersonId) with { StoreId = document.ToStoreId.Value, PresenceCode = HoldingPresences.InStore },
+                used, movements, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     /// <summary>A reversal negates every ledger entry of the original document (§4.6.1).</summary>
@@ -322,7 +369,7 @@ public sealed class PostingEngine(
         }
 
         var item = Guard.Found(await inventory.FindSerializedItemAsync(serialId, cancellationToken).ConfigureAwait(false), "Serialized item", serialId);
-        if (document.DocumentKindCode is DocumentKinds.Receipt or DocumentKinds.OpeningBalance)
+        if (document.DocumentKindCode is DocumentKinds.Receipt or DocumentKinds.OpeningBalance && document.DispatchDocumentId is null)
         {
             Guard.Rule(item.ChargeStatusCode == ChargeStatuses.Pending, "trx.serial.not_pending", $"Serial {item.SerialNumber} has already been taken on charge.");
             return;
@@ -500,7 +547,7 @@ public sealed class PostingEngine(
         if (kind == DocumentKinds.Reversal)
         {
             var original = await data.FindDocumentAsync(document.ReversesDocumentId!.Value, cancellationToken).ConfigureAwait(false);
-            kind = original!.DocumentKindCode;
+            kind = original!.DispatchDocumentId is null ? original.DocumentKindCode : DocumentKinds.Transfer; // a dispatch receipt never changed the charge
             (from, to) = kind switch
             {
                 DocumentKinds.Receipt or DocumentKinds.OpeningBalance => (ChargeStatuses.OnCharge, ChargeStatuses.Pending),
@@ -510,7 +557,7 @@ public sealed class PostingEngine(
         }
         else
         {
-            (from, to) = kind switch
+            (from, to) = (document.DispatchDocumentId is null ? kind : DocumentKinds.Transfer) switch
             {
                 DocumentKinds.Receipt or DocumentKinds.OpeningBalance => (ChargeStatuses.Pending, ChargeStatuses.OnCharge),
                 DocumentKinds.WriteOff => (ChargeStatuses.OnCharge, ChargeStatuses.StruckOff),

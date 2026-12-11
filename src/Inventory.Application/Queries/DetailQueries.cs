@@ -11,11 +11,18 @@ namespace Inventory.Application.Queries;
 
 // ---- Read models for detail screens (all read-only; no business rule is decided here) ----
 
-/// <summary>A role grant of the signed-in user with the permission codes the role holds.</summary>
-public sealed record ProfileGrant(string RoleCode, string RoleName, Guid ScopeUnitId, bool IncludeSubunits, DateOnly ValidFrom, DateOnly? ValidTo, IReadOnlyList<string> Permissions);
+/// <summary>
+/// A role grant of the signed-in user with the permission codes the role holds. <see cref="PortalCode"/>
+/// marks a profile role; <see cref="InForce"/> tells whether the API applies the grant right now
+/// (the active profile, or a general role while no profile is active).
+/// </summary>
+public sealed record ProfileGrant(
+    string RoleCode, string RoleName, Guid ScopeUnitId, bool IncludeSubunits, DateOnly ValidFrom, DateOnly? ValidTo, IReadOnlyList<string> Permissions,
+    Guid UserRoleId, string? PortalCode = null, bool InForce = true);
 
 /// <summary>The signed-in user: identity and the grants in force today (scope = unit, with or without its sub-units).</summary>
-public sealed record SessionProfile(Guid UserId, string Username, string DisplayName, Guid? PersonId, bool MustChangePassword, IReadOnlyList<ProfileGrant> Grants);
+public sealed record SessionProfile(
+    Guid UserId, string Username, string DisplayName, Guid? PersonId, bool MustChangePassword, IReadOnlyList<ProfileGrant> Grants, Guid? ActiveUserRoleId = null);
 
 public sealed record TeamListItem(Guid Id, Guid UnitId, string TeamCode, string Name, Guid? LeaderPersonId, bool IsActive);
 
@@ -51,13 +58,15 @@ public sealed record VerificationMemberView(Guid PersonId, string? MemberRole);
 
 public sealed record VerificationDetail(VerificationListItem Verification, string? SourceReference, string? Remarks, IReadOnlyList<CountLineView> Counts, IReadOnlyList<VerificationMemberView> Members);
 
-public sealed record ApprovalRuleStepView(int StepNo, Guid? RequiredRoleId, string? RequiredRoleCode, Guid? RequiredAppointmentId, bool AllowPriorStepApprover);
+public sealed record ApprovalRuleStepView(int StepNo, Guid? RequiredRoleId, string? RequiredRoleCode, Guid? RequiredAppointmentId, bool AllowPriorStepApprover, string StepActionCode = "APPROVE");
 
 public sealed record ApprovalRuleListItem(
     Guid Id, string ActionCode, Guid? ScopeUnitId, bool IncludeSubunits, bool RequiresApproval, DateOnly EffectiveFrom, DateOnly? EffectiveTo, string? Remarks,
     IReadOnlyList<ApprovalRuleStepView> Steps);
 
-public sealed record ApprovalStepView(int StepNo, string? RequiredRoleCode, string? DecisionCode, string? DecidedByName, DateTime? DecidedAt, string? Remarks);
+public sealed record ApprovalStepView(
+    int StepNo, string? RequiredRoleCode, string? DecisionCode, string? DecidedByName, DateTime? DecidedAt, string? Remarks,
+    string StepActionCode = "APPROVE", string? RequiredRoleName = null, string? PortalCode = null);
 
 public sealed record ApprovalRequestDetail(ApprovalRequestListItem Request, IReadOnlyList<ApprovalStepView> Steps);
 
@@ -121,7 +130,9 @@ public sealed class DetailQueries(
 
         var today = await administration.GetLocalTodayAsync(clock, cancellationToken).ConfigureAwait(false);
         var grants = user.MustChangePassword ? [] : await data.ActiveGrantsAsync(userId, today, cancellationToken).ConfigureAwait(false);
-        return new SessionProfile(user.Id, user.Username, user.DisplayName, user.PersonId, user.MustChangePassword, grants);
+        var active = currentUser.ActiveUserRoleId;
+        grants = [.. grants.Select(g => g with { InForce = active is null ? g.PortalCode is null : g.UserRoleId == active })];
+        return new SessionProfile(user.Id, user.Username, user.DisplayName, user.PersonId, user.MustChangePassword, grants, active);
     }
 
     public async Task<IReadOnlyList<TeamListItem>> TeamsAsync(Guid unitId, CancellationToken cancellationToken)

@@ -54,6 +54,10 @@ public sealed partial class ReportsViewModel(PageContext context) : PageViewMode
         new("APPROVAL_HISTORY", "Report.Group.Accountability", true, false),
         new("AUDIT_TRAIL", "Report.Group.Audit", true, true),
         new("SECURITY_EVENTS", "Report.Group.Audit", true, true),
+        new("DEMAND_REGISTER", "Report.Group.Demands", true, false),
+        new("DISPATCH_REGISTER", "Report.Group.Demands", true, false),
+        new("IN_TRANSIT", "Report.Group.Demands", false, false),
+        new("ACCEPTANCE_PENDING", "Report.Group.Demands", false, false),
     ];
 
     public IReadOnlyList<ReportDefinition> Available => Definitions.Where(d => !d.NeedsAudit || Session.Can(Capability.AuditView)).ToList();

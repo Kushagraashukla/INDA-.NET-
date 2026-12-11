@@ -70,6 +70,10 @@ public sealed partial class ApprovalsViewModel(PageContext context) : PageViewMo
     [ObservableProperty]
     public partial Guid? SubjectDocumentId { get; set; }
 
+    /// <summary>The demand being decided, when the request is for a demand (opened on its own page).</summary>
+    [ObservableProperty]
+    public partial Guid? SubjectDemandId { get; set; }
+
     public bool HasSelection => Selected is not null;
 
     public bool CanDecide => Selected is not null && EligibilityKnown && DecisionBlockedReason is null;
@@ -119,6 +123,7 @@ public sealed partial class ApprovalsViewModel(PageContext context) : PageViewMo
         SubjectFacts.Clear();
         Steps.Clear();
         SubjectDocumentId = null;
+        SubjectDemandId = null;
         EligibilityKnown = false;
         DecisionBlockedReason = null;
         if (row is null)
@@ -140,6 +145,11 @@ public sealed partial class ApprovalsViewModel(PageContext context) : PageViewMo
 
         try
         {
+            if (r.SubjectType == "dmd_demand")
+            {
+                SubjectDemandId = r.SubjectId;
+            }
+
             if (r.SubjectType == "trx_document")
             {
                 var detail = await Api.DocumentAsync(r.SubjectId, CancellationToken.None);
@@ -189,8 +199,12 @@ public sealed partial class ApprovalsViewModel(PageContext context) : PageViewMo
             }
             else
             {
-                var eligible = await Api.EligibleApproversAsync(r.Id, CancellationToken.None);
-                DecisionBlockedReason = eligible.Contains(Session.UserId ?? Guid.Empty) ? null : L["Approvals.Blocked.NotEligible"];
+                // The API answers for the profile in force (a role held only under another profile does not count).
+                var eligibility = await Api.EligibilityAsync(r.Id, CancellationToken.None);
+                DecisionBlockedReason = eligibility.CanDecideNow ? null
+                    : eligibility.SwitchToUserRoleId is not null ? L["Approvals.Blocked.SwitchProfile"]
+                    : eligibility.Reason == "apr.distinct_approvers" ? L["Guide.You.Distinct"]
+                    : L["Approvals.Blocked.NotEligible"];
             }
 
             EligibilityKnown = true;
@@ -251,6 +265,31 @@ public sealed partial class ApprovalsViewModel(PageContext context) : PageViewMo
         await DecideAsync(row, approve: false, reason, ct);
     }
 
+    /// <summary>Sends the subject back to its maker for correction (a reason is required); the history is kept.</summary>
+    [RelayCommand]
+    private async Task ReturnForCorrectionAsync(CancellationToken ct)
+    {
+        if (Selected is not { } row || !CanDecide)
+        {
+            return;
+        }
+
+        var reason = await Dialogs.PromptAsync(new PromptRequest(L["Demand.Return.Title"], L.Format("Approvals.Return.Message", row.Action, row.Reference),
+            L["Common.Reason"], L["Demand.Return.Confirm"], Required: true));
+        if (reason is null)
+        {
+            return;
+        }
+
+        string? outcome = null;
+        if (await RunActionAsync(async () => outcome = (await Api.DecideAsync(row.Request.Id, "RETURNED", reason, ct, $"decide:{row.Request.Id:N}:returned")).Status))
+        {
+            var text = L.Format("Approvals.Done.Returned", row.Reference);
+            Announce(UserMessage.Success(text, L["Approvals.Done.Rejected.Detail"]), text, row.Reference);
+            await LoadSafelyAsync(ct);
+        }
+    }
+
     private async Task DecideAsync(ApprovalRow row, bool approve, string? remarks, CancellationToken ct)
     {
         string? outcome = null;
@@ -264,5 +303,6 @@ public sealed partial class ApprovalsViewModel(PageContext context) : PageViewMo
     }
 
     [RelayCommand]
-    private Task OpenSubjectAsync() => SubjectDocumentId is { } id ? NavigateAsync(PageKey.DocumentDetail, id) : Task.CompletedTask;
+    private Task OpenSubjectAsync() => SubjectDocumentId is { } id ? NavigateAsync(PageKey.DocumentDetail, id)
+        : SubjectDemandId is { } demand ? NavigateAsync(PageKey.Demand, demand) : Task.CompletedTask;
 }

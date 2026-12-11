@@ -17,4 +17,5 @@ public enum RecordSeries
     MaintenanceCase,
     Verification,
     Discrepancy,
+    Demand,
 }

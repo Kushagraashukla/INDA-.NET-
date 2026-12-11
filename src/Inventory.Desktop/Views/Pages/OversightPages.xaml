@@ -78,7 +78,8 @@
                       <TextBlock Text="{l:T Approvals.Reject}" />
                     </StackPanel>
                   </Button>
-                  
+                  <Button Style="{StaticResource Button.Secondary}" Command="{Binding ReturnForCorrectionCommand}" MinHeight="44" Margin="12,0,0,0"
+                          Content="{l:T Demand.Return}" AutomationProperties.Name="{l:T Demand.Return}" />
                 </StackPanel>
               </StackPanel>
             </Border>
@@ -108,13 +109,15 @@
                       <DockPanel Margin="0,0,0,6">
                         <c:StatusBadge DockPanel.Dock="Right" Status="{Binding DecisionCode, TargetNullValue=PENDING}" />
                         <TextBlock>
-                          <Run Text="{Binding StepNo, Mode=OneWay, StringFormat={}{0}.}" Foreground="{DynamicResource Brush.TextSecondary}" /> <Run Text="{Binding RequiredRoleCode, Mode=OneWay}" FontWeight="SemiBold" />
+                          <Run Text="{Binding StepNo, Mode=OneWay, StringFormat={}{0}.}" Foreground="{DynamicResource Brush.TextSecondary}" /> <Run Text="{Binding StepActionCode, Mode=OneWay, Converter={StaticResource StepActionText}}" /> <Run Text="{Binding RequiredRoleCode, Mode=OneWay}" FontWeight="SemiBold" />
                           <Run Text="{Binding DecidedByName, Mode=OneWay}" /> <Run Text="{Binding DecidedAt, Mode=OneWay, Converter={StaticResource LocalTime}, TargetNullValue=''}" Foreground="{DynamicResource Brush.TextSecondary}" />
                         </TextBlock>
                       </DockPanel>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <Button Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left" Content="{l:T Approvals.OpenDemand}" Command="{Binding OpenSubjectCommand}" Margin="0,4,0,8"
+                        Visibility="{Binding SubjectDemandId, Converter={StaticResource NullToVisible}}" />
                 <StackPanel Visibility="{Binding SubjectDocumentId, Converter={StaticResource NullToVisible}}">
                   <DockPanel Margin="0,8,0,8">
                     <Button DockPanel.Dock="Right" Style="{StaticResource Button.Subtle}" Content="{l:T Approvals.OpenRecord}" Command="{Binding OpenSubjectCommand}" />

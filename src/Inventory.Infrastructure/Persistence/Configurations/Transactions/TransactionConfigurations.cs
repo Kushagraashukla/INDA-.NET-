@@ -66,6 +66,7 @@ internal sealed class TransactionDocumentConfiguration : IEntityTypeConfiguratio
     {
         builder.ToTable("trx_document");
         builder.Ignore(e => e.IsEditable);
+        builder.Ignore(e => e.IsDispatch);
         builder.HasGuidPrimaryKey(e => e.Id);
         builder.Property(e => e.DocumentKindCode).HasTextColumn("document_kind_code");
         builder.Property(e => e.DocumentNumber).HasTextColumn("document_number");
@@ -91,12 +92,19 @@ internal sealed class TransactionDocumentConfiguration : IEntityTypeConfiguratio
         builder.Property(e => e.ResponsiblePersonId).HasTextColumn("responsible_person_id");
         builder.Property(e => e.AuthorityReference).HasTextColumn("authority_reference");
         builder.Property(e => e.Remarks).HasTextColumn("remarks");
+        builder.Property(e => e.DispatchDocumentId).HasTextColumn("dispatch_document_id");
+        builder.Property(e => e.AcknowledgedByUserId).HasTextColumn("acknowledged_by_user_id");
+        builder.Property(e => e.AcknowledgedAt).HasUtcTimestampColumn("acknowledged_at");
         builder.HasRowVersion(e => e.RowVersion);
 
         builder.HasCodeCheck("document_kind_code", DocumentKinds.All);
         builder.HasCodeCheck("status_code", DocumentStatuses.All);
         builder.HasCheck("to_store_id", "from_store_id IS NULL OR to_store_id IS NULL OR from_store_id <> to_store_id");
-        builder.HasCheck("presence_code", "presence_code IS NULL OR presence_code IN ('IN_STORE','OUT_ON_DUTY','AWAY_FOR_MAINTENANCE')");
+        builder.HasCheck("presence_code", "presence_code IS NULL OR presence_code IN ('IN_STORE','OUT_ON_DUTY','AWAY_FOR_MAINTENANCE','IN_TRANSIT')");
+        builder.HasCheck("dispatch", "dispatch_document_id IS NULL OR document_kind_code = 'RECEIPT'");
+        builder.HasCheck("in_transit", "presence_code IS NOT 'IN_TRANSIT' OR document_kind_code = 'TRANSFER'");
+        builder.HasCheck("acknowledged", "(acknowledged_by_user_id IS NULL) = (acknowledged_at IS NULL) AND (acknowledged_at IS NULL OR dispatch_document_id IS NOT NULL)");
+        builder.HasCheck("dispatch_acknowledged", "dispatch_document_id IS NULL OR status_code NOT IN ('SUBMITTED','APPROVED','POSTED') OR acknowledged_at IS NOT NULL");
         builder.HasCheck("to_custodian", "to_custodian_appointment_id IS NULL OR to_custodian_person_id IS NULL");
         builder.HasCheck("reversal", "(document_kind_code = 'REVERSAL') = (reverses_document_id IS NOT NULL)");
         builder.HasCheck("correction", "corrects_document_id IS NULL OR document_kind_code NOT IN ('REVERSAL','IDENTIFIER_CORRECTION')");
@@ -117,6 +125,8 @@ internal sealed class TransactionDocumentConfiguration : IEntityTypeConfiguratio
         builder.HasRestrictedReference<TransactionDocument, TransactionDocument>(e => e.ReversesDocumentId, "reverses_document_id");
         builder.HasRestrictedReference<TransactionDocument, TransactionDocument>(e => e.CorrectsDocumentId, "corrects_document_id");
         builder.HasRestrictedReference<TransactionDocument, Person>(e => e.ResponsiblePersonId, "responsible_person_id");
+        builder.HasRestrictedReference<TransactionDocument, TransactionDocument>(e => e.DispatchDocumentId, "dispatch_document_id");
+        builder.HasRestrictedReference<TransactionDocument, User>(e => e.AcknowledgedByUserId, "acknowledged_by_user_id");
 
         builder.HasIndex(e => e.DocumentNumber).IsUnique().HasDatabaseName("ux_trx_document_document_number");
         builder.HasIndex(e => e.StatusCode).HasDatabaseName("ix_trx_document_status_code");
@@ -126,6 +136,10 @@ internal sealed class TransactionDocumentConfiguration : IEntityTypeConfiguratio
         builder.HasIndex(e => e.ReversesDocumentId).IsUnique().HasFilter("reverses_document_id IS NOT NULL")
             .HasDatabaseName("ux_trx_document_reverses_document_id");
         builder.HasIndex(e => e.ApprovalRequestId).HasDatabaseName("ix_trx_document_approval_request_id");
+
+        // One live receipt per dispatch: a dispatch can be taken in only once (a cancelled draft frees it).
+        builder.HasIndex(e => e.DispatchDocumentId).IsUnique().HasFilter("dispatch_document_id IS NOT NULL AND status_code <> 'CANCELLED'")
+            .HasDatabaseName("ux_trx_document_dispatch_document_id");
     }
 }
 

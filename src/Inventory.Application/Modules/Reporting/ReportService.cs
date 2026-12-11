@@ -38,8 +38,15 @@ public sealed class ReportService(
     IAccessControl access,
     IUnitOfWork unitOfWork,
     IClock clock,
-    IEnumerable<IReportRenderer> renderers)
+    IEnumerable<IReportRenderer> renderers,
+    Maintenance.TechnicalAcceptanceGate acceptance)
 {
+    private async Task<string> GeneratedByAsync(CancellationToken cancellationToken)
+    {
+        var user = await access.GetActiveUserIdAsync(cancellationToken).ConfigureAwait(false);
+        return (await data.GetNamesAsync(cancellationToken).ConfigureAwait(false)).Users.TryGetValue(user, out var name) ? name : user.ToString();
+    }
+
     private const int MaxRangeDays = 366;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -121,6 +128,8 @@ public sealed class ReportService(
                     Offset = offset,
                     LedgerWatermark = ledgerWatermark,
                     AuditWatermark = auditWatermark,
+                    GeneratedBy = await GeneratedByAsync(ct).ConfigureAwait(false),
+                    PendingAcceptance = async (receiptId, token) => (await acceptance.PendingForReceiptAsync(receiptId, token).ConfigureAwait(false)).Count,
                 };
                 Guard.Rule(
                     command.StoreId is null || (scope.Names.Stores.TryGetValue(command.StoreId.Value, out var store) && scope.UnitIds.Contains(store.UnitId)),

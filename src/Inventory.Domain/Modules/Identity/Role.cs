@@ -17,6 +17,9 @@ public sealed class Role
 
     public bool IsActive { get; set; } = true;
 
+    /// <summary>Portal of a profile role (<see cref="PortalCodes"/>); null for a general role.</summary>
+    public string? PortalCode { get; set; }
+
     /// <summary>Optimistic-concurrency token, incremented on every update.</summary>
     public long RowVersion { get; set; } = 1;
 }

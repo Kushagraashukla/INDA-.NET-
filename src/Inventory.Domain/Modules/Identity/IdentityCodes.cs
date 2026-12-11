@@ -24,10 +24,11 @@ public static class ModuleCodes
     public const string Reconciliation = "REC";
     public const string Audit = "AUD";
     public const string Reporting = "RPT";
+    public const string Demands = "DMD";
 
     public static IReadOnlyList<string> All { get; } =
         [Administration, Organization, Personnel, Identity, Inventory, Transactions, Assignments, Approvals,
-         Maintenance, Reconciliation, Audit, Reporting];
+         Maintenance, Reconciliation, Audit, Reporting, Demands];
 }
 
 /// <summary>Codes allowed in <c>idn_notification.notification_type_code</c> (DATABASE_DESIGN T22).</summary>
@@ -53,4 +54,22 @@ public static class NotificationSeverities
     public const string Critical = "CRITICAL";
 
     public static IReadOnlyList<string> All { get; } = [Info, Warning, Critical];
+}
+
+/// <summary>
+/// Portals (workspaces) a role belongs to (<c>idn_role.portal_code</c>). A role with a portal is a
+/// <em>profile</em>: its permissions apply only while the user has selected that grant as the
+/// session's active profile, so one person never acts with the combined authority of two profiles.
+/// Roles without a portal (for example the setup administrator) apply whenever no profile is active.
+/// </summary>
+public static class PortalCodes
+{
+    public const string Brigade = "BRIGADE";
+    public const string BattalionCommand = "BATTALION_COMMAND";
+    public const string Quartermaster = "QUARTERMASTER";
+    public const string KoteOperations = "KOTE_OPERATIONS";
+    public const string Armourer = "ARMOURER";
+    public const string Company = "COMPANY";
+
+    public static IReadOnlyList<string> All { get; } = [Brigade, BattalionCommand, Quartermaster, KoteOperations, Armourer, Company];
 }

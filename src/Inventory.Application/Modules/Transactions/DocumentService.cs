@@ -93,6 +93,72 @@ public sealed class DocumentService(
             cancellationToken);
     }
 
+    /// <summary>
+    /// Receipt draft that takes in a posted dispatch (a TRANSFER sent <c>IN_TRANSIT</c>) at its
+    /// destination store. Its lines mirror the dispatch exactly and cannot be changed; a dispatch that
+    /// does not match what arrived stays in transit (no partial or adjusted receipt is invented here).
+    /// The maker needs document rights on the receiving store's unit.
+    /// </summary>
+    public Task<DocumentCreated> CreateDispatchReceiptAsync(CreateDispatchReceipt command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        return unitOfWork.ExecuteInTransactionAsync(
+            async ct =>
+            {
+                var dispatch = Guard.Found(await data.FindDocumentAsync(command.DispatchDocumentId, ct).ConfigureAwait(false), "Document", command.DispatchDocumentId);
+                Guard.Rule(dispatch.IsDispatch && dispatch.StatusCode == DocumentStatuses.Posted, "trx.dispatch.not_posted", "Only a posted dispatch can be received.");
+                Guard.Rule(!await data.IsReversedAsync(dispatch.Id, ct).ConfigureAwait(false), "trx.dispatch.reversed", "The dispatch has been reversed.");
+                Guard.Rule(!await data.HasLiveDispatchReceiptAsync(dispatch.Id, ct).ConfigureAwait(false), "trx.dispatch.received", "This dispatch already has a receipt.");
+                var store = Guard.Found(await organization.FindStoreAsync(dispatch.ToStoreId!.Value, ct).ConfigureAwait(false), "Store", dispatch.ToStoreId.Value);
+                var maker = await DemandMakerAsync(store.UnitId, null, ct).ConfigureAwait(false);
+                Guard.Rule(command.EffectiveAt >= dispatch.EffectiveAt, "trx.dispatch.before_dispatch", "A receipt cannot take effect before the dispatch.");
+                await CheckEffectiveAtAsync(command.EffectiveAt, ct).ConfigureAwait(false);
+                Guard.Rule(command.ToCustodianAppointmentId is null || command.ToCustodianPersonId is null, "trx.header.custodian", "Name one custodian: an appointment or a person.");
+
+                var document = await NewDocumentAsync(DocumentKinds.Receipt, store.UnitId, command.EffectiveAt, maker, ct).ConfigureAwait(false);
+                document.DispatchDocumentId = dispatch.Id;
+                document.ToStoreId = dispatch.ToStoreId;
+                document.ToCustodianAppointmentId = command.ToCustodianAppointmentId;
+                document.ToCustodianPersonId = command.ToCustodianPersonId;
+                document.AuthorityReference = dispatch.AuthorityReference;
+                document.SourceReference = Guard.Optional(command.SourceReference);
+                document.Remarks = Guard.Optional(command.Remarks);
+                foreach (var line in await data.GetLinesAsync(dispatch.Id, ct).ConfigureAwait(false))
+                {
+                    data.Add(new DocumentLine
+                    {
+                        DocumentId = document.Id,
+                        LineNo = line.LineNo,
+                        ItemTypeId = line.ItemTypeId,
+                        SerializedItemId = line.SerializedItemId,
+                        LotId = line.LotId,
+                        Quantity = line.Quantity,
+                        RelatedLineId = line.Id,
+                    });
+                }
+
+                await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
+                return new DocumentCreated(document.Id, document.DocumentNumber);
+            },
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// The receiving user acknowledges that the dispatched items listed on a draft receipt arrived.
+    /// Required before such a receipt can be submitted; recorded with who and when.
+    /// </summary>
+    public async Task AcknowledgeReceiptAsync(Guid documentId, CancellationToken cancellationToken)
+    {
+        var document = Guard.Found(await data.FindDocumentAsync(documentId, cancellationToken).ConfigureAwait(false), "Document", documentId);
+        Guard.Rule(document.DispatchDocumentId is not null, "trx.acknowledge.not_dispatch", "Only a receipt against a dispatch is acknowledged.");
+        var user = await DemandMakerAsync(document.UnitId, null, cancellationToken).ConfigureAwait(false);
+        Guard.Rule(document.IsEditable, "trx.document.not_draft", "Only a draft receipt can be acknowledged.");
+        Guard.Rule(document.AcknowledgedAt is null, "trx.acknowledge.done", "The receipt has already been acknowledged.");
+        document.AcknowledgedByUserId = user;
+        document.AcknowledgedAt = clock.UtcNow;
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Replaces all lines of a draft (lines are editable only while DRAFT, also enforced by trigger).</summary>
     public Task ReplaceLinesAsync(Guid documentId, IReadOnlyList<DocumentLineInput> lines, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteInTransactionAsync(
@@ -101,8 +167,8 @@ public sealed class DocumentService(
                 var document = Guard.Found(await data.FindDocumentAsync(documentId, ct).ConfigureAwait(false), "Document", documentId);
                 await DemandMakerAsync(document.UnitId, document.FromStoreId, ct).ConfigureAwait(false);
                 Guard.Rule(document.IsEditable, "trx.document.not_draft", "Only a draft document can be changed.");
-                Guard.Rule(document.DocumentKindCode is not (DocumentKinds.Reversal or DocumentKinds.Issue), "trx.document.lines_fixed",
-                    "The lines of reversals and issues are fixed when they are created.");
+                Guard.Rule(document.DocumentKindCode is not (DocumentKinds.Reversal or DocumentKinds.Issue) && document.DispatchDocumentId is null, "trx.document.lines_fixed",
+                    "The lines of reversals, issues and receipts against a dispatch are fixed when they are created.");
                 foreach (var line in await data.GetLinesAsync(documentId, ct).ConfigureAwait(false))
                 {
                     data.Remove(line);
@@ -126,6 +192,10 @@ public sealed class DocumentService(
                 var document = Guard.Found(await data.FindDocumentAsync(documentId, ct).ConfigureAwait(false), "Document", documentId);
                 var user = await DemandMakerAsync(document.UnitId, document.FromStoreId, ct).ConfigureAwait(false);
                 Guard.Rule(document.StatusCode == DocumentStatuses.Draft, "trx.document.not_draft", "Only a draft document can be submitted.");
+                Guard.Rule(
+                    document.DispatchDocumentId is null || document.AcknowledgedAt is not null,
+                    "trx.acknowledge.required",
+                    "The receiving user must acknowledge the dispatched items before the receipt is sent.");
                 await engine.ValidateAsync(document, ct).ConfigureAwait(false);
 
                 var request = await approvals.SubmitAsync(
@@ -268,6 +338,10 @@ public sealed class DocumentService(
             "trx.header.custodian",
             "A custody change needs the new custodian.");
         Guard.Rule(c.PresenceCode is null || HoldingPresences.All.Contains(c.PresenceCode), "trx.header.presence", "Unknown presence.");
+        Guard.Rule(
+            c.PresenceCode != HoldingPresences.InTransit || kind == DocumentKinds.Transfer,
+            "trx.header.presence",
+            "Only a transfer can send stock in transit (a dispatch).");
         Guard.Rule(
             kind == DocumentKinds.IdentifierCorrection ? c.Lines.Count == 0 && c.IdentifierCorrections is { Count: > 0 } : c.Lines.Count > 0,
             "trx.document.lines",

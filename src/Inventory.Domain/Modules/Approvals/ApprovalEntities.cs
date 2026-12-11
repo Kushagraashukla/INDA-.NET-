@@ -39,6 +39,9 @@ public sealed class ApprovalRuleStep
     public Guid? RequiredAppointmentId { get; set; }
 
     public bool AllowPriorStepApprover { get; set; }
+
+    /// <summary>What the step's decider does (<see cref="StepActions"/>); the decision itself is approve, return or reject.</summary>
+    public string StepActionCode { get; set; } = StepActions.Approve;
 }
 
 /// <summary>Approval request for one subject (table <c>apr_request</c>, T40). Frozen once decided.</summary>
@@ -86,6 +89,9 @@ public sealed class ApprovalRequestStep
 
     public bool AllowPriorStepApprover { get; set; }
 
+    /// <summary>Snapshot of the rule step's action (<see cref="StepActions"/>).</summary>
+    public string StepActionCode { get; set; } = StepActions.Approve;
+
     public string? DecisionCode { get; set; }
 
     public Guid? DecidedByUserId { get; set; }
@@ -112,7 +118,25 @@ public static class ApprovalDecisions
     public const string Approved = "APPROVED";
     public const string Rejected = "REJECTED";
 
-    public static IReadOnlyList<string> All { get; } = [Approved, Rejected];
+    /// <summary>Sent back to the maker for correction; the request ends and the subject may be corrected and resubmitted.</summary>
+    public const string Returned = "RETURNED";
+
+    public static IReadOnlyList<string> All { get; } = [Approved, Rejected, Returned];
+}
+
+/// <summary>
+/// What the decider of a step does (<c>step_action_code</c>). The actions are kept distinct so a
+/// verification is never recorded or shown as an approval; each still ends with a decision.
+/// </summary>
+public static class StepActions
+{
+    public const string Verify = "VERIFY";
+    public const string Prepare = "PREPARE";
+    public const string Review = "REVIEW";
+    public const string Approve = "APPROVE";
+    public const string Authorise = "AUTHORISE";
+
+    public static IReadOnlyList<string> All { get; } = [Verify, Prepare, Review, Approve, Authorise];
 }
 
 /// <summary>Fixed non-document action codes (§4.8).</summary>
@@ -122,6 +146,7 @@ public static class ApprovalActions
     public const string Inspection = "MNT.INSPECTION";
     public const string ReturnToService = "MNT.RETURN_TO_SERVICE";
     public const string Resolution = "REC.RESOLUTION";
+    public const string Demand = "DMD.DEMAND";
 }
 
 /// <summary>Subject types stored in <c>apr_request.subject_type</c>.</summary>
@@ -131,4 +156,5 @@ public static class ApprovalSubjects
     public const string Inspection = "mnt_inspection";
     public const string MaintenanceCase = "mnt_case";
     public const string Discrepancy = "rec_discrepancy";
+    public const string Demand = "dmd_demand";
 }

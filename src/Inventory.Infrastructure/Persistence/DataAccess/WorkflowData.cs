@@ -33,9 +33,10 @@ internal sealed class ApprovalData(InventoryDbContext db) : IApprovalData
         await (
             from g in db.UserRoles
             join u in db.Users on g.UserId equals u.Id
-            where g.RoleId == roleId && g.ValidFrom <= date && (g.ValidTo == null || g.ValidTo >= date)
+            join r in db.Roles on g.RoleId equals r.Id
+            where g.RoleId == roleId && r.IsActive && g.ValidFrom <= date && (g.ValidTo == null || g.ValidTo >= date)
                   && !u.IsSystem && u.StatusCode == UserStatuses.Active
-            select new RoleGrantView(g.UserId, g.ScopeUnitId, g.IncludeSubunits))
+            select new RoleGrantView(g.UserId, g.ScopeUnitId, g.IncludeSubunits, g.Id, r.PortalCode))
             .ToListAsync(cancellationToken).ConfigureAwait(false);
 
     public async Task<IReadOnlyList<Guid>> GetAppointmentHolderUserIdsAsync(Guid appointmentId, DateOnly date, CancellationToken cancellationToken) =>
@@ -133,6 +134,7 @@ internal sealed class RecordNumbers(InventoryDbContext db) : IRecordNumbers
             RecordSeries.Defect => "DEF",
             RecordSeries.MaintenanceCase => "CASE",
             RecordSeries.Verification => "VER",
+            RecordSeries.Demand => "DMD",
             _ => "DSC",
         };
         var start = $"{prefix}/{year}/";
@@ -146,6 +148,8 @@ internal sealed class RecordNumbers(InventoryDbContext db) : IRecordNumbers
                 + Pending<MaintenanceCase>(e => e.CaseNumber, start),
             RecordSeries.Verification => await db.Verifications.CountAsync(e => e.VerificationNumber.StartsWith(start), cancellationToken).ConfigureAwait(false)
                 + Pending<Verification>(e => e.VerificationNumber, start),
+            RecordSeries.Demand => await db.Demands.CountAsync(e => e.DemandNumber.StartsWith(start), cancellationToken).ConfigureAwait(false)
+                + Pending<Domain.Modules.Demands.Demand>(e => e.DemandNumber, start),
             _ => await db.Discrepancies.CountAsync(e => e.DiscrepancyNumber.StartsWith(start), cancellationToken).ConfigureAwait(false)
                 + Pending<Discrepancy>(e => e.DiscrepancyNumber, start),
         };

@@ -1655,3 +1655,31 @@ Not addressed by the database design (remain open): **OQ-08** (weekly report lay
 | RR-07 | Report BLOBs grow the database. | Estimated small (§10.5); archival possible later (PD-23). |
 | RR-08 | Checklist response volume (items × parameters per inspection). | Acceptable at estimated scale; indexes by inspection item. |
 
+
+## 14. Approved additive change — portals, demands, dispatch (2026-12)
+
+Approved by the product owner as an additive change; migrations `20261210163905_PortalsDemandsDispatch` (schema; SQLite table
+rebuilds for changed checks) and `20261210164325_PortalsDemandsDispatchSchemaObjects` (re-creates every trigger and expression
+index). Neither migration can be rolled back: the installer takes and verifies a pre-migration backup first, and after migrating
+the database must pass `integrity_check` and `foreign_key_check` or startup stops (restore that backup). The model now has **63 tables**.
+
+| Table / column | Definition |
+|---|---|
+| `dmd_demand` (new) | id, demand_number UQ, unit_id FK, status_code CK (DRAFT, SUBMITTED, RETURNED, APPROVED, REJECTED, CANCELLED, DISPATCHED, RECEIVED), purpose CK non-empty, required_by, created_at, maker_user_id FK, submitted_at (CK set once submitted), approval_request_id FK, remarks, row_version. No delete (trigger). |
+| `dmd_demand_line` (new) | id, demand_id FK, line_no CK > 0, item_type_id FK, quantity CK > 0, remarks; UQ(demand_id, line_no). Insert/update/delete only while the demand is DRAFT or RETURNED (triggers). |
+| `dmd_demand_event` (new) | id, demand_id FK, event_code CK (CREATED, SUBMITTED, RETURNED, REJECTED, APPROVED, CANCELLED, DISPATCHED, RECEIVED), actor_user_id FK, occurred_at, approval_request_id FK, document_id FK (required for DISPATCHED/RECEIVED), remarks. Append-only (triggers). |
+| `apr_rule_step.step_action_code`, `apr_request_step.step_action_code` | NN, default APPROVE, CK (VERIFY, PREPARE, REVIEW, APPROVE, AUTHORISE). |
+| `apr_request_step.decision_code` | CK adds RETURNED (return for correction); REJECTED and RETURNED need remarks. The request ends REJECTED in both cases. |
+| `idn_role.portal_code` | NULL or CK (BRIGADE, BATTALION_COMMAND, QUARTERMASTER, KOTE_OPERATIONS, ARMOURER, COMPANY). A portal role is a profile: it applies only while selected as the session's active profile. |
+| `idn_permission.module_code` | CK adds DMD (`dmd.raise`). |
+| `aud_security_event.event_type_code` | CK adds PROFILE_SWITCHED. |
+| `inv_holding.presence_code`, `trx_ledger_entry.presence_code`, `trx_document.presence_code` | CK adds IN_TRANSIT. CK: IN_TRANSIT only on TRANSFER documents (a dispatch). |
+| `trx_document.dispatch_document_id` | FK → trx_document; RECEIPT only; UQ partial (live receipts: status ≠ CANCELLED) — one receipt per dispatch. |
+| `trx_document.acknowledged_by_user_id`, `acknowledged_at` | Set together, only on receipts against a dispatch; required before such a receipt is SUBMITTED/APPROVED/POSTED. |
+
+Posting rules: a dispatch (TRANSFER + IN_TRANSIT) changes presence only (stock stays in the sending store, owner and custodian
+unchanged); a receipt against it moves exactly the dispatched lines into the destination store (no stock created, charge status
+unchanged; reversal restores IN_TRANSIT). Settings (seeded, **pending unit confirmation**): `TECHNICAL_ACCEPTANCE_REQUIRED`
+(true), `TECHNICAL_ACCEPTANCE_INSPECTION_TYPE` (empty = nothing counts as acceptance; serial/lot onward movement blocked),
+`TECHNICAL_ACCEPTANCE_QUANTITY_POLICY` (UNRESOLVED = quantity-only items received against a dispatch cannot move onward;
+NOT_APPLICABLE = no gate). A per-quantity acceptance record would need a further approved schema change.

@@ -75,10 +75,12 @@ public static class SecurityEventTypes
     public const string MigrationApplied = "MIGRATION_APPLIED";
     public const string ClockRollbackDetected = "CLOCK_ROLLBACK_DETECTED";
     public const string IntegrityCheck = "INTEGRITY_CHECK";
+    public const string ProfileSwitched = "PROFILE_SWITCHED";
 
     public static IReadOnlyList<string> All { get; } =
     [
         LoginSuccess, LoginFailure, Lockout, Logout, PasswordChanged, RoleGrantChanged, ApprovalRuleChanged,
         PeriodClosed, PeriodReopened, BackupCreated, BackupRestored, MigrationApplied, ClockRollbackDetected, IntegrityCheck,
+        ProfileSwitched,
     ];
 }

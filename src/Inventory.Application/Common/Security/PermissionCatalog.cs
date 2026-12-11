@@ -28,6 +28,7 @@ public static class PermissionCatalog
     public const string MaintenanceRecord = "mnt.record";
     public const string ReconciliationRecord = "rec.record";
     public const string AuditView = "aud.view";
+    public const string DemandRaise = "dmd.raise";
 
     /// <summary>Every permission: code, owning module code (T19 check list) and description.</summary>
     public static IReadOnlyList<(string Code, string Module, string Description)> All { get; } =
@@ -53,5 +54,6 @@ public static class PermissionCatalog
         (MaintenanceRecord, "MNT", "Record inspections, defects and maintenance cases"),
         (ReconciliationRecord, "REC", "Record stock verifications and work on discrepancies"),
         (AuditView, "AUD", "View the audit trail and security events"),
+        (DemandRaise, "DMD", "Raise, correct, submit and cancel demands of a unit"),
     ];
 }

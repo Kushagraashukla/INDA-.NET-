@@ -38,7 +38,7 @@ internal sealed class ListQueryData(InventoryDbContext db) : IListQueryData
         }
 
         var roles = await PageAsync(query, page, new() { ["roleCode"] = r => r.RoleCode, ["name"] = r => r.Name },
-            r => new { r.Id, r.RoleCode, r.Name, r.Description, r.IsSystem, r.IsActive }, cancellationToken).ConfigureAwait(false);
+            r => new { r.Id, r.RoleCode, r.Name, r.Description, r.IsSystem, r.IsActive, r.PortalCode }, cancellationToken).ConfigureAwait(false);
         var ids = roles.Items.Select(r => r.Id).ToList();
         var permissions = (await (from rp in db.RolePermissions.AsNoTracking()
                                   join p in db.Permissions.AsNoTracking() on rp.PermissionId equals p.Id
@@ -46,7 +46,7 @@ internal sealed class ListQueryData(InventoryDbContext db) : IListQueryData
                                   select new { rp.RoleId, p.PermissionCode }).ToListAsync(cancellationToken).ConfigureAwait(false))
             .ToLookup(x => x.RoleId, x => x.PermissionCode);
         return new Page<RoleListItem>(
-            [.. roles.Items.Select(r => new RoleListItem(r.Id, r.RoleCode, r.Name, r.Description, r.IsSystem, r.IsActive, [.. permissions[r.Id].Order(StringComparer.Ordinal)]))],
+            [.. roles.Items.Select(r => new RoleListItem(r.Id, r.RoleCode, r.Name, r.Description, r.IsSystem, r.IsActive, [.. permissions[r.Id].Order(StringComparer.Ordinal)], r.PortalCode))],
             roles.Total, roles.Skip, roles.Take);
     }
 
@@ -185,7 +185,10 @@ internal sealed class ListQueryData(InventoryDbContext db) : IListQueryData
         return new DocumentDetail(
             new DocumentListItem(d.Id, d.DocumentKindCode, d.DocumentNumber, d.UnitId, d.StatusCode, d.EffectiveAt, d.MakerUserId, d.PostedAt, d.FromStoreId, d.ToStoreId, d.ReversesDocumentId,
                 await db.Users.AsNoTracking().Where(u => u.Id == d.MakerUserId).Select(u => u.DisplayName).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false)),
-            d.Remarks, d.SourceReference, d.AuthorityReference, d.ApprovalRequestId, lines);
+            d.Remarks, d.SourceReference, d.AuthorityReference, d.ApprovalRequestId, lines, d.PresenceCode, d.DispatchDocumentId,
+            d.AcknowledgedByUserId is null ? null
+                : await db.Users.AsNoTracking().Where(u => u.Id == d.AcknowledgedByUserId).Select(u => u.DisplayName).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false),
+            d.AcknowledgedAt);
     }
 
     public async Task<Page<AssignmentListItem>> AssignmentsAsync(ListFilter filter, PageRequest page, CancellationToken cancellationToken)

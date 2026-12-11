@@ -19,6 +19,7 @@
   <c:CodeTextConverter x:Key="KindText" Prefix="Kind" />
   <c:CodeTextConverter x:Key="PresenceText" Prefix="Presence" />
   <c:CodeTextConverter x:Key="CodeText" Prefix="Code" />
+  <c:CodeTextConverter x:Key="StepActionText" Prefix="StepAction" />
 
   <!-- ===== Status badge ===== -->
   <Style TargetType="c:StatusBadge">

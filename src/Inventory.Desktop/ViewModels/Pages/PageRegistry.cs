@@ -35,6 +35,10 @@ public static class PageRegistry
         [PageKey.Settings] = typeof(SettingsViewModel),
         [PageKey.Backups] = typeof(BackupsViewModel),
         [PageKey.Preferences] = typeof(PreferencesViewModel),
+        [PageKey.Demands] = typeof(DemandsViewModel),
+        [PageKey.Demand] = typeof(DemandViewModel),
+        [PageKey.Dispatch] = typeof(DispatchViewModel),
+        [PageKey.IncomingDispatches] = typeof(IncomingDispatchesViewModel),
     };
 
     public static IEnumerable<Type> AllTypes => Types.Values.Distinct();

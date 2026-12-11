@@ -68,6 +68,21 @@ public sealed class DesktopSupportEndpointsTests
     }
 
     [Fact]
+    public async Task Malformed_requests_are_refused_as_bad_requests_without_internal_detail()
+    {
+        await using var api = await Api.CreateAsync();
+        using var admin = await api.SignInAsync("admin");
+        using var content = new StringContent("{\"levelTypeId\":\"not-a-guid\",\"parentUnitId\":[1]}", System.Text.Encoding.UTF8, "application/json");
+
+        using var response = await admin.PostAsync("/api/organization/units", content, Ct);
+        var body = await response.Content.ReadAsStringAsync(Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.DoesNotContain("Exception", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Inventory.Application", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Me_returns_the_users_own_grants_and_permissions_only()
     {
         await using var api = await Api.CreateAsync();

@@ -42,6 +42,8 @@ internal sealed class SessionTransportOptions
 internal sealed class SessionCurrentUser : ICurrentUser
 {
     public Guid? UserId { get; set; }
+
+    public Guid? ActiveUserRoleId { get; set; }
 }
 
 /// <summary>Resolves the session of each request (idle timeout applied by <see cref="SessionService"/>).</summary>
@@ -52,7 +54,9 @@ internal sealed class SessionMiddleware(RequestDelegate next, SessionTransportOp
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(sessions);
         ArgumentNullException.ThrowIfNull(currentUser);
-        currentUser.UserId = await sessions.ResolveAsync(transport.ReadToken(context.Request), context.RequestAborted).ConfigureAwait(false);
+        var session = await sessions.ResolveSessionAsync(transport.ReadToken(context.Request), context.RequestAborted).ConfigureAwait(false);
+        currentUser.UserId = session?.UserId;
+        currentUser.ActiveUserRoleId = session?.ActiveUserRoleId;
         await next(context).ConfigureAwait(false);
     }
 }
@@ -60,6 +64,9 @@ internal sealed class SessionMiddleware(RequestDelegate next, SessionTransportOp
 internal sealed record LoginRequest(string Username, string Password);
 
 internal sealed record LoginResponse(Guid UserId, bool MustChangePassword, string? Token);
+
+/// <summary>Body of <c>PUT /api/session/profile</c>: one of the user's own grants, or null to clear the profile.</summary>
+internal sealed record ProfileSwitchRequest(Guid? UserRoleId);
 
 /// <summary><c>POST /api/session</c> signs in; <c>DELETE /api/session</c> signs out.</summary>
 internal static class SessionEndpoints
@@ -101,6 +108,14 @@ internal static class SessionEndpoints
                 return Results.NoContent();
             })
             .WithName("EndSession")
+            .WithTags("Session");
+
+        endpoints.MapPut(Route + "/profile", async (ProfileSwitchRequest request, SessionService sessions, SessionTransportOptions transport, HttpContext http, CancellationToken ct) =>
+            {
+                await sessions.SwitchProfileAsync(transport.ReadToken(http.Request), request.UserRoleId, ct).ConfigureAwait(false);
+                return Results.NoContent();
+            })
+            .WithName("SwitchProfile")
             .WithTags("Session");
 
         return endpoints;

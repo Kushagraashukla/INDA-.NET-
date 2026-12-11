@@ -42,6 +42,8 @@ internal sealed class ApprovalRuleStepConfiguration : IEntityTypeConfiguration<A
         builder.Property(e => e.RequiredRoleId).HasTextColumn("required_role_id");
         builder.Property(e => e.RequiredAppointmentId).HasTextColumn("required_appointment_id");
         builder.HasBooleanColumn(e => e.AllowPriorStepApprover, "allow_prior_step_approver", false);
+        builder.Property(e => e.StepActionCode).HasTextColumn("step_action_code").HasDefaultValue(StepActions.Approve).ValueGeneratedNever();
+        builder.HasCodeCheck("step_action_code", StepActions.All);
 
         builder.HasCheck("step_no", "step_no > 0");
         builder.HasCheck("requirement", "(required_role_id IS NULL) <> (required_appointment_id IS NULL)");
@@ -98,6 +100,8 @@ internal sealed class ApprovalRequestStepConfiguration : IEntityTypeConfiguratio
         builder.Property(e => e.RequiredRoleId).HasTextColumn("required_role_id");
         builder.Property(e => e.RequiredAppointmentId).HasTextColumn("required_appointment_id");
         builder.HasBooleanColumn(e => e.AllowPriorStepApprover, "allow_prior_step_approver", false);
+        builder.Property(e => e.StepActionCode).HasTextColumn("step_action_code").HasDefaultValue(StepActions.Approve).ValueGeneratedNever();
+        builder.HasCodeCheck("step_action_code", StepActions.All);
         builder.Property(e => e.DecisionCode).HasTextColumn("decision_code");
         builder.Property(e => e.DecidedByUserId).HasTextColumn("decided_by_user_id");
         builder.Property(e => e.ActingAppointmentId).HasTextColumn("acting_appointment_id");
@@ -106,9 +110,9 @@ internal sealed class ApprovalRequestStepConfiguration : IEntityTypeConfiguratio
 
         builder.HasCheck("step_no", "step_no > 0");
         builder.HasCheck("requirement", "(required_role_id IS NULL) <> (required_appointment_id IS NULL)");
-        builder.HasCheck("decision_code", "decision_code IS NULL OR decision_code IN ('APPROVED','REJECTED')");
+        builder.HasCheck("decision_code", "decision_code IS NULL OR decision_code IN ('APPROVED','REJECTED','RETURNED')");
         builder.HasCheck("decision", "(decision_code IS NULL) = (decided_by_user_id IS NULL) AND (decision_code IS NULL) = (decided_at IS NULL)");
-        builder.HasCheck("rejection_reason", "decision_code IS NOT 'REJECTED' OR remarks IS NOT NULL");
+        builder.HasCheck("rejection_reason", "decision_code NOT IN ('REJECTED','RETURNED') OR remarks IS NOT NULL");
 
         builder.HasRestrictedReference<ApprovalRequestStep, ApprovalRequest>(e => e.RequestId, "request_id");
         builder.HasRestrictedReference<ApprovalRequestStep, Role>(e => e.RequiredRoleId, "required_role_id");

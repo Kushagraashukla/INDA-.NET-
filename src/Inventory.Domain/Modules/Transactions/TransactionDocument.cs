@@ -60,6 +60,20 @@ public sealed class TransactionDocument
 
     public string? Remarks { get; set; }
 
+    /// <summary>
+    /// RECEIPT only: the dispatch (a TRANSFER posted with presence <c>IN_TRANSIT</c>) this receipt
+    /// takes in. Such a receipt creates no new stock; it moves the dispatched stock into the destination store.
+    /// </summary>
+    public Guid? DispatchDocumentId { get; set; }
+
+    /// <summary>Receiving user who acknowledged the dispatched stock (set when a receipt against a dispatch is submitted).</summary>
+    public Guid? AcknowledgedByUserId { get; set; }
+
+    public DateTime? AcknowledgedAt { get; set; }
+
+    /// <summary>A TRANSFER that sends stock in transit to another store, to be taken in by a receipt there.</summary>
+    public bool IsDispatch => DocumentKindCode == DocumentKinds.Transfer && PresenceCode == Inventory.HoldingPresences.InTransit;
+
     public long RowVersion { get; set; } = 1;
 
     public bool IsEditable => StatusCode == DocumentStatuses.Draft;

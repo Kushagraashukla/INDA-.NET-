@@ -28,7 +28,9 @@ public sealed class RoleService(
         Guard.Rule(!await identity.RoleCodeExistsAsync(code, cancellationToken).ConfigureAwait(false),
             "idn.role.duplicate_code", $"Role code '{code}' is already used.");
 
-        var role = new Role { RoleCode = code, Name = Guard.Required(command.Name, "Name"), Description = Guard.Optional(command.Description) };
+        var portal = Guard.Optional(command.PortalCode)?.ToUpperInvariant();
+        Guard.Rule(portal is null || PortalCodes.All.Contains(portal), "idn.role.portal", "Unknown portal.");
+        var role = new Role { RoleCode = code, Name = Guard.Required(command.Name, "Name"), Description = Guard.Optional(command.Description), PortalCode = portal };
         identity.Add(role);
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return role.Id;

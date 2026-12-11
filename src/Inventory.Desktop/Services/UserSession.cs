@@ -36,6 +36,14 @@ public sealed partial class UserSession : ObservableObject
     /// <summary>Raised after the working unit or the capabilities change.</summary>
     public event EventHandler? ContextChanged;
 
+    /// <summary>A page asks the shell to switch to one of the user's own profile grants (the user chose it; nothing is switched automatically).</summary>
+    public event EventHandler<Guid>? ProfileSwitchRequested;
+
+    public void RequestProfileSwitch(Guid userRoleId) => ProfileSwitchRequested?.Invoke(this, userRoleId);
+
+    /// <summary>The active profile's grant, if any.</summary>
+    public ProfileGrant? ActiveGrant => Profile is { ActiveUserRoleId: { } id } p ? p.Grants.FirstOrDefault(g => g.UserRoleId == id) : null;
+
     public bool Can(Capability capability) => Capabilities.Contains(capability);
 
     public void SetContext(UnitListItem? unit, IReadOnlySet<Capability> capabilities)

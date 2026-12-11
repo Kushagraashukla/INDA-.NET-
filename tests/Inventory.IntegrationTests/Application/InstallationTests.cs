@@ -6,7 +6,9 @@ using Inventory.Application.Common.Security;
 using Inventory.Application.Installation;
 using Inventory.Application.Modules.Administration;
 using Inventory.Application.Modules.Identity;
+using Inventory.Domain.Modules.Approvals;
 using Inventory.Domain.Modules.Audit;
+using Inventory.Domain.Modules.Identity;
 using Inventory.Infrastructure;
 using Inventory.Infrastructure.Persistence;
 using Inventory.IntegrationTests.Infrastructure;
@@ -104,7 +106,7 @@ public sealed class InstallationTests
         var result = await host.InitializeAsync();
 
         Assert.True(result.Created);
-        Assert.Single(result.AppliedMigrations);
+        Assert.Equal(3, result.AppliedMigrations.Count);
         Assert.True(result.SetupPending);
         Assert.True(File.Exists(host.Location.SetupTokenFile));
         Assert.True(await host.QueryAsync(db => db.SecurityEvents.AnyAsync(e => e.EventTypeCode == SecurityEventTypes.MigrationApplied, Ct)));
@@ -114,6 +116,21 @@ public sealed class InstallationTests
         var approverPermissions = await host.QueryAsync(db => db.RolePermissions.Where(rp => rp.RoleId == approver.Id).Join(db.Permissions, rp => rp.PermissionId, p => p.Id, (_, p) => p.PermissionCode).ToListAsync(Ct));
         Assert.Equal([PermissionCatalog.ApprovalDecide], approverPermissions);
         Assert.False(await host.QueryAsync(db => db.UserRoles.AnyAsync(Ct)), "Seeding grants nothing to anyone.");
+
+        // Provisional portal profiles (pending unit confirmation) and the demand chain of the brief, one step per profile.
+        var profiles = await host.QueryAsync(db => db.Roles.Where(r => r.PortalCode != null).ToListAsync(Ct));
+        Assert.Equal(14, profiles.Count);
+        Assert.Equal(PortalCodes.All.Order(StringComparer.Ordinal), profiles.Select(r => r.PortalCode!).Distinct().Order(StringComparer.Ordinal));
+        Assert.All(profiles, r => Assert.Contains("pending unit confirmation", r.Description, StringComparison.Ordinal));
+        var chain = await host.QueryAsync(db => db.ApprovalRules.Where(r => r.ActionCode == ApprovalActions.Demand)
+            .Join(db.ApprovalRuleSteps, r => r.Id, s => s.RuleId, (r, s) => new { s.StepNo, s.StepActionCode, s.RequiredRoleId, r.Remarks }).OrderBy(s => s.StepNo).ToListAsync(Ct));
+        Assert.Equal(
+            [StepActions.Approve, StepActions.Verify, StepActions.Verify, StepActions.Prepare, StepActions.Review, StepActions.Approve, StepActions.Authorise],
+            chain.Select(s => s.StepActionCode));
+        Assert.Equal(["COY_COMMANDER", "QUARTERMASTER", "BN_SUB_MAJOR", "BN_ADJUTANT", "BN_2IC", "BN_CO", "BDE_AUTHORITY"],
+            chain.Select(s => profiles.Single(p => p.Id == s.RequiredRoleId).RoleCode));
+        Assert.Contains("pending unit confirmation", chain[0].Remarks, StringComparison.Ordinal);
+        Assert.Equal("true", await host.QueryAsync(db => db.Settings.Where(s => s.SettingKey == SettingKeys.TechnicalAcceptanceRequired).Select(s => s.SettingValue).SingleAsync(Ct)));
     }
 
     [Fact]
@@ -225,7 +242,7 @@ public sealed class BackupRestoreTests
         Assert.True(verification.IsValid, string.Join("; ", verification.Problems));
         Assert.Equal(manifest.FileName, Assert.Single(list).FileName);
         Assert.Equal(BackupKinds.Manual, manifest.Kind);
-        Assert.Equal("20261209055948_InitialCreate", manifest.SchemaVersion);
+        Assert.Equal("20261210164325_PortalsDemandsDispatchSchemaObjects", manifest.SchemaVersion);
         Assert.Equal(await SettingAsync(host, SettingKeys.InstallationId), manifest.InstallationId);
         Assert.True(File.Exists(Path.Combine(host.Location.DefaultBackupDirectory, manifest.FileName)));
         Assert.Empty(Directory.GetFiles(host.Location.DefaultBackupDirectory, "*.partial"));

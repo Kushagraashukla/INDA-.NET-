@@ -21,7 +21,7 @@ public sealed class CoreSchemaTests
         { "per_appointment_holding", ["id|TEXT|1||1", "appointment_id|TEXT|1||0", "person_id|TEXT|1||0", "from_date|TEXT|1||0", "to_date|TEXT|0||0", "is_acting|INTEGER|1|0|0", "row_version|INTEGER|1|1|0"] },
         { "per_flag", ["id|TEXT|1||1", "person_id|TEXT|1||0", "flag_type_value_id|TEXT|1||0", "reason|TEXT|1||0", "raised_at|TEXT|1||0", "cleared_at|TEXT|0||0", "clearance_remarks|TEXT|0||0", "row_version|INTEGER|1|1|0"] },
         { "idn_user", ["id|TEXT|1||1", "username|TEXT|1||0", "display_name|TEXT|1||0", "password_hash|TEXT|0||0", "person_id|TEXT|0||0", "status_code|TEXT|1|ACTIVE|0", "must_change_password|INTEGER|1|1|0", "failed_login_count|INTEGER|1|0|0", "lockout_until_at|TEXT|0||0", "last_login_at|TEXT|0||0", "password_changed_at|TEXT|0||0", "is_system|INTEGER|1|0|0", "created_at|TEXT|1||0", "row_version|INTEGER|1|1|0"] },
-        { "idn_role", ["id|TEXT|1||1", "role_code|TEXT|1||0", "name|TEXT|1||0", "description|TEXT|0||0", "is_system|INTEGER|1|0|0", "is_active|INTEGER|1|1|0", "row_version|INTEGER|1|1|0"] },
+        { "idn_role", ["id|TEXT|1||1", "role_code|TEXT|1||0", "name|TEXT|1||0", "description|TEXT|0||0", "is_system|INTEGER|1|0|0", "is_active|INTEGER|1|1|0", "row_version|INTEGER|1|1|0", "portal_code|TEXT|0||0"] },
         { "idn_permission", ["id|TEXT|1||1", "permission_code|TEXT|1||0", "module_code|TEXT|1||0", "description|TEXT|1||0"] },
         { "idn_role_permission", ["role_id|TEXT|1||1", "permission_id|TEXT|1||2"] },
         { "idn_user_role", ["id|TEXT|1||1", "user_id|TEXT|1||0", "role_id|TEXT|1||0", "scope_unit_id|TEXT|1||0", "include_subunits|INTEGER|1|1|0", "valid_from|TEXT|1||0", "valid_to|TEXT|0||0", "row_version|INTEGER|1|1|0"] },
@@ -116,13 +116,13 @@ public sealed class CoreSchemaTests
     }
 
     [Fact]
-    public async Task Whole_model_has_the_sixty_tables_of_the_twelve_modules()
+    public async Task Whole_model_has_the_sixty_three_tables_of_the_thirteen_modules()
     {
         using var db = await SchemaTestDatabase.CreateAsync(Ct);
 
         var count = (await db.QueryAsync("SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '\\_\\_EF%' ESCAPE '\\';", Ct)).Single()["n"];
 
-        Assert.Equal(60L, count);
+        Assert.Equal(63L, count);
     }
 
     [Theory]

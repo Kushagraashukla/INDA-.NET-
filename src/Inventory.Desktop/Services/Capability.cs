@@ -63,4 +63,7 @@ public enum Capability
 
     /// <summary><c>adm.backup.restore</c> installation-wide.</summary>
     BackupRestore,
+
+    /// <summary><c>dmd.raise</c> on the working unit (raise and correct demands).</summary>
+    DemandRaise,
 }

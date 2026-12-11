@@ -52,7 +52,7 @@ public sealed record HealthResponse(string Status);
 // Identity
 public sealed record UserListItem(Guid Id, string Username, string DisplayName, Guid? PersonId, string StatusCode, bool MustChangePassword, DateTime? LastLoginAt, DateTime? LockoutUntilAt);
 
-public sealed record RoleListItem(Guid Id, string RoleCode, string Name, string? Description, bool IsSystem, bool IsActive, IReadOnlyList<string> Permissions);
+public sealed record RoleListItem(Guid Id, string RoleCode, string Name, string? Description, bool IsSystem, bool IsActive, IReadOnlyList<string> Permissions, string? PortalCode = null);
 
 public sealed record PermissionListItem(string PermissionCode, string ModuleCode, string Description);
 
@@ -123,7 +123,13 @@ public sealed record DocumentListItem(Guid Id, string DocumentKindCode, string D
 
 public sealed record DocumentLineItem(Guid Id, int LineNo, Guid ItemTypeId, Guid? SerializedItemId, Guid? LotId, int Quantity, Guid? PersonId, Guid? TeamId, Guid? RelatedLineId, int? QuantityReturned, int? QuantityExpended, int? CasesDeposited, string? LineRemarks);
 
-public sealed record DocumentDetail(DocumentListItem Document, string? Remarks, string? SourceReference, string? AuthorityReference, Guid? ApprovalRequestId, IReadOnlyList<DocumentLineItem> Lines);
+public sealed record DocumentDetail(
+    DocumentListItem Document, string? Remarks, string? SourceReference, string? AuthorityReference, Guid? ApprovalRequestId, IReadOnlyList<DocumentLineItem> Lines,
+    string? PresenceCode = null, Guid? DispatchDocumentId = null, string? AcknowledgedByName = null, DateTime? AcknowledgedAt = null)
+{
+    /// <summary>A transfer that sent stock in transit, to be received at its destination store.</summary>
+    public bool IsDispatch => Document.DocumentKindCode == "TRANSFER" && PresenceCode == "IN_TRANSIT";
+}
 
 public sealed record DocumentLineInput(
     Guid ItemTypeId,
@@ -191,7 +197,7 @@ public sealed record ReturnRequest(DateTime EffectiveAt, IReadOnlyList<ReturnLin
 // Approvals
 public sealed record ApprovalRequestListItem(Guid Id, string ActionCode, string SubjectType, Guid SubjectId, string SubjectReference, Guid ScopeUnitId, Guid MakerUserId, string StatusCode, DateTime SubmittedAt, DateTime? CompletedAt, string? MakerName = null);
 
-public sealed record DecisionRequest(bool Approve, string? Remarks);
+public sealed record DecisionRequest(bool Approve, string? Remarks, string? Decision = null);
 
 // Maintenance
 public sealed record InspectionListItem(Guid Id, string InspectionNumber, Guid InspectionTypeId, Guid UnitId, Guid? StoreId, DateTime InspectedAt, string StatusCode);
@@ -257,9 +263,16 @@ public sealed record BackupVerification(string FileName, bool IsValid, IReadOnly
 public sealed record RestoreRequest(string FileName, string ConfirmFileName);
 
 // ---- Added with the desktop-support routes ----
-public sealed record ProfileGrant(string RoleCode, string RoleName, Guid ScopeUnitId, bool IncludeSubunits, DateOnly ValidFrom, DateOnly? ValidTo, IReadOnlyList<string> Permissions);
+/// <summary>
+/// One of the user's grants. <see cref="PortalCode"/> marks a profile; <see cref="InForce"/> says whether the
+/// API applies it now (the active profile, or a general role while no profile is active).
+/// </summary>
+public sealed record ProfileGrant(
+    string RoleCode, string RoleName, Guid ScopeUnitId, bool IncludeSubunits, DateOnly ValidFrom, DateOnly? ValidTo, IReadOnlyList<string> Permissions,
+    Guid UserRoleId = default, string? PortalCode = null, bool InForce = true);
 
-public sealed record SessionProfile(Guid UserId, string Username, string DisplayName, Guid? PersonId, bool MustChangePassword, IReadOnlyList<ProfileGrant> Grants);
+public sealed record SessionProfile(
+    Guid UserId, string Username, string DisplayName, Guid? PersonId, bool MustChangePassword, IReadOnlyList<ProfileGrant> Grants, Guid? ActiveUserRoleId = null);
 
 public sealed record TeamListItem(Guid Id, Guid UnitId, string TeamCode, string Name, Guid? LeaderPersonId, bool IsActive);
 
@@ -292,7 +305,7 @@ public sealed record VerificationMemberView(Guid PersonId, string? MemberRole);
 
 public sealed record VerificationDetail(VerificationListItem Verification, string? SourceReference, string? Remarks, IReadOnlyList<CountLineView> Counts, IReadOnlyList<VerificationMemberView> Members);
 
-public sealed record ApprovalRuleStepView(int StepNo, Guid? RequiredRoleId, string? RequiredRoleCode, Guid? RequiredAppointmentId, bool AllowPriorStepApprover);
+public sealed record ApprovalRuleStepView(int StepNo, Guid? RequiredRoleId, string? RequiredRoleCode, Guid? RequiredAppointmentId, bool AllowPriorStepApprover, string StepActionCode = "APPROVE");
 
 public sealed record ApprovalRuleListItem(Guid Id, string ActionCode, Guid? ScopeUnitId, bool IncludeSubunits, bool RequiresApproval, DateOnly EffectiveFrom, DateOnly? EffectiveTo, string? Remarks, IReadOnlyList<ApprovalRuleStepView> Steps);
 
@@ -300,7 +313,9 @@ public sealed record ApprovalStepInput(Guid? RequiredRoleId, Guid? RequiredAppoi
 
 public sealed record CreateApprovalRule(string ActionCode, Guid? ScopeUnitId, bool IncludeSubunits, bool RequiresApproval, DateOnly EffectiveFrom, IReadOnlyList<ApprovalStepInput> Steps, string? Remarks = null);
 
-public sealed record ApprovalStepView(int StepNo, string? RequiredRoleCode, string? DecisionCode, string? DecidedByName, DateTime? DecidedAt, string? Remarks);
+public sealed record ApprovalStepView(
+    int StepNo, string? RequiredRoleCode, string? DecisionCode, string? DecidedByName, DateTime? DecidedAt, string? Remarks,
+    string StepActionCode = "APPROVE", string? RequiredRoleName = null, string? PortalCode = null);
 
 public sealed record ApprovalRequestDetail(ApprovalRequestListItem Request, IReadOnlyList<ApprovalStepView> Steps);
 
@@ -310,3 +325,47 @@ public sealed record CreateItemCategory(string CategoryCode, string Name, string
 
 public sealed record CreateItemType(Guid CategoryId, string ItemCode, string Nomenclature, string? NomenclatureLocal, string? PartNumber, string TrackingModeCode,
     bool IsLotTracked, bool IsConsumable, bool RequiresCaseReturn, Guid UnitOfMeasureValueId, bool IsControlled);
+
+// ---- Portals, demands, dispatch and workflow guidance ----
+public sealed record ProfileSwitchRequest(Guid? UserRoleId);
+
+public sealed record DemandLineInput(Guid ItemTypeId, int Quantity, string? Remarks = null);
+
+public sealed record CreateDemand(Guid UnitId, string Purpose, IReadOnlyList<DemandLineInput> Lines, DateOnly? RequiredBy = null, string? Remarks = null);
+
+public sealed record UpdateDemand(string Purpose, IReadOnlyList<DemandLineInput> Lines, DateOnly? RequiredBy = null, string? Remarks = null);
+
+public sealed record DemandCreated(Guid DemandId, string DemandNumber);
+
+public sealed record DemandSubmitted(string StatusCode, Guid ApprovalRequestId);
+
+public sealed record DemandListItem(
+    Guid Id, string DemandNumber, Guid UnitId, string StatusCode, string Purpose, DateOnly? RequiredBy, DateTime CreatedAt, Guid MakerUserId,
+    string? MakerName, DateTime? SubmittedAt, Guid? ApprovalRequestId, int LineCount);
+
+public sealed record DemandLineView(Guid Id, int LineNo, Guid ItemTypeId, string ItemCode, string ItemName, int Quantity, string? Remarks);
+
+public sealed record DemandEventView(string EventCode, Guid ActorUserId, string? ActorName, DateTime OccurredAt, Guid? ApprovalRequestId, Guid? DocumentId, string? DocumentNumber, string? Remarks);
+
+public sealed record DemandStageView(
+    Guid ApprovalRequestId, int StepNo, string StepActionCode, string? RequiredRoleCode, string? RequiredRoleName, string? PortalCode,
+    string? DecisionCode, string? DecidedByName, DateTime? DecidedAt, string? Remarks);
+
+public sealed record DemandDetail(DemandListItem Demand, string? Remarks, IReadOnlyList<DemandLineView> Lines, IReadOnlyList<DemandStageView> Stages, IReadOnlyList<DemandEventView> Events);
+
+public sealed record DispatchLinkRequest(Guid DispatchDocumentId);
+
+public sealed record CreateDispatchReceipt(Guid DispatchDocumentId, DateTime EffectiveAt, Guid? ToCustodianAppointmentId = null, Guid? ToCustodianPersonId = null, string? SourceReference = null, string? Remarks = null);
+
+/// <summary>Next-step guidance computed by the API from the workflow state (codes; the client words them).</summary>
+public sealed record WorkflowGuidance(
+    string SubjectType, Guid SubjectId, string Reference, string StatusCode, string NextActionCode,
+    int? StepNo, int? StepCount, string? StepActionCode, string? RequiredRoleCode, string? RequiredRoleName, string? PortalCode,
+    bool CanActNow, Guid? SwitchToUserRoleId, bool Blocked, string? ReasonCode,
+    int? LastStepNo, string? LastStepActionCode, string? LastDecisionCode, IReadOnlyList<Guid> RelatedDocumentIds);
+
+public sealed record WorkTask(
+    string Kind, string SubjectType, Guid SubjectId, string Reference, string ActionCode, string? StepActionCode, string? PortalCode,
+    string? RequiredRoleCode, Guid ScopeUnitId, bool CanActNow, Guid? SwitchToUserRoleId, DateTime Since);
+
+public sealed record StepEligibility(bool CanDecideNow, Guid? SwitchToUserRoleId, string? Reason);

@@ -97,6 +97,7 @@ public sealed partial class ShellViewModel : ObservableObject
             Mode = ShellMode.SignIn;
         };
         ChangePassword.Changed += async (_, _) => await EnterWorkspaceAsync();
+        Session.ProfileSwitchRequested += async (_, grantId) => await SwitchProfileAsync(grantId);
         _apiSession.Expired += (_, _) => System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => EndSession(expired: true));
         Navigator.PropertyChanged += (_, e) =>
         {
@@ -138,6 +139,29 @@ public sealed partial class ShellViewModel : ObservableObject
     public partial bool IsConnected { get; set; }
 
     public ObservableCollection<UnitChoice> UnitChoices { get; } = [];
+
+    /// <summary>Portals the account holds a profile in (never more than its own grants).</summary>
+    public ObservableCollection<PortalChoice> Portals { get; } = [];
+
+    /// <summary>Profiles of the selected portal.</summary>
+    public ObservableCollection<ProfileChoice> Profiles { get; } = [];
+
+    [ObservableProperty]
+    public partial PortalChoice? SelectedPortal { get; set; }
+
+    [ObservableProperty]
+    public partial ProfileChoice? SelectedProfile { get; set; }
+
+    public bool HasProfiles => Portals.Count > 0;
+
+    /// <summary>Name of the active profile and its portal, e.g. "Quartermaster · Quartermaster portal".</summary>
+    public string ActiveProfileText => ActiveGrant is { } g
+        ? $"{g.RoleName} · {Loc.Instance["Portal." + g.PortalCode]}"
+        : Loc.Instance["Profile.None"];
+
+    private ProfileGrant? ActiveGrant => Session.Profile is { ActiveUserRoleId: { } id } p ? p.Grants.FirstOrDefault(g => g.UserRoleId == id) : null;
+
+    private bool _syncingProfiles;
 
     public string UnitPath => Session.CurrentUnit is { } u ? Session.PathOf(u.Id) : Loc.Instance["Shell.NoUnit"];
 
@@ -204,9 +228,27 @@ public sealed partial class ShellViewModel : ObservableObject
             }
 
             Session.Profile = await _probe.ProfileAsync(CancellationToken.None);
+            var profileGrants = Session.Profile.Grants.Where(g => g.PortalCode is not null).ToList();
+            if (profileGrants.Count > 0 && Session.Profile.ActiveUserRoleId is null)
+            {
+                // Start in the profile used last (one of the account's own grants); an account without general roles
+                // starts in its first profile. Otherwise it starts with its general roles. The API records every switch.
+                var remembered = _preferences.Current.LastProfileByUser.TryGetValue(Session.Username, out var lastProfile) ? lastProfile : (Guid?)null;
+                var hasGeneral = Session.Profile.Grants.Any(g => g.PortalCode is null);
+                var start = profileGrants.FirstOrDefault(g => g.UserRoleId == remembered) ?? (hasGeneral ? null : profileGrants[0]);
+                if (start is not null)
+                {
+                    await _api.SwitchProfileAsync(start.UserRoleId, CancellationToken.None);
+                    Session.Profile = await _probe.ProfileAsync(CancellationToken.None);
+                }
+            }
+
             var last = _preferences.Current.LastUnitByUser.TryGetValue(Session.Username, out var id) ? id : (Guid?)null;
-            var initial = CapabilityProbe.ChooseInitialUnit(Session.Profile, Session.Units, last);
+            var initial = ActiveGrant is { } active && Session.Units.FirstOrDefault(u => u.Id == active.ScopeUnitId) is { } scopeUnit
+                ? scopeUnit
+                : CapabilityProbe.ChooseInitialUnit(Session.Profile, Session.Units, last);
             await ApplyUnitAsync(initial);
+            BuildProfiles();
             Mode = ShellMode.Workspace;
             await Navigator.NavigateAsync(PageKey.Workspace, addToHistory: false);
         }
@@ -259,6 +301,7 @@ public sealed partial class ShellViewModel : ObservableObject
             PageKey.DocumentDetail => PageKey.Transactions,
             PageKey.Inspection => PageKey.Inspections,
             PageKey.StockCount => PageKey.Reconciliation,
+            PageKey.Demand => PageKey.Demands,
             _ => key,
         };
 
@@ -333,11 +376,140 @@ public sealed partial class ShellViewModel : ObservableObject
             await ApplyUnitAsync(choice.Unit);
             Feed.Show(new UserMessage(Loc.Instance.Format("Shell.UnitSwitched", choice.Path), null, null, MessageSeverity.Info));
             var current = Navigator.Current?.Key ?? PageKey.Workspace;
-            await Navigator.NavigateAsync(current switch { PageKey.DocumentDetail => PageKey.Transactions, PageKey.Inspection => PageKey.Inspections, PageKey.StockCount => PageKey.Reconciliation, _ => current }, addToHistory: false);
+            await Navigator.NavigateAsync(current switch { PageKey.DocumentDetail => PageKey.Transactions, PageKey.Inspection => PageKey.Inspections, PageKey.StockCount => PageKey.Reconciliation, PageKey.Demand => PageKey.Demands, _ => current }, addToHistory: false);
         }
         catch (ApiException ex)
         {
             Feed.Show(UserMessage.From(ex));
+        }
+        finally
+        {
+            IsSwitchingUnit = false;
+        }
+    }
+
+    /// <summary>Fills the portal and profile pickers from the account's own grants.</summary>
+    private void BuildProfiles()
+    {
+        _syncingProfiles = true;
+        try
+        {
+            Portals.Clear();
+            var grants = Session.Profile?.Grants.Where(g => g.PortalCode is not null).ToList() ?? [];
+            foreach (var code in grants.Select(g => g.PortalCode!).Distinct().OrderBy(PortalOrder))
+            {
+                Portals.Add(new PortalChoice(code, Loc.Instance["Portal." + code]));
+            }
+
+            if (grants.Count > 0 && Session.Profile!.Grants.Any(g => g.PortalCode is null))
+            {
+                Portals.Add(new PortalChoice(GeneralPortal, Loc.Instance["Portal.GENERAL"]));
+            }
+
+            SelectedPortal = Portals.FirstOrDefault(p => p.Code == (ActiveGrant?.PortalCode ?? GeneralPortal)) ?? Portals.FirstOrDefault();
+            FillProfiles();
+        }
+        finally
+        {
+            _syncingProfiles = false;
+        }
+
+        OnPropertyChanged(nameof(HasProfiles));
+        OnPropertyChanged(nameof(ActiveProfileText));
+    }
+
+    /// <summary>Pseudo-portal for working with the account's general (portal-less) roles, i.e. no active profile.</summary>
+    private const string GeneralPortal = "GENERAL";
+
+    private static int PortalOrder(string code) => code switch
+    {
+        "BRIGADE" => 0, "BATTALION_COMMAND" => 1, "QUARTERMASTER" => 2, "KOTE_OPERATIONS" => 3, "ARMOURER" => 4, "COMPANY" => 5, _ => 9,
+    };
+
+    private void FillProfiles()
+    {
+        Profiles.Clear();
+        foreach (var grant in Session.Profile?.Grants.Where(g => g.PortalCode == SelectedPortal?.Code) ?? [])
+        {
+            Profiles.Add(new ProfileChoice(grant.UserRoleId, grant.RoleName, Session.PathOf(grant.ScopeUnitId)));
+        }
+
+        SelectedProfile = Profiles.FirstOrDefault(p => p.UserRoleId == Session.Profile?.ActiveUserRoleId);
+    }
+
+    partial void OnSelectedPortalChanged(PortalChoice? value)
+    {
+        if (_syncingProfiles)
+        {
+            return;
+        }
+
+        _syncingProfiles = true;
+        try
+        {
+            FillProfiles();
+        }
+        finally
+        {
+            _syncingProfiles = false;
+        }
+
+        if (value?.Code == GeneralPortal)
+        {
+            if (Session.Profile?.ActiveUserRoleId is not null)
+            {
+                _ = SwitchProfileAsync(null);
+            }
+
+            return;
+        }
+
+        // A portal with a single profile is entered at once; with several, the user picks the profile.
+        if (Profiles.Count == 1 && Profiles[0].UserRoleId != Session.Profile?.ActiveUserRoleId)
+        {
+            _ = SwitchProfileAsync(Profiles[0].UserRoleId);
+        }
+    }
+
+    partial void OnSelectedProfileChanged(ProfileChoice? value)
+    {
+        if (!_syncingProfiles && value is not null && value.UserRoleId != Session.Profile?.ActiveUserRoleId)
+        {
+            _ = SwitchProfileAsync(value.UserRoleId);
+        }
+    }
+
+    /// <summary>
+    /// Makes one of the account's own grants the active profile: the API checks the grant belongs to
+    /// this user and records the switch; capabilities, navigation and the working unit then follow it.
+    /// </summary>
+    public async Task SwitchProfileAsync(Guid? userRoleId)
+    {
+        IsSwitchingUnit = true;
+        try
+        {
+            await _api.SwitchProfileAsync(userRoleId, CancellationToken.None);
+            Session.Profile = await _probe.ProfileAsync(CancellationToken.None);
+            if (userRoleId is { } chosen)
+            {
+                _preferences.Current.LastProfileByUser[Session.Username] = chosen;
+            }
+            else
+            {
+                _preferences.Current.LastProfileByUser.Remove(Session.Username);
+            }
+
+            _preferences.Save();
+            var unit = ActiveGrant is { } g ? Session.Units.FirstOrDefault(u => u.Id == g.ScopeUnitId) ?? Session.CurrentUnit : Session.CurrentUnit;
+            await ApplyUnitAsync(unit);
+            BuildProfiles();
+            Feed.Show(new UserMessage(Loc.Instance.Format("Profile.Switched", ActiveProfileText), null, null, MessageSeverity.Info));
+            await Navigator.NavigateAsync(PageKey.Workspace, addToHistory: false);
+        }
+        catch (ApiException ex)
+        {
+            Feed.Show(UserMessage.From(ex));
+            BuildProfiles();
         }
         finally
         {
@@ -396,6 +568,9 @@ public sealed partial class ShellViewModel : ObservableObject
         Navigator.Reset();
         Session.End();
         Sections.Clear();
+        Portals.Clear();
+        Profiles.Clear();
+        OnPropertyChanged(nameof(HasProfiles));
         Feed.Current = null;
         Feed.Activity.Clear();
         SignIn.Reset();
@@ -423,7 +598,20 @@ public sealed partial class ShellViewModel : ObservableObject
 
         Navigator.Current?.OnLanguageChanged();
         OnPropertyChanged(nameof(UnitPath));
+        if (Mode == ShellMode.Workspace)
+        {
+            BuildProfiles();
+        }
     }
+}
+
+/// <summary>A portal the account holds at least one profile in.</summary>
+public sealed record PortalChoice(string Code, string Name);
+
+/// <summary>One of the account's own profile grants: role and the unit it applies to.</summary>
+public sealed record ProfileChoice(Guid UserRoleId, string RoleName, string ScopePath)
+{
+    public string Display => $"{RoleName} — {ScopePath}";
 }
 
 /// <summary>A unit in the unit picker, indented by its depth in the hierarchy.</summary>

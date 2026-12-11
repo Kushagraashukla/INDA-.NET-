@@ -43,9 +43,43 @@
               <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,2,0,0">
                 <Run Text="{l:T Workspace.WorkingIn}" /> <Run Text="{Binding UnitPath, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text}" />
               </TextBlock>
+              <TextBlock Text="{Binding ProfileText}" Style="{StaticResource Text.Secondary}" Margin="0,2,0,0" />
             </StackPanel>
           </DockPanel>
         </Border>
+
+        <!-- My tasks: from the API for the active profile; pending work, never history -->
+        <StackPanel Margin="0,0,0,24" Visibility="{Binding TasksAvailable, Converter={StaticResource BoolToVisible}}">
+          <TextBlock Text="{l:T Workspace.MyTasks}" Style="{StaticResource Text.Title}" Margin="0,0,0,4" />
+          <TextBlock Text="{l:T Workspace.MyTasks.Hint}" Style="{StaticResource Text.Secondary}" Margin="0,0,0,12" />
+          <TextBlock Text="{l:T Workspace.MyTasks.None}" Style="{StaticResource Text.Secondary}" FontStyle="Italic"
+                     Visibility="{Binding WorkItems.Count, Converter={StaticResource EqualsToVisible}, ConverterParameter=0}" />
+          <Border Style="{StaticResource Panel.Flush}" Visibility="{Binding WorkItems.Count, Converter={StaticResource EqualsToCollapsed}, ConverterParameter=0}">
+            <ItemsControl ItemsSource="{Binding WorkItems}" Focusable="False" AutomationProperties.Name="{l:T Workspace.MyTasks}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type p:WorkRow}">
+                  <Border BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1" Padding="20,10">
+                    <DockPanel>
+                      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Style="{StaticResource Button.Secondary}" Content="{l:T Guide.SwitchButton}" Margin="0,0,8,0"
+                                Command="{Binding DataContext.SwitchForWorkCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                Visibility="{Binding CanSwitch, Converter={StaticResource BoolToVisible}}" AutomationProperties.Name="{l:T Guide.SwitchButton}" />
+                        <Button Style="{StaticResource Button.Primary}" Content="{l:T Task.Open}" AutomationProperties.Name="{Binding What}"
+                                Command="{Binding DataContext.OpenWorkCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                      </StackPanel>
+                      <StackPanel>
+                        <TextBlock Text="{Binding What}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Style="{StaticResource Text.Caption}" Margin="0,2,0,0">
+                          <Run Text="{Binding Where, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding Status, Mode=OneWay}" />
+                        </TextBlock>
+                      </StackPanel>
+                    </DockPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Border>
+        </StackPanel>
 
         <!-- Start a task -->
         <StackPanel Visibility="{Binding CanTransact, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,12">

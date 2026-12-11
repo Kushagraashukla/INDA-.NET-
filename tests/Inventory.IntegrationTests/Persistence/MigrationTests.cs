@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Inventory.IntegrationTests.Persistence;
 
 /// <summary>
-/// The initial migration builds the complete approved schema on a fresh file: 60 tables, every
+/// The migrations build the complete approved schema on a fresh file: 63 tables (60 + the approved demand tables), every
 /// trigger and expression index of <see cref="SchemaSql"/>, a sound file, and a model with no
 /// pending changes. It is identical to the schema generated from the EF model plus SchemaSql.
 /// </summary>
@@ -22,16 +22,16 @@ public sealed class MigrationTests
         [.. (await db.QueryAsync($"SELECT name FROM sqlite_master WHERE type = '{type}' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name;", Ct)).Select(r => (string)r["name"]!)];
 
     [Fact]
-    public async Task Fresh_migration_creates_the_sixty_tables_and_records_its_history()
+    public async Task Fresh_migration_creates_the_sixty_three_tables_and_records_its_history()
     {
         using var db = await MigratedAsync();
 
         var tables = (await NamesAsync(db, "table")).Where(n => !n.StartsWith("__EF", StringComparison.Ordinal)).ToList();
         var history = await db.QueryAsync("SELECT MigrationId FROM __EFMigrationsHistory;", Ct);
 
-        Assert.Equal(60, tables.Count);
-        Assert.Equal(12, tables.Select(t => t[..4]).Distinct().Count());
-        Assert.Equal("20261209055948_InitialCreate", Assert.Single(history)["MigrationId"]);
+        Assert.Equal(63, tables.Count);
+        Assert.Equal(13, tables.Select(t => t[..4]).Distinct().Count());
+        Assert.Equal(["20261209055948_InitialCreate", "20261210163905_PortalsDemandsDispatch", "20261210164325_PortalsDemandsDispatchSchemaObjects"], history.Select(h => (string)h["MigrationId"]!).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -100,9 +100,39 @@ public sealed class MigrationTests
         await using var reader = await command.ExecuteReaderAsync(Ct);
         while (await reader.ReadAsync(Ct))
         {
-            result[$"{reader.GetString(0)}:{reader.GetString(1)}"] = string.Join(' ', reader.GetString(2).Split((char[])[' ', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries));
+            var sql = string.Join(' ', reader.GetString(2).Split((char[])[' ', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries));
+            result[$"{reader.GetString(0)}:{reader.GetString(1)}"] = reader.GetString(0) == "table" ? SortedDefinitions(sql) : sql;
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// A table's column and constraint definitions in a fixed order: a table rebuilt by a later migration
+    /// (SQLite cannot alter check constraints in place) lists its columns in a different order, which
+    /// does not change the schema. Every definition must still be present and identical.
+    /// </summary>
+    private static string SortedDefinitions(string createTable)
+    {
+        var open = createTable.IndexOf('(', StringComparison.Ordinal);
+        var body = createTable[(open + 1)..createTable.LastIndexOf(')')];
+        var parts = new List<string>();
+        var (depth, quoted, start) = (0, false, 0);
+        for (var i = 0; i < body.Length; i++)
+        {
+            switch (body[i])
+            {
+                case '\'': quoted = !quoted; break;
+                case '(' when !quoted: depth++; break;
+                case ')' when !quoted: depth--; break;
+                case ',' when !quoted && depth == 0:
+                    parts.Add(body[start..i].Trim());
+                    start = i + 1;
+                    break;
+            }
+        }
+
+        parts.Add(body[start..].Trim());
+        return createTable[..open] + "(" + string.Join(", ", parts.Order(StringComparer.Ordinal)) + ")";
     }
 }

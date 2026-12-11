@@ -30,6 +30,9 @@ internal sealed class TransactionData(InventoryDbContext db) : ITransactionData
     public Task<bool> IsReversedAsync(Guid documentId, CancellationToken cancellationToken) =>
         db.Documents.AnyAsync(r => r.ReversesDocumentId == documentId && r.StatusCode == DocumentStatuses.Posted, cancellationToken);
 
+    public Task<bool> HasLiveDispatchReceiptAsync(Guid dispatchDocumentId, CancellationToken cancellationToken) =>
+        db.Documents.AnyAsync(r => r.DispatchDocumentId == dispatchDocumentId && r.StatusCode != DocumentStatuses.Cancelled, cancellationToken);
+
     public Task<DocumentSeries?> FindSeriesAsync(Guid unitId, string kind, int year, CancellationToken cancellationToken) =>
         db.DocumentSeries.FirstOrDefaultAsync(s => s.UnitId == unitId && s.DocumentKindCode == kind && s.CalendarYear == year, cancellationToken);
 

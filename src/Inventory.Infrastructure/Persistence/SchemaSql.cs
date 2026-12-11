@@ -29,6 +29,7 @@ public static class SchemaSql
         public const string ScheduleEventBased = "mnt_schedule: event-based inspection types cannot be scheduled";
         public const string InspectionTemplateActive = "mnt_inspection: checklist template must be ACTIVE";
         public const string ResponseTemplate = "mnt_inspection_response: checklist item is not from the inspection's template";
+        public const string DemandLineEditable = "dmd_demand_line: lines can be changed only while the demand is a draft or returned for correction";
     }
 
     /// <summary>Master and document tables: rows are deactivated or cancelled, never deleted (§6.2, §7.1).</summary>
@@ -44,11 +45,12 @@ public static class SchemaSql
         "apr_rule", "apr_rule_step", "apr_request", "apr_request_step",
         "mnt_inspection_type", "mnt_checklist_template", "mnt_schedule", "mnt_inspection", "mnt_defect", "mnt_case",
         "rec_verification", "rec_discrepancy",
+        "dmd_demand",
     ];
 
     /// <summary>Insert-only tables: no UPDATE and no DELETE ever (§6.2).</summary>
     public static IReadOnlyList<string> AppendOnlyTables { get; } =
-        ["trx_ledger_entry", "aud_entry", "aud_security_event", "rpt_generated_report", "rpt_generated_report_content", "mnt_case_entry", "rec_discrepancy_note"];
+        ["trx_ledger_entry", "aud_entry", "aud_security_event", "rpt_generated_report", "rpt_generated_report_content", "mnt_case_entry", "rec_discrepancy_note", "dmd_demand_event"];
 
     // Final states after which a row is frozen (§7.1): table → SQL condition on OLD.
     private static readonly (string Table, string FrozenWhen)[] FrozenTables =
@@ -129,6 +131,9 @@ public static class SchemaSql
             SELECT i.template_id FROM mnt_inspection_item ii JOIN mnt_inspection i ON i.id = ii.inspection_id
             WHERE ii.id = NEW.inspection_item_id)
         """;
+
+    private static string DemandNotEditable(string row) =>
+        $"(SELECT status_code FROM dmd_demand WHERE id = {row}.demand_id) NOT IN ('DRAFT','RETURNED')";
 
     private const string StepDecidedByEarlierApprover = """
         NEW.allow_prior_step_approver = 0 AND NEW.decided_by_user_id IS NOT NULL AND EXISTS (
@@ -262,6 +267,9 @@ public static class SchemaSql
             "BEFORE INSERT ON mnt_inspection",
             "NEW.template_id IS NOT NULL AND (SELECT status_code FROM mnt_checklist_template WHERE id = NEW.template_id) IS NOT 'ACTIVE'",
             Messages.InspectionTemplateActive),
+        Trigger("trg_dmd_line_editable_ins", "BEFORE INSERT ON dmd_demand_line", DemandNotEditable("NEW"), Messages.DemandLineEditable),
+        Trigger("trg_dmd_line_editable_upd", "BEFORE UPDATE ON dmd_demand_line", $"{DemandNotEditable("OLD")} OR {DemandNotEditable("NEW")}", Messages.DemandLineEditable),
+        Trigger("trg_dmd_line_editable_del", "BEFORE DELETE ON dmd_demand_line", DemandNotEditable("OLD"), Messages.DemandLineEditable),
         Trigger("trg_mnt_response_template_insert", "BEFORE INSERT ON mnt_inspection_response", ResponseOutsideTemplate, Messages.ResponseTemplate),
         Trigger(
             "trg_mnt_response_template_update",

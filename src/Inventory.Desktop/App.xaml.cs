@@ -85,6 +85,49 @@ public sealed partial class App : Application
             Log.Unhandled(logger, e.Exception);
         }
 
+        WriteErrorLog(e.Exception);
+        e.Handled = true;
+
+        // One dialog at a time: a dialog pumps messages, so a repeating fault must not open dialogs recursively.
+        if (_showingError)
+        {
+            return;
+        }
+
+        _showingError = true;
+        try
+        {
+            ShowUnexpectedError();
+        }
+        finally
+        {
+            _showingError = false;
+        }
+    }
+
+    private bool _showingError;
+
+    /// <summary>Local, per-user error log for diagnosis (exception type, message and stack only; never tokens or passwords).</summary>
+    private static void WriteErrorLog(Exception exception)
+    {
+        try
+        {
+            var folder = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InventorySystem", "Desktop");
+            System.IO.Directory.CreateDirectory(folder);
+            System.IO.File.AppendAllText(System.IO.Path.Combine(folder, "errors.log"), $"{DateTime.UtcNow:O} {exception}{Environment.NewLine}{Environment.NewLine}");
+        }
+        catch (System.IO.IOException)
+        {
+            // diagnosis only; never fail the application because of the log
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // as above
+        }
+    }
+
+    private void ShowUnexpectedError()
+    {
         // Keep the application running; nothing is reported as saved unless the API confirmed it.
         MessageBox.Show(
             MainWindow,
@@ -92,7 +135,6 @@ public sealed partial class App : Application
             Loc.Instance["Error.Unexpected.Title"],
             MessageBoxButton.OK,
             MessageBoxImage.Warning);
-        e.Handled = true;
     }
 }
 

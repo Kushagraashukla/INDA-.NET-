@@ -17,6 +17,8 @@ internal sealed class RoleConfiguration : IEntityTypeConfiguration<Role>
         builder.Property(e => e.Description).HasTextColumn("description");
         builder.HasBooleanColumn(e => e.IsSystem, "is_system", defaultValue: false);
         builder.HasBooleanColumn(e => e.IsActive, "is_active", defaultValue: true);
+        builder.Property(e => e.PortalCode).HasTextColumn("portal_code");
+        builder.HasCheck("portal_code", "portal_code IS NULL OR portal_code IN (" + string.Join(",", PortalCodes.All.Select(c => $"'{c}'")) + ")");
         builder.HasRowVersion(e => e.RowVersion);
 
         builder.HasIndex(e => e.RoleCode).IsUnique().HasDatabaseName("ux_idn_role_role_code");

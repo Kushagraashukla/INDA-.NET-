@@ -344,6 +344,12 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("required_role_id");
 
+                    b.Property<string>("StepActionCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("APPROVE")
+                        .HasColumnName("step_action_code");
+
                     b.Property<int>("StepNo")
                         .HasColumnType("INTEGER")
                         .HasColumnName("step_no");
@@ -364,13 +370,15 @@ namespace Inventory.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_apr_request_step_decision", "(decision_code IS NULL) = (decided_by_user_id IS NULL) AND (decision_code IS NULL) = (decided_at IS NULL)");
 
-                            t.HasCheckConstraint("ck_apr_request_step_decision_code", "decision_code IS NULL OR decision_code IN ('APPROVED','REJECTED')");
+                            t.HasCheckConstraint("ck_apr_request_step_decision_code", "decision_code IS NULL OR decision_code IN ('APPROVED','REJECTED','RETURNED')");
 
                             t.HasCheckConstraint("ck_apr_request_step_id_length", "length(id) = 36");
 
-                            t.HasCheckConstraint("ck_apr_request_step_rejection_reason", "decision_code IS NOT 'REJECTED' OR remarks IS NOT NULL");
+                            t.HasCheckConstraint("ck_apr_request_step_rejection_reason", "decision_code NOT IN ('REJECTED','RETURNED') OR remarks IS NOT NULL");
 
                             t.HasCheckConstraint("ck_apr_request_step_requirement", "(required_role_id IS NULL) <> (required_appointment_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_apr_request_step_step_action_code", "step_action_code IN ('VERIFY','PREPARE','REVIEW','APPROVE','AUTHORISE')");
 
                             t.HasCheckConstraint("ck_apr_request_step_step_no", "step_no > 0");
                         });
@@ -462,6 +470,12 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("rule_id");
 
+                    b.Property<string>("StepActionCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("APPROVE")
+                        .HasColumnName("step_action_code");
+
                     b.Property<int>("StepNo")
                         .HasColumnType("INTEGER")
                         .HasColumnName("step_no");
@@ -480,6 +494,8 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_apr_rule_step_id_length", "length(id) = 36");
 
                             t.HasCheckConstraint("ck_apr_rule_step_requirement", "(required_role_id IS NULL) <> (required_appointment_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_apr_rule_step_step_action_code", "step_action_code IN ('VERIFY','PREPARE','REVIEW','APPROVE','AUTHORISE')");
 
                             t.HasCheckConstraint("ck_apr_rule_step_step_no", "step_no > 0");
                         });
@@ -728,7 +744,190 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_aud_security_event_details_json", "details_json IS NULL OR json_valid(details_json)");
 
-                            t.HasCheckConstraint("ck_aud_security_event_event_type_code", "event_type_code IN ('LOGIN_SUCCESS','LOGIN_FAILURE','LOCKOUT','LOGOUT','PASSWORD_CHANGED','ROLE_GRANT_CHANGED','APPROVAL_RULE_CHANGED','PERIOD_CLOSED','PERIOD_REOPENED','BACKUP_CREATED','BACKUP_RESTORED','MIGRATION_APPLIED','CLOCK_ROLLBACK_DETECTED','INTEGRITY_CHECK')");
+                            t.HasCheckConstraint("ck_aud_security_event_event_type_code", "event_type_code IN ('LOGIN_SUCCESS','LOGIN_FAILURE','LOCKOUT','LOGOUT','PASSWORD_CHANGED','ROLE_GRANT_CHANGED','APPROVAL_RULE_CHANGED','PERIOD_CLOSED','PERIOD_REOPENED','BACKUP_CREATED','BACKUP_RESTORED','MIGRATION_APPLIED','CLOCK_ROLLBACK_DETECTED','INTEGRITY_CHECK','PROFILE_SWITCHED')");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Demands.Demand", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ApprovalRequestId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("approval_request_id");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DemandNumber")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("demand_number");
+
+                    b.Property<Guid>("MakerUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("maker_user_id");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("purpose");
+
+                    b.Property<string>("Remarks")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("remarks");
+
+                    b.Property<DateOnly?>("RequiredBy")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("required_by");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("StatusCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("DRAFT")
+                        .HasColumnName("status_code");
+
+                    b.Property<string>("SubmittedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("submitted_at");
+
+                    b.Property<Guid>("UnitId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("unit_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_dmd_demand");
+
+                    b.HasIndex("ApprovalRequestId")
+                        .HasDatabaseName("ix_dmd_demand_approval_request_id");
+
+                    b.HasIndex("DemandNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_dmd_demand_demand_number");
+
+                    b.HasIndex("UnitId", "StatusCode")
+                        .HasDatabaseName("ix_dmd_demand_unit_id_status_code");
+
+                    b.ToTable("dmd_demand", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_dmd_demand_id_length", "length(id) = 36");
+
+                            t.HasCheckConstraint("ck_dmd_demand_purpose", "length(trim(purpose)) > 0");
+
+                            t.HasCheckConstraint("ck_dmd_demand_status_code", "status_code IN ('DRAFT','SUBMITTED','RETURNED','APPROVED','REJECTED','CANCELLED','DISPATCHED','RECEIVED')");
+
+                            t.HasCheckConstraint("ck_dmd_demand_submitted", "status_code IN ('DRAFT','CANCELLED') OR submitted_at IS NOT NULL");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Demands.DemandEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("actor_user_id");
+
+                    b.Property<Guid?>("ApprovalRequestId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("approval_request_id");
+
+                    b.Property<Guid>("DemandId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("demand_id");
+
+                    b.Property<Guid?>("DocumentId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("document_id");
+
+                    b.Property<string>("EventCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("event_code");
+
+                    b.Property<string>("OccurredAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("Remarks")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("remarks");
+
+                    b.HasKey("Id")
+                        .HasName("pk_dmd_demand_event");
+
+                    b.HasIndex("DocumentId")
+                        .HasDatabaseName("ix_dmd_demand_event_document_id");
+
+                    b.HasIndex("DemandId", "OccurredAt")
+                        .HasDatabaseName("ix_dmd_demand_event_demand_id_occurred_at");
+
+                    b.ToTable("dmd_demand_event", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_dmd_demand_event_document", "event_code NOT IN ('DISPATCHED','RECEIVED') OR document_id IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_dmd_demand_event_event_code", "event_code IN ('CREATED','SUBMITTED','RETURNED','REJECTED','APPROVED','CANCELLED','DISPATCHED','RECEIVED')");
+
+                            t.HasCheckConstraint("ck_dmd_demand_event_id_length", "length(id) = 36");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Demands.DemandLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("DemandId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("demand_id");
+
+                    b.Property<Guid>("ItemTypeId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("item_type_id");
+
+                    b.Property<int>("LineNo")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("line_no");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("quantity");
+
+                    b.Property<string>("Remarks")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("remarks");
+
+                    b.HasKey("Id")
+                        .HasName("pk_dmd_demand_line");
+
+                    b.HasIndex("ItemTypeId")
+                        .HasDatabaseName("ix_dmd_demand_line_item_type_id");
+
+                    b.HasIndex("DemandId", "LineNo")
+                        .IsUnique()
+                        .HasDatabaseName("ux_dmd_demand_line_demand_id_line_no");
+
+                    b.ToTable("dmd_demand_line", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_dmd_demand_line_id_length", "length(id) = 36");
+
+                            t.HasCheckConstraint("ck_dmd_demand_line_line_no", "line_no > 0");
+
+                            t.HasCheckConstraint("ck_dmd_demand_line_quantity", "quantity > 0");
                         });
                 });
 
@@ -862,7 +1061,7 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_idn_permission_id_length", "length(id) = 36");
 
-                            t.HasCheckConstraint("ck_idn_permission_module_code", "module_code IN ('ADM','ORG','PER','IDN','INV','TRX','ASG','APR','MNT','REC','AUD','RPT')");
+                            t.HasCheckConstraint("ck_idn_permission_module_code", "module_code IN ('ADM','ORG','PER','IDN','INV','TRX','ASG','APR','MNT','REC','AUD','RPT','DMD')");
                         });
                 });
 
@@ -891,6 +1090,10 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("name");
 
+                    b.Property<string>("PortalCode")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("portal_code");
+
                     b.Property<string>("RoleCode")
                         .IsRequired()
                         .HasColumnType("TEXT")
@@ -916,6 +1119,8 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_idn_role_is_active", "is_active IN (0,1)");
 
                             t.HasCheckConstraint("ck_idn_role_is_system", "is_system IN (0,1)");
+
+                            t.HasCheckConstraint("ck_idn_role_portal_code", "portal_code IS NULL OR portal_code IN ('BRIGADE','BATTALION_COMMAND','QUARTERMASTER','KOTE_OPERATIONS','ARMOURER','COMPANY')");
                         });
                 });
 
@@ -1182,7 +1387,7 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_inv_holding_id_length", "length(id) = 36");
 
-                            t.HasCheckConstraint("ck_inv_holding_presence_code", "presence_code IN ('IN_STORE','OUT_ON_DUTY','AWAY_FOR_MAINTENANCE')");
+                            t.HasCheckConstraint("ck_inv_holding_presence_code", "presence_code IN ('IN_STORE','OUT_ON_DUTY','AWAY_FOR_MAINTENANCE','IN_TRANSIT')");
 
                             t.HasCheckConstraint("ck_inv_holding_quantity", "quantity > 0");
 
@@ -3635,7 +3840,7 @@ namespace Inventory.Infrastructure.Persistence.Migrations
 
                     b.ToTable("trx_ledger_entry", null, t =>
                         {
-                            t.HasCheckConstraint("ck_trx_ledger_entry_presence_code", "presence_code IN ('IN_STORE','OUT_ON_DUTY','AWAY_FOR_MAINTENANCE')");
+                            t.HasCheckConstraint("ck_trx_ledger_entry_presence_code", "presence_code IN ('IN_STORE','OUT_ON_DUTY','AWAY_FOR_MAINTENANCE','IN_TRANSIT')");
 
                             t.HasCheckConstraint("ck_trx_ledger_entry_quantity_delta", "quantity_delta <> 0");
 
@@ -3657,6 +3862,14 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("accounting_period_id");
 
+                    b.Property<string>("AcknowledgedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("acknowledged_at");
+
+                    b.Property<Guid?>("AcknowledgedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("acknowledged_by_user_id");
+
                     b.Property<Guid?>("ApprovalRequestId")
                         .HasColumnType("TEXT")
                         .HasColumnName("approval_request_id");
@@ -3673,6 +3886,10 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("created_at");
+
+                    b.Property<Guid?>("DispatchDocumentId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("dispatch_document_id");
 
                     b.Property<string>("DocumentKindCode")
                         .IsRequired()
@@ -3770,6 +3987,11 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                     b.HasIndex("CorrectsDocumentId")
                         .HasDatabaseName("ix_trx_document_corrects_document_id");
 
+                    b.HasIndex("DispatchDocumentId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_trx_document_dispatch_document_id")
+                        .HasFilter("dispatch_document_id IS NOT NULL AND status_code <> 'CANCELLED'");
+
                     b.HasIndex("DocumentNumber")
                         .IsUnique()
                         .HasDatabaseName("ux_trx_document_document_number");
@@ -3790,7 +4012,13 @@ namespace Inventory.Infrastructure.Persistence.Migrations
 
                     b.ToTable("trx_document", null, t =>
                         {
+                            t.HasCheckConstraint("ck_trx_document_acknowledged", "(acknowledged_by_user_id IS NULL) = (acknowledged_at IS NULL) AND (acknowledged_at IS NULL OR dispatch_document_id IS NOT NULL)");
+
                             t.HasCheckConstraint("ck_trx_document_correction", "corrects_document_id IS NULL OR document_kind_code NOT IN ('REVERSAL','IDENTIFIER_CORRECTION')");
+
+                            t.HasCheckConstraint("ck_trx_document_dispatch", "dispatch_document_id IS NULL OR document_kind_code = 'RECEIPT'");
+
+                            t.HasCheckConstraint("ck_trx_document_dispatch_acknowledged", "dispatch_document_id IS NULL OR status_code NOT IN ('SUBMITTED','APPROVED','POSTED') OR acknowledged_at IS NOT NULL");
 
                             t.HasCheckConstraint("ck_trx_document_document_kind_code", "document_kind_code IN ('OPENING_BALANCE','RECEIPT','TRANSFER','OWNERSHIP_TRANSFER','CUSTODY_CHANGE','ISSUE','RETURN','DUTY_OUT','DUTY_IN','MAINTENANCE_OUT','MAINTENANCE_IN','ADJUSTMENT_INCREASE','ADJUSTMENT_DECREASE','WRITE_OFF','REVERSAL','IDENTIFIER_CORRECTION')");
 
@@ -3798,9 +4026,11 @@ namespace Inventory.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_trx_document_id_length", "length(id) = 36");
 
+                            t.HasCheckConstraint("ck_trx_document_in_transit", "presence_code IS NOT 'IN_TRANSIT' OR document_kind_code = 'TRANSFER'");
+
                             t.HasCheckConstraint("ck_trx_document_posted", "status_code <> 'POSTED' OR (posted_at IS NOT NULL AND posted_by_user_id IS NOT NULL AND accounting_period_id IS NOT NULL)");
 
-                            t.HasCheckConstraint("ck_trx_document_presence_code", "presence_code IS NULL OR presence_code IN ('IN_STORE','OUT_ON_DUTY','AWAY_FOR_MAINTENANCE')");
+                            t.HasCheckConstraint("ck_trx_document_presence_code", "presence_code IS NULL OR presence_code IN ('IN_STORE','OUT_ON_DUTY','AWAY_FOR_MAINTENANCE','IN_TRANSIT')");
 
                             t.HasCheckConstraint("ck_trx_document_reversal", "(document_kind_code = 'REVERSAL') = (reverses_document_id IS NOT NULL)");
 
@@ -3954,6 +4184,75 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_asg_assignment_unit_id");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Demands.Demand", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Approvals.ApprovalRequest", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovalRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_dmd_demand_approval_request_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("MakerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_dmd_demand_maker_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Organization.Unit", null)
+                        .WithMany()
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_dmd_demand_unit_id");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Demands.DemandEvent", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_dmd_demand_event_actor_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Approvals.ApprovalRequest", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovalRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_dmd_demand_event_approval_request_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Demands.Demand", null)
+                        .WithMany()
+                        .HasForeignKey("DemandId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_dmd_demand_event_demand_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Transactions.TransactionDocument", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_dmd_demand_event_document_id");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Demands.DemandLine", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Demands.Demand", null)
+                        .WithMany()
+                        .HasForeignKey("DemandId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_dmd_demand_line_demand_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Inventory.ItemType", null)
+                        .WithMany()
+                        .HasForeignKey("ItemTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_dmd_demand_line_item_type_id");
                 });
 
             modelBuilder.Entity("Inventory.Domain.Modules.Identity.Notification", b =>
@@ -5005,6 +5304,12 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_trx_document_accounting_period_id");
 
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("AcknowledgedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_trx_document_acknowledged_by_user_id");
+
                     b.HasOne("Inventory.Domain.Modules.Approvals.ApprovalRequest", null)
                         .WithMany()
                         .HasForeignKey("ApprovalRequestId")
@@ -5016,6 +5321,12 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CorrectsDocumentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_trx_document_corrects_document_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Transactions.TransactionDocument", null)
+                        .WithMany()
+                        .HasForeignKey("DispatchDocumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_trx_document_dispatch_document_id");
 
                     b.HasOne("Inventory.Domain.Modules.Organization.Store", null)
                         .WithMany()

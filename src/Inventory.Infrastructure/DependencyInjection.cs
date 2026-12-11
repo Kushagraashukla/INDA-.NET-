@@ -5,6 +5,7 @@ using Inventory.Application.Modules.Administration;
 using Inventory.Application.Modules.Approvals;
 using Inventory.Application.Modules.Assignments;
 using Inventory.Application.Modules.Audit;
+using Inventory.Application.Modules.Demands;
 using Inventory.Application.Modules.Identity;
 using Inventory.Application.Modules.Inventory;
 using Inventory.Application.Modules.Maintenance;
@@ -64,6 +65,9 @@ public static class DependencyInjection
         services.AddScoped<IBackupStore, SqliteBackupStore>();
         services.AddScoped<IListQueryData, ListQueryData>();
         services.AddScoped<IDetailQueryData, DetailQueryData>();
+        services.AddScoped<IWorkflowQueryData, WorkflowQueryData>();
+        services.AddScoped<IDemandData, DemandData>();
+        services.AddScoped<IAcceptanceData, AcceptanceData>();
         services.AddScoped<IOrganizationData, OrganizationData>();
         services.AddScoped<IPersonnelData, PersonnelData>();
         services.AddScoped<IIdentityData, IdentityData>();

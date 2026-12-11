@@ -11,7 +11,7 @@ internal sealed class DetailQueryData(InventoryDbContext db) : IDetailQueryData
         var grants = await (from ur in db.UserRoles.AsNoTracking()
                             join r in db.Roles.AsNoTracking() on ur.RoleId equals r.Id
                             where ur.UserId == userId && r.IsActive && ur.ValidFrom <= today && (ur.ValidTo == null || ur.ValidTo >= today)
-                            select new { ur.RoleId, r.RoleCode, r.Name, ur.ScopeUnitId, ur.IncludeSubunits, ur.ValidFrom, ur.ValidTo })
+                            select new { ur.Id, ur.RoleId, r.RoleCode, r.Name, r.PortalCode, ur.ScopeUnitId, ur.IncludeSubunits, ur.ValidFrom, ur.ValidTo })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         var roleIds = grants.Select(g => g.RoleId).Distinct().ToList();
         var permissions = (await (from rp in db.RolePermissions.AsNoTracking()
@@ -19,7 +19,7 @@ internal sealed class DetailQueryData(InventoryDbContext db) : IDetailQueryData
                                   where roleIds.Contains(rp.RoleId)
                                   select new { rp.RoleId, p.PermissionCode }).ToListAsync(cancellationToken).ConfigureAwait(false))
             .ToLookup(x => x.RoleId, x => x.PermissionCode);
-        return [.. grants.Select(g => new ProfileGrant(g.RoleCode, g.Name, g.ScopeUnitId, g.IncludeSubunits, g.ValidFrom, g.ValidTo, [.. permissions[g.RoleId].Order(StringComparer.Ordinal)]))];
+        return [.. grants.Select(g => new ProfileGrant(g.RoleCode, g.Name, g.ScopeUnitId, g.IncludeSubunits, g.ValidFrom, g.ValidTo, [.. permissions[g.RoleId].Order(StringComparer.Ordinal)], g.Id, g.PortalCode))];
     }
 
     public async Task<IReadOnlyList<TeamListItem>> TeamsAsync(Guid unitId, CancellationToken cancellationToken)
@@ -90,7 +90,7 @@ internal sealed class DetailQueryData(InventoryDbContext db) : IDetailQueryData
                             join r in db.Roles.AsNoTracking() on s.RequiredRoleId equals r.Id into roles
                             from r in roles.DefaultIfEmpty()
                             orderby s.StepNo
-                            select new { s.RuleId, View = new ApprovalRuleStepView(s.StepNo, s.RequiredRoleId, r == null ? null : r.RoleCode, s.RequiredAppointmentId, s.AllowPriorStepApprover) })
+                            select new { s.RuleId, View = new ApprovalRuleStepView(s.StepNo, s.RequiredRoleId, r == null ? null : r.RoleCode, s.RequiredAppointmentId, s.AllowPriorStepApprover, s.StepActionCode) })
             .ToListAsync(cancellationToken).ConfigureAwait(false)).ToLookup(x => x.RuleId, x => x.View);
         return [.. rules.Select(r => new ApprovalRuleListItem(r.Id, r.ActionCode, r.ScopeUnitId, r.IncludeSubunits, r.RequiresApproval, r.EffectiveFrom, r.EffectiveTo, r.Remarks, [.. steps[r.Id]]))];
     }
@@ -111,7 +111,8 @@ internal sealed class DetailQueryData(InventoryDbContext db) : IDetailQueryData
                            join u in db.Users.AsNoTracking() on s.DecidedByUserId equals u.Id into users
                            from u in users.DefaultIfEmpty()
                            orderby s.StepNo
-                           select new ApprovalStepView(s.StepNo, role == null ? null : role.RoleCode, s.DecisionCode, u == null ? null : u.DisplayName, s.DecidedAt, s.Remarks))
+                           select new ApprovalStepView(s.StepNo, role == null ? null : role.RoleCode, s.DecisionCode, u == null ? null : u.DisplayName, s.DecidedAt, s.Remarks,
+                               s.StepActionCode, role == null ? null : role.Name, role == null ? null : role.PortalCode))
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         return new ApprovalRequestDetail(
             new ApprovalRequestListItem(r.Id, r.ActionCode, r.SubjectType, r.SubjectId, r.SubjectReference, r.ScopeUnitId, r.MakerUserId, r.StatusCode, r.SubmittedAt, r.CompletedAt, maker),

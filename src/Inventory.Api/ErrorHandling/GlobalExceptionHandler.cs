@@ -35,6 +35,8 @@ internal sealed partial class GlobalExceptionHandler(
             AccessDeniedException => Problem(StatusCodes.Status403Forbidden, "You are not authorized for this operation."),
             NotFoundException => Problem(StatusCodes.Status404NotFound, "The requested record was not found."),
             ConcurrencyConflictException conflict => Problem(StatusCodes.Status409Conflict, conflict.Message),
+            // Malformed or oversized request (bad JSON, wrong value types, body too large): the client's fault, no detail echoed.
+            BadHttpRequestException bad => Problem(bad.StatusCode is >= 400 and < 500 ? bad.StatusCode : StatusCodes.Status400BadRequest, "The request could not be read."),
             _ => null,
         };
 

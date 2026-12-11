@@ -42,6 +42,9 @@ public sealed class SystemSeeder(
         (SettingKeys.LockoutMinutes, "15", SettingValueTypes.Integer, "Lockout duration in minutes (ADR-19)"),
         (SettingKeys.SessionIdleTimeoutMinutes, "30", SettingValueTypes.Integer, "Session idle timeout in minutes (ADR-19)"),
         (SettingKeys.DefaultLanguage, SettingKeys.DefaultLanguageSeed, SettingValueTypes.Enum, "Default language (PD-09)"),
+        (SettingKeys.TechnicalAcceptanceRequired, "true", SettingValueTypes.Boolean, "Items received against a dispatch need technical acceptance before onward movement (pending unit confirmation)"),
+        (SettingKeys.TechnicalAcceptanceInspectionType, string.Empty, SettingValueTypes.String, "Inspection type code that records technical acceptance; empty = not configured"),
+        (SettingKeys.TechnicalAcceptanceQuantityPolicy, "UNRESOLVED", SettingValueTypes.String, "Quantity-only items received against a dispatch: UNRESOLVED (blocks onward movement) or NOT_APPLICABLE (pending unit confirmation)"),
     ];
 
     /// <summary>
@@ -147,6 +150,8 @@ public sealed class SystemSeeder(
 
         added += await SeedApproverRoleAndRulesAsync(ct).ConfigureAwait(false);
         await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
+        added += await SeedPortalProfilesAndDemandChainAsync(ct).ConfigureAwait(false);
+        await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
         return added;
     }
 
@@ -188,6 +193,91 @@ public sealed class SystemSeeder(
             if (!noApproval)
             {
                 data.Add(new ApprovalRuleStep { RuleId = rule.Id, StepNo = 1, RequiredRoleId = roleId });
+                added++;
+            }
+        }
+
+        return added;
+    }
+
+    /// <summary>
+    /// Provisional portal profiles (roles with a portal, granted to nobody) and their permission sets,
+    /// taken from the responsibilities described in the client brief. They are <b>pending unit
+    /// confirmation</b>: administrators change permissions on the Roles screen and grant profiles to
+    /// accounts with an organizational scope. Existing roles are never changed.
+    /// </summary>
+    internal static readonly (string Code, string Name, string Portal, string[] Permissions)[] PortalProfiles =
+    [
+        ("BDE_AUTHORITY", "Brigade authorising officer", PortalCodes.Brigade,
+            [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.DocumentPost, PermissionCatalog.ReportGenerate]),
+        ("BN_CO", "Commanding Officer", PortalCodes.BattalionCommand, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.ReportGenerate]),
+        ("BN_2IC", "Second-in-Command", PortalCodes.BattalionCommand, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.ReportGenerate]),
+        ("BN_ADJUTANT", "Adjutant", PortalCodes.BattalionCommand, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView]),
+        ("BN_SUB_MAJOR", "Subedar Major", PortalCodes.BattalionCommand, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView]),
+        ("QUARTERMASTER", "Quartermaster", PortalCodes.Quartermaster,
+            [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.DocumentPost, PermissionCatalog.AssignmentManage,
+             PermissionCatalog.ReconciliationRecord, PermissionCatalog.ReportGenerate, PermissionCatalog.PeriodManage]),
+        ("KOTE_CO", "Battalion CO (Kote)", PortalCodes.KoteOperations, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.ReportGenerate]),
+        ("KOTE_JCO", "Battalion JCO (Kote)", PortalCodes.KoteOperations, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.ReconciliationRecord]),
+        ("KOTE_NCO", "Battalion NCO (Kote)", PortalCodes.KoteOperations,
+            [PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.AssignmentManage, PermissionCatalog.PersonnelManage]),
+        ("ARMOURER", "Armourer", PortalCodes.Armourer, [PermissionCatalog.StockView, PermissionCatalog.MaintenanceRecord]),
+        ("COY_COMMANDER", "Company Commander", PortalCodes.Company, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView]),
+        ("COY_JCO", "Company JCO", PortalCodes.Company, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView]),
+        ("COY_NCO", "Company NCO", PortalCodes.Company,
+            [PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.AssignmentManage, PermissionCatalog.DemandRaise]),
+        ("COY_HAVILDAR", "Havildar", PortalCodes.Company, [PermissionCatalog.DemandRaise]),
+    ];
+
+    /// <summary>Provisional demand chain from the client brief (pending unit confirmation: Brigade position, Adjutant document).</summary>
+    internal static readonly (string RoleCode, string Action)[] DemandChain =
+    [
+        ("COY_COMMANDER", StepActions.Approve),
+        ("QUARTERMASTER", StepActions.Verify),
+        ("BN_SUB_MAJOR", StepActions.Verify),
+        ("BN_ADJUTANT", StepActions.Prepare),
+        ("BN_2IC", StepActions.Review),
+        ("BN_CO", StepActions.Approve),
+        ("BDE_AUTHORITY", StepActions.Authorise),
+    ];
+
+    private async Task<int> SeedPortalProfilesAndDemandChainAsync(CancellationToken ct)
+    {
+        var added = 0;
+        var roleIds = new Dictionary<string, Guid>(StringComparer.Ordinal);
+        foreach (var (code, name, portal, codes) in PortalProfiles)
+        {
+            if (await data.FindRoleByCodeAsync(code, ct).ConfigureAwait(false) is { } existing)
+            {
+                roleIds[code] = existing.Id;
+                continue;
+            }
+
+            var role = new Role { RoleCode = code, Name = name, PortalCode = portal, Description = "Provisional profile (pending unit confirmation)" };
+            identity.Add(role);
+            roleIds[code] = role.Id;
+            added++;
+            foreach (var permissionCode in codes)
+            {
+                var permission = await identity.FindPermissionAsync(permissionCode, ct).ConfigureAwait(false);
+                identity.Add(new RolePermission { RoleId = role.Id, PermissionId = permission!.Id });
+                added++;
+            }
+        }
+
+        if (!await data.ApprovalRuleExistsAsync(ApprovalActions.Demand, ct).ConfigureAwait(false))
+        {
+            var rule = new ApprovalRule
+            {
+                ActionCode = ApprovalActions.Demand, RequiresApproval = true, EffectiveFrom = RulesEffectiveFrom,
+                Remarks = "Provisional demand chain from the client brief; pending unit confirmation (Brigade position, Adjutant document)",
+            };
+            data.Add(rule);
+            added++;
+            var stepNo = 0;
+            foreach (var (roleCode, action) in DemandChain)
+            {
+                data.Add(new ApprovalRuleStep { RuleId = rule.Id, StepNo = ++stepNo, RequiredRoleId = roleIds[roleCode], StepActionCode = action });
                 added++;
             }
         }

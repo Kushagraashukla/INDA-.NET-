@@ -56,6 +56,27 @@ public sealed record StockSplitRow(string Item, string Code, int InStore, int Ou
 
 public sealed record RecentDocumentRow(Guid Id, string Number, string Kind, string Status, DateTime EffectiveAt, string Maker);
 
+/// <summary>A task from the API's task list, worded for the user; <see cref="CanActNow"/> is decided by the API for the active profile.</summary>
+public sealed record WorkRow(WorkTask Task)
+{
+    private static Localization.Loc L => Localization.Loc.Instance;
+
+    public string What => Task.Kind switch
+    {
+        "APPROVAL" => L.Format("Task.Approval", L["StepAction." + (Task.StepActionCode ?? "APPROVE")], Task.Reference),
+        "DEMAND" => L.Format($"Task.Demand.{Task.ActionCode}", Task.Reference),
+        "DISPATCH" => L.Format("Task.Dispatch", Task.Reference),
+        "ACCEPTANCE" => L.Format("Task.Acceptance", Task.Reference),
+        _ => Task.Reference,
+    };
+
+    public string Where => Task.PortalCode is { } p ? L["Portal." + p] : string.Empty;
+
+    public string Status => Task.CanActNow ? L["Task.Status.Now"] : Task.SwitchToUserRoleId is not null ? L["Task.Status.Switch"] : L["Task.Status.Other"];
+
+    public bool CanSwitch => !Task.CanActNow && Task.SwitchToUserRoleId is not null;
+}
+
 /// <summary>
 /// "My workspace": the everyday tasks first, then what needs attention in the working unit, the
 /// unit's stock split, recent records and this session's activity. Every figure comes from the API
@@ -85,6 +106,14 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 
     public ObservableCollection<string> Access { get; } = [];
 
+    /// <summary>Work waiting for this user (from the API), actionable items first.</summary>
+    public ObservableCollection<WorkRow> WorkItems { get; } = [];
+
+    [ObservableProperty]
+    public partial bool TasksAvailable { get; set; }
+
+    public string ProfileText => Session.ActiveGrant is { } g ? L.Format("Workspace.Profile", g.RoleName, L["Portal." + g.PortalCode]) : L["Profile.None"];
+
     [ObservableProperty]
     public partial string StockSummary { get; set; } = string.Empty;
 
@@ -107,6 +136,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         BuildAccess();
         BuildMetrics();
         var work = Metrics.Select(m => LoadMetricAsync(m, ct)).ToList();
+        work.Add(LoadWorkAsync(ct));
         if (Session.Can(Capability.StockView))
         {
             work.Add(LoadStockAsync(ct));
@@ -115,6 +145,44 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 
         await Task.WhenAll(work);
         return true;
+    }
+
+    private async Task LoadWorkAsync(CancellationToken ct)
+    {
+        WorkItems.Clear();
+        try
+        {
+            foreach (var task in await Api.TasksAsync(ct))
+            {
+                WorkItems.Add(new WorkRow(task));
+            }
+
+            TasksAvailable = true;
+        }
+        catch (ApiException)
+        {
+            TasksAvailable = false; // the list is shown only when the API answered; never a made-up "nothing to do"
+        }
+    }
+
+    [RelayCommand]
+    private Task OpenWorkAsync(WorkRow? row) => row?.Task switch
+    {
+        null => Task.CompletedTask,
+        { SubjectType: "dmd_demand" } t => NavigateAsync(PageKey.Demand, t.SubjectId),
+        { Kind: "DISPATCH" } => NavigateAsync(PageKey.IncomingDispatches),
+        { Kind: "ACCEPTANCE" } => NavigateAsync(PageKey.Inspections),
+        { SubjectType: "trx_document", Kind: not "APPROVAL" } t => NavigateAsync(PageKey.DocumentDetail, t.SubjectId),
+        _ => NavigateAsync(PageKey.Approvals),
+    };
+
+    [RelayCommand]
+    private void SwitchForWork(WorkRow? row)
+    {
+        if (row?.Task.SwitchToUserRoleId is { } id)
+        {
+            Session.RequestProfileSwitch(id);
+        }
     }
 
     private void BuildTasks()

@@ -23,6 +23,9 @@ public interface ITransactionData
 
     Task<bool> IsReversedAsync(Guid documentId, CancellationToken cancellationToken);
 
+    /// <summary>Whether a non-cancelled receipt already references the dispatch.</summary>
+    Task<bool> HasLiveDispatchReceiptAsync(Guid dispatchDocumentId, CancellationToken cancellationToken);
+
     Task<DocumentSeries?> FindSeriesAsync(Guid unitId, string kind, int year, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<AccountingPeriod>> GetPeriodsAsync(Guid unitId, CancellationToken cancellationToken);
@@ -111,6 +114,25 @@ public sealed record CreateDocument(
     string? AuthorityReference = null,
     string? Remarks = null,
     IReadOnlyList<IdentifierCorrectionInput>? IdentifierCorrections = null);
+
+/// <summary>Receipt of a posted dispatch at its destination store; lines mirror the dispatch.</summary>
+public sealed record CreateDispatchReceipt(
+    Guid DispatchDocumentId,
+    DateTime EffectiveAt,
+    Guid? ToCustodianAppointmentId = null,
+    Guid? ToCustodianPersonId = null,
+    string? SourceReference = null,
+    string? Remarks = null);
+
+/// <summary>
+/// Checks a module above Transactions adds to every validation and posting (events go up): for
+/// example Maintenance refuses onward movement of received items before technical acceptance.
+/// Throws <see cref="Common.Errors.BusinessRuleException"/> to refuse.
+/// </summary>
+public interface IPostingCheck
+{
+    Task CheckAsync(TransactionDocument document, IReadOnlyList<DocumentLine> lines, CancellationToken cancellationToken);
+}
 
 /// <summary>Reversal of a posted document: exact negation, lines mirror the original (§7.2).</summary>
 public sealed record CreateReversal(Guid OriginalDocumentId, DateTime EffectiveAt, string Reason);

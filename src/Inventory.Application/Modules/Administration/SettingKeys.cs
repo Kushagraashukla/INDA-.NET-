@@ -25,6 +25,15 @@ public static class SettingKeys
     public const string BackupTargetPath = "BACKUP_TARGET_PATH";
     public const string DefaultLanguage = "DEFAULT_LANGUAGE";
 
+    /// <summary>Whether items received against a dispatch need an approved technical acceptance inspection before onward movement (fail-safe seed: true).</summary>
+    public const string TechnicalAcceptanceRequired = "TECHNICAL_ACCEPTANCE_REQUIRED";
+
+    /// <summary>Code of the inspection type that records technical acceptance; empty = not configured (onward movement of such items is then refused).</summary>
+    public const string TechnicalAcceptanceInspectionType = "TECHNICAL_ACCEPTANCE_INSPECTION_TYPE";
+
+    /// <summary>Acceptance policy for quantity-only items received against a dispatch (see QuantityAcceptancePolicies); unset = unresolved, blocks.</summary>
+    public const string TechnicalAcceptanceQuantityPolicy = "TECHNICAL_ACCEPTANCE_QUANTITY_POLICY";
+
     /// <summary>Random identifier of this installation (not in §12.1): backups record it so a restore cannot replace another installation's database.</summary>
     public const string InstallationId = "INSTALLATION_ID";
 
@@ -39,6 +48,7 @@ public static class SettingKeys
     public const int BackupIntervalHoursSeed = 24;
     public const int BackupRetentionCountSeed = 30;
     public const string DefaultLanguageSeed = "en";
+    public const bool TechnicalAcceptanceRequiredSeed = true;
 
     public static async Task<string> GetTextAsync(this IAdministrationReader reader, string key, string seed, CancellationToken cancellationToken)
     {

@@ -8,5 +8,6 @@
     <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Views/Pages/OversightPages.xaml" />
     <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Views/Pages/RecordsAdminPages.xaml" />
     <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Views/Pages/ExtendedPages.xaml" />
+    <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Views/Pages/PortalPages.xaml" />
   </ResourceDictionary.MergedDictionaries>
 </ResourceDictionary>

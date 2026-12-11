@@ -1,0 +1,386 @@
+<!-- Demands, workflow guidance, dispatch and receipt against a dispatch. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:l="clr-namespace:Inventory.Desktop.Localization"
+                    xmlns:c="clr-namespace:Inventory.Desktop.Views.Components"
+                    xmlns:p="clr-namespace:Inventory.Desktop.ViewModels.Pages">
+
+  <!-- Shared demand form (purpose, required-by, lines); DataContext = DemandEditingViewModel -->
+  <DataTemplate x:Key="DemandForm">
+    <StackPanel>
+      <TextBlock Text="{l:T Demand.Section.What}" Style="{StaticResource Text.Overline}" Margin="0,0,0,12" />
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="2*" />
+          <ColumnDefinition Width="200" />
+        </Grid.ColumnDefinitions>
+        <c:FormField Label="{l:T Demand.Field.Purpose}" IsRequired="True" Margin="0,0,16,16">
+          <TextBox Text="{Binding Purpose, UpdateSourceTrigger=PropertyChanged}" MaxLength="300" AutomationProperties.Name="{l:T Demand.Field.Purpose}" />
+        </c:FormField>
+        <c:FormField Grid.Column="1" Label="{l:T Demand.Field.RequiredBy}" Margin="0,0,0,16">
+          <DatePicker SelectedDate="{Binding RequiredBy}" AutomationProperties.Name="{l:T Demand.Field.RequiredBy}" />
+        </c:FormField>
+      </Grid>
+      <ItemsControl ItemsSource="{Binding EditLines}" Focusable="False">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="{x:Type p:DemandLineEditor}">
+            <Grid Margin="0,0,0,8">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="2*" />
+                <ColumnDefinition Width="110" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <ComboBox ItemsSource="{Binding DataContext.ItemTypes, RelativeSource={RelativeSource AncestorType=ItemsControl}}" SelectedItem="{Binding Item}"
+                        DisplayMemberPath="Nomenclature" IsTextSearchEnabled="True" TextSearch.TextPath="Nomenclature" Tag="{l:T Form.Choose}"
+                        AutomationProperties.Name="{l:T Column.Item}" Margin="0,0,8,0" />
+              <TextBox Grid.Column="1" Text="{Binding Quantity, UpdateSourceTrigger=PropertyChanged}" Tag="{l:T Column.Quantity}" AutomationProperties.Name="{l:T Column.Quantity}" Margin="0,0,8,0" />
+              <TextBox Grid.Column="2" Text="{Binding Remarks, UpdateSourceTrigger=PropertyChanged}" Tag="{l:T Workflow.Field.Remarks}" MaxLength="200"
+                       AutomationProperties.Name="{l:T Workflow.Field.Remarks}" Margin="0,0,8,0" />
+              <Button Grid.Column="3" Style="{StaticResource Button.Icon}" Content="&#xE74D;" ToolTip="{l:T Demand.RemoveLine}" AutomationProperties.Name="{l:T Demand.RemoveLine}"
+                      Command="{Binding DataContext.RemoveLineCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Button Style="{StaticResource Button.Link}" HorizontalAlignment="Left" Content="{l:T Demand.AddLine}" Command="{Binding AddLineCommand}" Margin="0,0,0,12" />
+      <c:FormField Label="{l:T Workflow.Field.Remarks}" Margin="0,0,0,12">
+        <TextBox Text="{Binding EditRemarks, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Workflow.Field.Remarks}" />
+      </c:FormField>
+      <ItemsControl ItemsSource="{Binding Problems}" Focusable="False" Margin="0,0,0,8">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <TextBlock Text="{Binding}" Foreground="{DynamicResource Brush.Danger}" FontWeight="SemiBold" TextWrapping="Wrap" />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </DataTemplate>
+
+  <!-- ============================== Next-step guidance (from the API) ============================== -->
+  <DataTemplate DataType="{x:Type p:GuidanceView}">
+    <Border Style="{StaticResource Panel}" BorderBrush="{DynamicResource Brush.Brass}" BorderThickness="1,1,1,1" AutomationProperties.Name="{l:T Guide.Title}">
+      <StackPanel>
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+          <TextBlock Style="{StaticResource Icon}" Text="&#xE7C3;" Foreground="{DynamicResource Brush.BrassText}" Margin="0,0,10,0" />
+          <TextBlock Text="{l:T Guide.Title}" Style="{StaticResource Text.Overline}" />
+        </StackPanel>
+        <TextBlock Text="{Binding Happened}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,0,0,4"
+                   Visibility="{Binding Happened, Converter={StaticResource NullToVisible}}" />
+        <TextBlock Text="{Binding Pending}" Style="{StaticResource Text.Body}" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding BlockedText}" Foreground="{DynamicResource Brush.Warning}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,0,0"
+                   Visibility="{Binding BlockedText, Converter={StaticResource NullToVisible}}" />
+        <TextBlock Text="{Binding YouCan}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,6,0,0" />
+        <Button Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left" Margin="0,10,0,0" Command="{Binding SwitchProfileCommand}"
+                Content="{l:T Guide.SwitchButton}" AutomationProperties.Name="{l:T Guide.SwitchButton}"
+                Visibility="{Binding CanSwitch, Converter={StaticResource BoolToVisible}}" />
+      </StackPanel>
+    </Border>
+  </DataTemplate>
+
+  <!-- ============================== Demands (list + new) ============================== -->
+  <DataTemplate DataType="{x:Type p:DemandsViewModel}">
+    <DockPanel>
+      <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="0,0,0,12">
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+          <TextBlock Text="{l:T Column.Status}" VerticalAlignment="Center" Margin="0,0,8,0" Style="{StaticResource Text.Label}" />
+          <ComboBox Width="190" ItemsSource="{Binding Statuses}" SelectedItem="{Binding StatusFilter}" AutomationProperties.Name="{l:T Column.Status}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding Converter={StaticResource StatusText}}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+        </StackPanel>
+        <Button DockPanel.Dock="Right" Style="{StaticResource Button.Primary}" Command="{Binding StartNewCommand}" AutomationProperties.Name="{l:T Demand.New}"
+                Visibility="{Binding CanRaise, Converter={StaticResource BoolToVisible}}">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Style="{StaticResource Icon}" Text="&#xE710;" Margin="0,0,8,0" />
+            <TextBlock Text="{l:T Demand.New}" />
+          </StackPanel>
+        </Button>
+      </DockPanel>
+      <c:MessageBar DockPanel.Dock="Top" Message="{Binding ActionMessage}" />
+
+      <!-- New demand: saved as a draft; sending it is a separate, confirmed step on the demand page -->
+      <Border DockPanel.Dock="Top" Style="{StaticResource Panel}" Margin="0,0,0,16" Visibility="{Binding IsCreating, Converter={StaticResource BoolToVisible}}">
+        <StackPanel>
+          <ContentControl Content="{Binding}" ContentTemplate="{StaticResource DemandForm}" Focusable="False" />
+          <StackPanel Orientation="Horizontal">
+            <Button Style="{StaticResource Button.Primary}" Content="{l:T Demand.SaveDraft}" Command="{Binding CreateCommand}" Margin="0,0,8,0" />
+            <Button Style="{StaticResource Button.Secondary}" Content="{l:T Common.Cancel}" Command="{Binding CancelNewCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <c:StatePanel State="{Binding State}" Error="{Binding LoadError}" RetryCommand="{Binding RefreshCommand}"
+                    EmptyTitle="{l:T Demands.Empty.Title}" EmptyText="{l:T Demands.Empty.Text}" EmptyGlyph="&#xE9D5;">
+        <Border Style="{StaticResource Panel.Flush}">
+          <DataGrid ItemsSource="{Binding Demands}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{l:T Nav.Demands}">
+            <DataGrid.InputBindings>
+              <MouseBinding Gesture="LeftDoubleClick" Command="{Binding OpenCommand}" />
+              <KeyBinding Key="Enter" Command="{Binding OpenCommand}" />
+            </DataGrid.InputBindings>
+            <DataGrid.Columns>
+              <DataGridTemplateColumn Header="{l:T Column.Number}" Width="150">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <Button Style="{StaticResource Button.Link}" Content="{Binding Demand.DemandNumber}" FontFamily="{DynamicResource Font.Mono}"
+                            AutomationProperties.Name="{Binding Demand.DemandNumber}"
+                            Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTextColumn Header="{l:T Demand.Field.Purpose}" Binding="{Binding Demand.Purpose}" Width="2*" />
+              <DataGridTextColumn Header="{l:T Demand.Column.Unit}" Binding="{Binding Unit}" Width="*" />
+              <DataGridTextColumn Header="{l:T Demand.RaisedBy}" Binding="{Binding Maker}" Width="*" />
+              <DataGridTextColumn Header="{l:T Column.When}" Binding="{Binding Created}" Width="140" />
+              <DataGridTemplateColumn Header="{l:T Column.Status}" Width="170">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <c:StatusBadge Status="{Binding Demand.StatusCode}" />
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+            </DataGrid.Columns>
+          </DataGrid>
+        </Border>
+      </c:StatePanel>
+    </DockPanel>
+  </DataTemplate>
+
+  <!-- ============================== One demand ============================== -->
+  <DataTemplate DataType="{x:Type p:DemandViewModel}">
+    <c:StatePanel State="{Binding State}" Error="{Binding LoadError}" RetryCommand="{Binding RefreshCommand}">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <StackPanel Margin="0,0,8,8">
+          <c:MessageBar Message="{Binding ActionMessage}" />
+
+          <!-- Header and the actions this user may take now -->
+          <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
+            <DockPanel>
+              <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Top" MaxWidth="560" HorizontalAlignment="Right">
+                <Button Style="{StaticResource Button.Primary}" Content="{l:T Demand.Submit}" Command="{Binding SubmitCommand}" Margin="8,0,0,8"
+                        Visibility="{Binding CanSubmit, Converter={StaticResource BoolToVisible}}" />
+                <Button Style="{StaticResource Button.Secondary}" Content="{l:T Demand.Edit}" Command="{Binding StartEditCommand}" Margin="8,0,0,8"
+                        Visibility="{Binding IsEditable, Converter={StaticResource BoolToVisible}}" />
+                <Button Style="{StaticResource Button.Danger}" Content="{l:T Demand.Cancel}" Command="{Binding CancelDemandCommand}" Margin="8,0,0,8"
+                        Visibility="{Binding IsEditable, Converter={StaticResource BoolToVisible}}" />
+                <Button Style="{StaticResource Button.Primary}" Content="{Binding DecideLabel}" AutomationProperties.Name="{Binding DecideLabel}" Command="{Binding DecideCommand}" Margin="8,0,0,8"
+                        Visibility="{Binding CanDecide, Converter={StaticResource BoolToVisible}}" />
+                <Button Style="{StaticResource Button.Secondary}" Content="{l:T Demand.Return}" Command="{Binding ReturnForCorrectionCommand}" Margin="8,0,0,8"
+                        Visibility="{Binding CanDecide, Converter={StaticResource BoolToVisible}}" />
+                <Button Style="{StaticResource Button.Danger}" Content="{l:T Demand.Reject}" Command="{Binding RejectCommand}" Margin="8,0,0,8"
+                        Visibility="{Binding CanDecide, Converter={StaticResource BoolToVisible}}" />
+                <Button Style="{StaticResource Button.Primary}" Content="{l:T Demand.CreateDispatch}" Command="{Binding CreateDispatchCommand}" Margin="8,0,0,8"
+                        Visibility="{Binding CanDispatch, Converter={StaticResource BoolToVisible}}" />
+                <Button Style="{StaticResource Button.Secondary}" Content="{l:T Demand.LinkDispatch}" Command="{Binding LinkDispatchCommand}" Margin="8,0,0,8"
+                        Visibility="{Binding CanDispatch, Converter={StaticResource BoolToVisible}}" />
+                <Button Style="{StaticResource Button.Primary}" Content="{l:T Demand.Receive}" Command="{Binding ReceiveCommand}" Margin="8,0,0,8"
+                        Visibility="{Binding CanReceive, Converter={StaticResource BoolToVisible}}" />
+              </WrapPanel>
+              <StackPanel>
+                <TextBlock Text="{l:T Demand.Title}" Style="{StaticResource Text.Overline}" />
+                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                  <TextBlock Text="{Binding Detail.Demand.DemandNumber}" Style="{StaticResource Text.Title}" FontFamily="{DynamicResource Font.Mono}" Margin="0,0,14,0" />
+                  <c:StatusBadge Status="{Binding Detail.Demand.StatusCode}" />
+                </StackPanel>
+                <TextBlock Text="{Binding Detail.Demand.Purpose}" Style="{StaticResource Text.Body}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                <TextBlock Style="{StaticResource Text.Caption}" Margin="0,4,0,0">
+                  <Run Text="{l:T Demand.RaisedBy}" /><Run Text=": " /><Run Text="{Binding Detail.Demand.MakerName, Mode=OneWay}" />
+                  <Run Text="  ·  " /><Run Text="{l:T Demand.Field.RequiredBy}" /><Run Text=": " /><Run Text="{Binding Detail.Demand.RequiredBy, Mode=OneWay, TargetNullValue='—'}" />
+                </TextBlock>
+              </StackPanel>
+            </DockPanel>
+          </Border>
+
+          <ContentControl Content="{Binding Guide}" Margin="0,0,0,16" Focusable="False" />
+
+          <Border Style="{StaticResource Panel}" Margin="0,0,0,16" Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisible}}">
+            <StackPanel>
+              <ContentControl Content="{Binding}" ContentTemplate="{StaticResource DemandForm}" Focusable="False" />
+              <StackPanel Orientation="Horizontal">
+                <Button Style="{StaticResource Button.Primary}" Content="{l:T Common.Save}" Command="{Binding SaveCommand}" Margin="0,0,8,0" />
+                <Button Style="{StaticResource Button.Secondary}" Content="{l:T Common.Cancel}" Command="{Binding CancelEditCommand}" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <Border Style="{StaticResource Panel.Flush}" Margin="0,0,0,16">
+            <StackPanel>
+              <TextBlock Text="{l:T Demand.Section.Lines}" Style="{StaticResource Text.Subtitle}" Margin="20,14,20,10" />
+              <DataGrid ItemsSource="{Binding Detail.Lines}" AutomationProperties.Name="{l:T Demand.Section.Lines}">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="#" Binding="{Binding LineNo}" Width="50" />
+                  <DataGridTextColumn Header="{l:T Column.Item}" Binding="{Binding ItemName}" Width="2*" />
+                  <DataGridTextColumn Header="{l:T Column.Code}" Binding="{Binding ItemCode}" Width="*" />
+                  <DataGridTextColumn Header="{l:T Column.Quantity}" Binding="{Binding Quantity}" Width="100" />
+                  <DataGridTextColumn Header="{l:T Workflow.Field.Remarks}" Binding="{Binding Remarks}" Width="2*" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </StackPanel>
+          </Border>
+
+          <Border Style="{StaticResource Panel.Flush}" Margin="0,0,0,16">
+            <StackPanel>
+              <TextBlock Text="{l:T Demand.Section.Stages}" Style="{StaticResource Text.Subtitle}" Margin="20,14,20,2" />
+              <TextBlock Text="{l:T Demand.Section.Stages.Hint}" Style="{StaticResource Text.Caption}" Margin="20,0,20,10" />
+              <DataGrid ItemsSource="{Binding Stages}" AutomationProperties.Name="{l:T Demand.Section.Stages}">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="{l:T Demand.Column.Step}" Binding="{Binding Stage.StepNo}" Width="60" />
+                  <DataGridTextColumn Header="{l:T Demand.Column.Action}" Binding="{Binding Action}" Width="120" />
+                  <DataGridTextColumn Header="{l:T Demand.Column.Role}" Binding="{Binding Role}" Width="*" />
+                  <DataGridTextColumn Header="{l:T Profile.Portal}" Binding="{Binding Portal}" Width="*" />
+                  <DataGridTextColumn Header="{l:T Demand.Column.Decision}" Binding="{Binding Decision}" Width="120" />
+                  <DataGridTextColumn Header="{l:T Demand.Column.By}" Binding="{Binding Stage.DecidedByName}" Width="*" />
+                  <DataGridTextColumn Header="{l:T Column.When}" Binding="{Binding When}" Width="140" />
+                  <DataGridTextColumn Header="{l:T Common.Reason}" Binding="{Binding Stage.Remarks}" Width="*" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </StackPanel>
+          </Border>
+
+          <Border Style="{StaticResource Panel.Flush}">
+            <StackPanel>
+              <TextBlock Text="{l:T Demand.Section.History}" Style="{StaticResource Text.Subtitle}" Margin="20,14,20,10" />
+              <DataGrid ItemsSource="{Binding Events}" AutomationProperties.Name="{l:T Demand.Section.History}">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="{l:T Column.When}" Binding="{Binding When}" Width="150" />
+                  <DataGridTextColumn Header="{l:T Demand.Column.Event}" Binding="{Binding What}" Width="*" />
+                  <DataGridTextColumn Header="{l:T Demand.Column.By}" Binding="{Binding Event.ActorName}" Width="*" />
+                  <DataGridTemplateColumn Header="{l:T Column.Number}" Width="*">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <Button Style="{StaticResource Button.Link}" Content="{Binding Event.DocumentNumber}" FontFamily="{DynamicResource Font.Mono}"
+                                AutomationProperties.Name="{Binding Event.DocumentNumber}"
+                                Command="{Binding DataContext.OpenDocumentCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                  <DataGridTextColumn Header="{l:T Common.Reason}" Binding="{Binding Event.Remarks}" Width="*" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </c:StatePanel>
+  </DataTemplate>
+
+  <!-- ============================== Dispatch ============================== -->
+  <DataTemplate DataType="{x:Type p:DispatchViewModel}">
+    <ContentControl Style="{StaticResource WorkflowFrame}">
+      <StackPanel>
+        <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
+          <StackPanel>
+            <TextBlock Text="{l:T Dispatch.Section.Where}" Style="{StaticResource Text.Overline}" Margin="0,0,0,12" />
+            <TextBlock Style="{StaticResource Text.Body}" Margin="0,0,0,12" Visibility="{Binding DemandNumber, Converter={StaticResource NullToVisible}}">
+              <Run Text="{l:T Dispatch.Field.Demand}" /><Run Text=": " /><Run Text="{Binding DemandNumber, Mode=OneWay}" FontWeight="SemiBold" />
+            </TextBlock>
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <c:FormField Label="{l:T Dispatch.Field.From}" IsRequired="True" Margin="0,0,16,16">
+                <ComboBox ItemsSource="{Binding FromStores}" SelectedItem="{Binding FromStore}" DisplayMemberPath="Name" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Dispatch.Field.From}" />
+              </c:FormField>
+              <c:FormField Grid.Column="1" Label="{l:T Dispatch.Field.To}" IsRequired="True" Margin="0,0,16,16">
+                <ComboBox ItemsSource="{Binding ToStores}" SelectedItem="{Binding ToStore}" DisplayMemberPath="Name" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Dispatch.Field.To}" />
+              </c:FormField>
+              <c:FormField Grid.Column="2" Label="{l:T Issue.Field.Authorization}" Hint="{l:T Issue.Field.Authorization.Hint}" Margin="0,0,0,16">
+                <TextBox Text="{Binding AuthorityReference, UpdateSourceTrigger=PropertyChanged}" MaxLength="100" AutomationProperties.Name="{l:T Issue.Field.Authorization}" />
+              </c:FormField>
+            </Grid>
+          </StackPanel>
+        </Border>
+        <Border Style="{StaticResource Panel.Flush}" Margin="0,0,0,16">
+          <StackPanel>
+            <StackPanel Margin="20,16,20,12">
+              <TextBlock Text="{l:T Dispatch.Section.What}" Style="{StaticResource Text.Overline}" />
+              <TextBlock Text="{l:T Dispatch.Section.What.Hint}" Style="{StaticResource Text.Caption}" Margin="0,2,0,0" />
+            </StackPanel>
+            <TextBlock Text="{l:T Issue.ChooseStoreFirst}" Style="{StaticResource Text.Secondary}" Margin="20,8,20,20"
+                       Visibility="{Binding FromStore, Converter={StaticResource NullToCollapsed}}" />
+            <DataGrid ItemsSource="{Binding Available}" MaxHeight="420" IsReadOnly="False" SelectionUnit="Cell"
+                      Visibility="{Binding FromStore, Converter={StaticResource NullToVisible}}" AutomationProperties.Name="{l:T Dispatch.Section.What}">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="{l:T Column.Item}" Binding="{Binding Item}" IsReadOnly="True" Width="2*" />
+                <DataGridTextColumn Header="{l:T Column.Code}" Binding="{Binding Code}" IsReadOnly="True" Width="*" />
+                <DataGridTextColumn Header="{l:T Column.Identity}" Binding="{Binding Identity}" IsReadOnly="True" Width="*" />
+                <DataGridTextColumn Header="{l:T Column.Available}" Binding="{Binding Available}" IsReadOnly="True" Width="100" />
+                <DataGridTemplateColumn Header="{l:T Dispatch.Column.Send}" Width="160">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate DataType="{x:Type p:AvailableStock}">
+                      <Grid>
+                        <CheckBox IsChecked="{Binding Selected, UpdateSourceTrigger=PropertyChanged}" Content="{l:T Issue.Tick}"
+                                  Visibility="{Binding IsSerialized, Converter={StaticResource BoolToVisible}}" />
+                        <TextBox Text="{Binding IssueQuantity, UpdateSourceTrigger=PropertyChanged}" Width="100" HorizontalAlignment="Left" MinHeight="30" Padding="8,2"
+                                 Visibility="{Binding IsSerialized, Converter={StaticResource BoolToCollapsed}}" AutomationProperties.Name="{l:T Dispatch.Column.Send}" />
+                      </Grid>
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+              </DataGrid.Columns>
+            </DataGrid>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ContentControl>
+  </DataTemplate>
+
+  <!-- ============================== Incoming dispatches ============================== -->
+  <DataTemplate DataType="{x:Type p:IncomingDispatchesViewModel}">
+    <DockPanel>
+      <c:MessageBar DockPanel.Dock="Top" Message="{Binding ActionMessage}" />
+      <c:StatePanel State="{Binding State}" Error="{Binding LoadError}" RetryCommand="{Binding RefreshCommand}"
+                    EmptyTitle="{l:T Incoming.Empty.Title}" EmptyText="{l:T Incoming.Empty.Text}" EmptyGlyph="&#xE896;">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="16" />
+            <ColumnDefinition Width="1.3*" />
+          </Grid.ColumnDefinitions>
+          <Border Style="{StaticResource Panel.Flush}">
+            <DataGrid ItemsSource="{Binding Incoming}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{l:T Nav.IncomingDispatches}">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Number}" Width="*" FontFamily="{DynamicResource Font.Mono}" />
+                <DataGridTextColumn Header="{l:T Incoming.Column.Since}" Binding="{Binding Since}" Width="150" />
+              </DataGrid.Columns>
+            </DataGrid>
+          </Border>
+          <Border Grid.Column="2" Style="{StaticResource Panel}">
+            <Grid>
+              <TextBlock Text="{l:T Incoming.ChooseFirst}" Style="{StaticResource Text.Secondary}" Visibility="{Binding HasSelection, Converter={StaticResource BoolToCollapsed}}" />
+              <StackPanel Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisible}}">
+                <TextBlock Text="{Binding Selected.Number}" Style="{StaticResource Text.Title}" FontFamily="{DynamicResource Font.Mono}" />
+                <TextBlock Text="{Binding DispatchFacts}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,4,0,12" />
+                <ItemsControl ItemsSource="{Binding Lines}" Focusable="False" Margin="0,0,0,12">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type p:ReviewFact}">
+                      <DockPanel Margin="0,0,0,6">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+                      </DockPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{l:T Incoming.Mismatch}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,12" />
+                <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="{l:T Incoming.Start}" Command="{Binding StartReceiptCommand}"
+                        Visibility="{Binding HasReceipt, Converter={StaticResource BoolToCollapsed}}" />
+                <StackPanel Visibility="{Binding HasReceipt, Converter={StaticResource BoolToVisible}}">
+                  <TextBlock Style="{StaticResource Text.Body}" Margin="0,0,0,8">
+                    <Run Text="{l:T Incoming.Draft}" /><Run Text=" " /><Run Text="{Binding Receipt.DocumentNumber, Mode=OneWay}" FontWeight="SemiBold" />
+                  </TextBlock>
+                  <CheckBox IsChecked="{Binding Acknowledged}" Content="{l:T Incoming.Acknowledge}" Margin="0,0,0,12" AutomationProperties.Name="{l:T Incoming.Acknowledge}" />
+                  <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="{l:T Incoming.Receive}" Command="{Binding ReceiveCommand}" />
+                </StackPanel>
+              </StackPanel>
+            </Grid>
+          </Border>
+        </Grid>
+      </c:StatePanel>
+    </DockPanel>
+  </DataTemplate>
+</ResourceDictionary>

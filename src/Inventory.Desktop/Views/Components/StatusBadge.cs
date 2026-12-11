@@ -54,8 +54,8 @@ public sealed class StatusBadge : Control
     /// <summary>Tone of a backend status code (shared with the dashboard and tests).</summary>
     public static Tone ToneOf(string? status) => status switch
     {
-        "POSTED" or "APPROVED" or "ACTIVE" or "CLOSED_SERVICEABLE" or "RECTIFIED" or "RESOLVED" or "COMPLETED" or "SATISFACTORY" or "SERVICEABLE" or "Healthy" or "IN_STORE" => Tone.Success,
-        "SUBMITTED" or "PENDING" or "AWAITING_APPROVAL" or "PENDING_APPROVAL" or "IN_PROGRESS" or "IN_MAINTENANCE" or "UNDER_INVESTIGATION" or "UNDER_MAINTENANCE" or "OUT_ON_DUTY" or "AWAY_FOR_MAINTENANCE" or "OPEN" => Tone.Warning,
+        "POSTED" or "APPROVED" or "ACTIVE" or "CLOSED_SERVICEABLE" or "RECTIFIED" or "RESOLVED" or "COMPLETED" or "SATISFACTORY" or "SERVICEABLE" or "Healthy" or "IN_STORE" or "RECEIVED" => Tone.Success,
+        "SUBMITTED" or "PENDING" or "AWAITING_APPROVAL" or "PENDING_APPROVAL" or "IN_PROGRESS" or "IN_MAINTENANCE" or "UNDER_INVESTIGATION" or "UNDER_MAINTENANCE" or "OUT_ON_DUTY" or "AWAY_FOR_MAINTENANCE" or "OPEN" or "RETURNED" or "IN_TRANSIT" or "DISPATCHED" => Tone.Warning,
         "REJECTED" or "DEFECTIVE" or "UNSERVICEABLE" or "NOT_RECTIFIABLE" or "CLOSED_NOT_RECTIFIABLE" or "DISABLED" or "Unhealthy" => Tone.Danger,
         "DRAFT" => Tone.Info,
         _ => Tone.Neutral,

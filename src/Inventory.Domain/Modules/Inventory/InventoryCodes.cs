@@ -47,5 +47,8 @@ public static class HoldingPresences
     public const string OutOnDuty = "OUT_ON_DUTY";
     public const string AwayForMaintenance = "AWAY_FOR_MAINTENANCE";
 
-    public static IReadOnlyList<string> All { get; } = [InStore, OutOnDuty, AwayForMaintenance];
+    /// <summary>Dispatched from the store and not yet received at the destination: still in the sender's store, ownership and custody unchanged.</summary>
+    public const string InTransit = "IN_TRANSIT";
+
+    public static IReadOnlyList<string> All { get; } = [InStore, OutOnDuty, AwayForMaintenance, InTransit];
 }

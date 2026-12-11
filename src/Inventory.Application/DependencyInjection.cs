@@ -12,6 +12,7 @@ using Inventory.Application.Modules.Personnel;
 using Inventory.Application.Modules.Reconciliation;
 using Inventory.Application.Modules.Reporting;
 using Inventory.Application.Modules.Transactions;
+using Inventory.Application.Modules.Demands;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Inventory.Application;
@@ -53,6 +54,9 @@ public static class DependencyInjection
         services.AddScoped<BackupService>();
         services.AddScoped<ListQueries>();
         services.AddScoped<DetailQueries>();
+        services.AddScoped<DemandService>();
+        services.AddScoped<TechnicalAcceptanceGate>();
+        services.AddScoped<WorkflowQueries>();
 
         // Events up the module stack: approval outcomes and document postings (ADR-02).
         services.AddScoped<IApprovalOutcomeHandler, DocumentApprovalHandler>();
@@ -62,6 +66,9 @@ public static class DependencyInjection
         services.AddScoped<IApprovalOutcomeHandler, DiscrepancyApprovalHandler>();
         services.AddScoped<IDocumentEventHandler, AssignmentDocumentHandler>();
         services.AddScoped<IDocumentEventHandler, DutyReturnDiscrepancyHandler>();
+        services.AddScoped<IApprovalOutcomeHandler, DemandApprovalHandler>();
+        services.AddScoped<IDocumentEventHandler, DemandReceiptHandler>();
+        services.AddScoped<IPostingCheck>(sp => sp.GetRequiredService<TechnicalAcceptanceGate>());
 
         return services;
     }

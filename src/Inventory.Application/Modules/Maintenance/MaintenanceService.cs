@@ -322,7 +322,10 @@ public sealed class MaintenanceService(
                 }
                 else
                 {
-                    unitId = Guid.Empty;
+                    // Other sources: the unit that owns the item now (from the holdings projection), so a unit's own
+                    // maintenance staff can report it; an item with no holding needs installation-wide rights.
+                    var holding = (await transactions.FindHoldingsAsync(new HoldingQuery(item.ItemTypeId, item.Id, null), ct).ConfigureAwait(false)).FirstOrDefault();
+                    unitId = holding?.OwnerUnitId ?? Guid.Empty;
                 }
 
                 if (unitId == Guid.Empty)
@@ -361,7 +364,7 @@ public sealed class MaintenanceService(
         unitOfWork.ExecuteInTransactionAsync(
             async ct =>
             {
-                await access.DemandInstallationWideAsync(PermissionCatalog.MaintenanceRecord, ct).ConfigureAwait(false);
+                await DemandForItemAsync(serializedItemId, ct).ConfigureAwait(false);
                 var user = await access.GetActiveUserIdAsync(ct).ConfigureAwait(false);
                 var item = Guard.Found(await inventory.FindSerializedItemAsync(serializedItemId, ct).ConfigureAwait(false), "Serialized item", serializedItemId);
                 var now = clock.UtcNow;
@@ -390,9 +393,9 @@ public sealed class MaintenanceService(
     /// <summary>Appends an administrative history entry (no technical procedures); an OPEN case becomes IN_PROGRESS.</summary>
     public async Task AddCaseEntryAsync(Guid caseId, DateTime entryAt, Guid? personId, string entryText, CancellationToken cancellationToken)
     {
-        await access.DemandInstallationWideAsync(PermissionCatalog.MaintenanceRecord, cancellationToken).ConfigureAwait(false);
-        var user = await access.GetActiveUserIdAsync(cancellationToken).ConfigureAwait(false);
         var maintenanceCase = Guard.Found(await data.FindCaseAsync(caseId, cancellationToken).ConfigureAwait(false), "Maintenance case", caseId);
+        await DemandForItemAsync(maintenanceCase.SerializedItemId, cancellationToken).ConfigureAwait(false);
+        var user = await access.GetActiveUserIdAsync(cancellationToken).ConfigureAwait(false);
         Guard.Rule(maintenanceCase.StatusCode is CaseStatuses.Open or CaseStatuses.InProgress, "mnt.case.not_open", "Entries can only be added while the case is open.");
         data.Add(new CaseEntry
         {
@@ -408,9 +411,9 @@ public sealed class MaintenanceService(
         unitOfWork.ExecuteInTransactionAsync(
             async ct =>
             {
-                await access.DemandInstallationWideAsync(PermissionCatalog.MaintenanceRecord, ct).ConfigureAwait(false);
-                var user = await access.GetActiveUserIdAsync(ct).ConfigureAwait(false);
                 var maintenanceCase = Guard.Found(await data.FindCaseAsync(caseId, ct).ConfigureAwait(false), "Maintenance case", caseId);
+                await DemandForItemAsync(maintenanceCase.SerializedItemId, ct).ConfigureAwait(false);
+                var user = await access.GetActiveUserIdAsync(ct).ConfigureAwait(false);
                 Guard.Rule(maintenanceCase.StatusCode is CaseStatuses.Open or CaseStatuses.InProgress, "mnt.case.not_open", "The case is not open.");
                 var unitId = await UnitOfItemAsync(maintenanceCase.SerializedItemId, ct).ConfigureAwait(false);
                 var request = await approvals.SubmitAsync(
@@ -428,8 +431,8 @@ public sealed class MaintenanceService(
     /// <summary>Closes a case as not rectifiable: the item becomes UNSERVICEABLE and its defects NOT_RECTIFIABLE.</summary>
     public async Task CloseNotRectifiableAsync(Guid caseId, string outcomeRemarks, CancellationToken cancellationToken)
     {
-        await access.DemandInstallationWideAsync(PermissionCatalog.MaintenanceRecord, cancellationToken).ConfigureAwait(false);
         var maintenanceCase = Guard.Found(await data.FindCaseAsync(caseId, cancellationToken).ConfigureAwait(false), "Maintenance case", caseId);
+        await DemandForItemAsync(maintenanceCase.SerializedItemId, cancellationToken).ConfigureAwait(false);
         Guard.Rule(maintenanceCase.StatusCode is CaseStatuses.Open or CaseStatuses.InProgress, "mnt.case.not_open", "The case is not open.");
         maintenanceCase.StatusCode = CaseStatuses.ClosedNotRectifiable;
         maintenanceCase.ClosedAt = clock.UtcNow;
@@ -439,6 +442,20 @@ public sealed class MaintenanceService(
     }
 
     /// <summary>Scope of an item for approval: the owner unit of its current holding.</summary>
+    /// <summary>Maintenance rights on the unit that owns the item now; installation-wide when the item is held nowhere.</summary>
+    private async Task DemandForItemAsync(Guid serializedItemId, CancellationToken cancellationToken)
+    {
+        var item = Guard.Found(await inventory.FindSerializedItemAsync(serializedItemId, cancellationToken).ConfigureAwait(false), "Serialized item", serializedItemId);
+        var holding = (await transactions.FindHoldingsAsync(new HoldingQuery(item.ItemTypeId, serializedItemId, null), cancellationToken).ConfigureAwait(false)).FirstOrDefault();
+        if (holding is null)
+        {
+            await access.DemandInstallationWideAsync(PermissionCatalog.MaintenanceRecord, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        await access.DemandAsync(PermissionCatalog.MaintenanceRecord, holding.OwnerUnitId, cancellationToken).ConfigureAwait(false);
+    }
+
     private async Task<Guid> UnitOfItemAsync(Guid serializedItemId, CancellationToken cancellationToken)
     {
         var item = await inventory.FindSerializedItemAsync(serializedItemId, cancellationToken).ConfigureAwait(false);

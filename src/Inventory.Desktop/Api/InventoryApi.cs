@@ -186,6 +186,45 @@ public sealed class InventoryApi(ApiClient client)
     // ---- Session profile and detail routes ----
     public Task<SessionProfile> MeAsync(CancellationToken ct) => client.GetAsync<SessionProfile>("api/session/me", ct);
 
+    /// <summary>Selects one of the user's own profile grants (or none); the API re-evaluates permissions from the next request.</summary>
+    public Task SwitchProfileAsync(Guid? userRoleId, CancellationToken ct) => client.PutAsync("api/session/profile", new ProfileSwitchRequest(userRoleId), ct);
+
+    // ---- Demands, dispatch and workflow guidance ----
+    public Task<Page<DemandListItem>> DemandsAsync(Guid unitId, string? status, CancellationToken ct) =>
+        client.GetAsync<Page<DemandListItem>>($"api/demands?unitId={Id(unitId)}&take=200" + (status is null ? string.Empty : $"&status={Uri.EscapeDataString(status)}"), ct);
+
+    public Task<DemandDetail> DemandAsync(Guid id, CancellationToken ct) => client.GetAsync<DemandDetail>($"api/demands/{Id(id)}", ct);
+
+    public Task<DemandCreated> CreateDemandAsync(CreateDemand command, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<DemandCreated>("api/demands", command, ct, idempotencyKey);
+
+    public Task UpdateDemandAsync(Guid id, UpdateDemand command, CancellationToken ct) => client.PutAsync($"api/demands/{Id(id)}", command, ct);
+
+    public Task<DemandSubmitted> SubmitDemandAsync(Guid id, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<DemandSubmitted>($"api/demands/{Id(id)}/submit", null, ct, idempotencyKey);
+
+    public Task CancelDemandAsync(Guid id, string reason, CancellationToken ct) => client.PostAsync($"api/demands/{Id(id)}/cancel", new ReasonRequest(reason), ct);
+
+    public Task LinkDispatchAsync(Guid demandId, Guid dispatchDocumentId, CancellationToken ct) =>
+        client.PostAsync($"api/demands/{Id(demandId)}/dispatches", new DispatchLinkRequest(dispatchDocumentId), ct);
+
+    public Task<DocumentCreated> CreateDispatchReceiptAsync(CreateDispatchReceipt command, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<DocumentCreated>("api/documents/dispatch-receipts", command, ct, idempotencyKey);
+
+    public Task AcknowledgeReceiptAsync(Guid documentId, CancellationToken ct) => client.PostAsync($"api/documents/{Id(documentId)}/acknowledge", null, ct);
+
+    public Task<WorkflowGuidance> GuidanceAsync(string subjectType, Guid subjectId, CancellationToken ct) =>
+        client.GetAsync<WorkflowGuidance>($"api/workflow/guidance?subjectType={Uri.EscapeDataString(subjectType)}&subjectId={Id(subjectId)}", ct);
+
+    /// <summary>Whether the signed-in user can decide the current step now, under the active profile.</summary>
+    public Task<StepEligibility> EligibilityAsync(Guid requestId, CancellationToken ct) => client.GetAsync<StepEligibility>($"api/approvals/{Id(requestId)}/eligibility", ct);
+
+    public Task<IReadOnlyList<WorkTask>> TasksAsync(CancellationToken ct) => client.GetAsync<IReadOnlyList<WorkTask>>("api/workflow/tasks", ct);
+
+    /// <summary>Decision with an explicit code: APPROVED, REJECTED or RETURNED (return for correction).</summary>
+    public Task<CodeResponse> DecideAsync(Guid requestId, string decision, string? remarks, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<CodeResponse>($"api/approvals/{Id(requestId)}/decision", new DecisionRequest(decision == "APPROVED", remarks, decision), ct, idempotencyKey);
+
     public Task<IReadOnlyList<TeamListItem>> TeamsAsync(Guid unitId, CancellationToken ct) => client.GetAsync<IReadOnlyList<TeamListItem>>($"api/personnel/teams?unitId={Id(unitId)}", ct);
 
     public Task<IReadOnlyList<AssignmentLineView>> AssignmentLinesAsync(Guid assignmentId, CancellationToken ct) =>

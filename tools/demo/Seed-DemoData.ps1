@@ -65,29 +65,47 @@ if (-not $status.setupPending) { throw 'This database is already set up. Use an 
 $setupToken = (Get-Content (Join-Path $DataFolder 'setup-token.txt') -Raw).Trim()
 $today = (Get-Date).Date
 $setup = Invoke-Api POST 'api/setup' @{
-    setupToken = $setupToken; rootLevelCode = 'BN'; rootLevelName = 'Battalion'; rootUnitCode = 'DEMO-BN'; rootUnitName = 'Demonstration Battalion'
+    setupToken = $setupToken; rootLevelCode = 'BDE'; rootLevelName = 'Brigade'; rootUnitCode = 'DEMO-BDE'; rootUnitName = 'Demonstration Brigade'
     administratorUsername = 'admin'; administratorDisplayName = 'System Administrator (Demo)'; administratorPassword = 'Demo-Admin-2026'
     accountingStartDate = $today.AddDays(-60).ToString('yyyy-MM-dd'); firstPeriodEndDate = $today.AddDays(120).ToString('yyyy-MM-dd')
 } -Anonymous
-$root = $setup.rootUnitId
+$brigade = $setup.rootUnitId
 Write-Host '  setup complete'
 
 Connect-As 'admin' 'Demo-Admin-2026' | Out-Null
 
 # ---------------------------------------------------------------- organization
+# Brigade (installation top) > 3 battalions > 6 companies > 3 platoons: the current demonstration configuration only;
+# levels, rules and counts are ordinary organization data an administrator changes, not limits in the database.
 $levels = Invoke-Api GET 'api/organization/level-types'
-$bnLevel = ($levels | Where-Object levelCode -eq 'BN').id
-$coyLevel = (Invoke-Api POST 'api/organization/level-types' @{ levelCode = 'COY'; name = 'Company'; nameLocal = 'कंपनी'; rankOrder = 2 }).id
+$bdeLevel = ($levels | Where-Object levelCode -eq 'BDE').id
+$bnLevel = (Invoke-Api POST 'api/organization/level-types' @{ levelCode = 'BN'; name = 'Battalion'; nameLocal = 'बटालियन'; rankOrder = 2 }).id
+$coyLevel = (Invoke-Api POST 'api/organization/level-types' @{ levelCode = 'COY'; name = 'Company'; nameLocal = 'कंपनी'; rankOrder = 3 }).id
+$plLevel = (Invoke-Api POST 'api/organization/level-types' @{ levelCode = 'PL'; name = 'Platoon'; nameLocal = 'प्लाटून'; rankOrder = 4 }).id
+Invoke-Api POST 'api/organization/level-rules' @{ parentLevelTypeId = $bdeLevel; childLevelTypeId = $bnLevel } | Out-Null
 Invoke-Api POST 'api/organization/level-rules' @{ parentLevelTypeId = $bnLevel; childLevelTypeId = $coyLevel } | Out-Null
+Invoke-Api POST 'api/organization/level-rules' @{ parentLevelTypeId = $coyLevel; childLevelTypeId = $plLevel } | Out-Null
+function Add-Unit($level, $parent, $code, $name, $short) { (Invoke-Api POST 'api/organization/units' @{ levelTypeId = $level; parentUnitId = $parent; unitCode = $code; name = $name; shortName = $short }).id }
+$root = Add-Unit $bnLevel $brigade 'DEMO-BN' 'Demonstration Battalion' '1 Bn'
 $aCoy = (Invoke-Api POST 'api/organization/units' @{ levelTypeId = $coyLevel; parentUnitId = $root; unitCode = 'DEMO-A'; name = 'Alpha Company'; shortName = 'A Coy'; nameLocal = 'अल्फा कंपनी' }).id
 $bCoy = (Invoke-Api POST 'api/organization/units' @{ levelTypeId = $coyLevel; parentUnitId = $root; unitCode = 'DEMO-B'; name = 'Bravo Company'; shortName = 'B Coy'; nameLocal = 'ब्रावो कंपनी' }).id
+$companyNames = 'Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot'
+$battalions = @(, @($root, 'DEMO-BN', '1 Bn'))
+foreach ($n in 2..3) { $battalions += ,@((Add-Unit $bnLevel $brigade "DEMO-BN$n" "Demonstration Battalion $n" "$n Bn"), "DEMO-BN$n", "$n Bn") }
+foreach ($bn in $battalions) {
+    foreach ($i in 0..5) {
+        $code = "$($bn[1])-$($companyNames[$i][0])"
+        $coy = if ($bn[0] -eq $root -and $i -eq 0) { $aCoy } elseif ($bn[0] -eq $root -and $i -eq 1) { $bCoy } else { Add-Unit $coyLevel $bn[0] $code "$($companyNames[$i]) Company, $($bn[2])" "$($companyNames[$i][0]) Coy" }
+        foreach ($p in 1..3) { Add-Unit $plLevel $coy "$code-P$p" "No $p Platoon" "$p Pl" | Out-Null }
+    }
+}
 $locMain = (Invoke-Api POST 'api/organization/locations' @{ locationCode = 'BLDG-01'; name = 'Main Store Building'; responsibleUnitId = $root }).id
 $locA = (Invoke-Api POST 'api/organization/locations' @{ locationCode = 'BLDG-07'; name = 'Alpha Company Lines'; responsibleUnitId = $aCoy }).id
 $qm = (Invoke-Api POST 'api/organization/appointments' @{ unitId = $root; appointmentCode = 'QM'; title = 'Quartermaster'; titleLocal = 'क्वार्टरमास्टर' }).id
 $cqms = (Invoke-Api POST 'api/organization/appointments' @{ unitId = $aCoy; appointmentCode = 'CQMS'; title = 'Company Quartermaster' }).id
 $mainStore = (Invoke-Api POST 'api/organization/stores' @{ storeCode = 'BN-MAIN'; name = 'Battalion Main Store'; unitId = $root; locationId = $locMain; custodianAppointmentId = $qm }).id
 $aStore = (Invoke-Api POST 'api/organization/stores' @{ storeCode = 'A-COY'; name = 'Alpha Company Store'; unitId = $aCoy; locationId = $locA; custodianAppointmentId = $cqms }).id
-Write-Host '  organization: battalion, 2 companies, 2 stores'
+Write-Host '  organization: brigade, 3 battalions, 18 companies, 54 platoons, 2 stores'
 
 # ---------------------------------------------------------------- lookup values
 function Add-Value($list, $code, $name, $local, $order) { (Invoke-Api POST 'api/admin/lookup-values' @{ listCode = $list; valueCode = $code; name = $name; nameLocal = $local; sortOrder = $order }).id }
@@ -158,7 +176,7 @@ $storekeeper = (Invoke-Api POST 'api/roles' @{ roleCode = 'STOREKEEPER'; name = 
 foreach ($perm in 'trx.document.create', 'trx.document.post', 'inv.stock.view', 'asg.manage', 'per.manage', 'mnt.record', 'rec.record', 'rpt.generate') {
     Invoke-Api POST "api/roles/$storekeeper/permissions" @{ permissionCode = $perm } | Out-Null
 }
-$quartermaster = (Invoke-Api POST 'api/roles' @{ roleCode = 'QUARTERMASTER'; name = 'Quartermaster'; description = 'Checks and approves; oversight and reports (demo role)' }).id
+$quartermaster = (Invoke-Api POST 'api/roles' @{ roleCode = 'DEMO_QM_GENERAL'; name = 'Quartermaster (general role)'; description = 'Checks and approves; oversight and reports (demo role, no portal)' }).id
 foreach ($perm in 'apr.decide', 'inv.stock.view', 'per.manage', 'mnt.record', 'rec.record', 'rpt.generate', 'trx.period.manage') {
     Invoke-Api POST "api/roles/$quartermaster/permissions" @{ permissionCode = $perm } | Out-Null
 }
@@ -243,6 +261,7 @@ $draft = Invoke-Api POST 'api/documents' @{ documentKindCode = 'RECEIPT'; unitId
 Write-Host "  waiting: $($pendingIssue.documentNumber), $($pendingReceipt.documentNumber) for approval; $($draft.documentNumber) draft"
 
 # ---------------------------------------------------------------- maintenance
+# Defects are scoped by the unit that owns the item; repair cases still need installation-wide maintenance rights.
 $defect1 = (Invoke-Api POST 'api/maintenance/defects' @{ serializedItemId = $binoSerials[3]; description = 'Left eyepiece fogged; image not clear at distance.'; detectedAt = (When 26); sourceCode = 'OTHER'; reportedByPersonId = $people['Imran Shaikh (Demo)'] }).id
 Invoke-Api POST 'api/maintenance/defects' @{ serializedItemId = $radioSerials[2]; description = 'Battery contacts corroded; set does not power on.'; detectedAt = (When 12); sourceCode = 'OTHER' } | Out-Null
 $case = (Invoke-Api POST 'api/maintenance/cases' @{ serializedItemId = $binoSerials[3]; defectIds = @($defect1) }).id
@@ -250,11 +269,77 @@ Invoke-Api POST "api/maintenance/cases/$case/entries" @{ entryAt = (When 10); en
 Write-Host '  maintenance: 2 defects, 1 repair case'
 
 # ---------------------------------------------------------------- stock check with a difference
+Connect-As 'store.clerk' 'Demo-Clerk-2026' | Out-Null
 $verification = (Invoke-Api POST 'api/reconciliation/verifications' @{ unitId = $root; storeId = $mainStore; startedAt = (When 6); sourceReference = 'Board of officers DEMO/3'; remarks = 'Monthly check' }).id
 Invoke-Api POST "api/reconciliation/verifications/$verification/counts" @{ itemTypeId = $torch; countedQuantity = 56; remarks = 'Counted twice' } | Out-Null
 Invoke-Api POST "api/reconciliation/verifications/$verification/counts" @{ itemTypeId = $helmet; countedQuantity = 118 } | Out-Null
 $found = Invoke-Api POST "api/reconciliation/verifications/$verification/complete"
 Write-Host "  stock check: completed, $(@($found).Count) difference(s) recorded"
+
+# ---------------------------------------------------------------- portals, profiles and a demand in its chain
+# Provisional portal profiles are seeded by the installation (pending unit confirmation); the demo only
+# grants them to fictitious accounts. Every account holds its own profiles; nobody can select another's.
+Connect-As 'admin' 'Demo-Admin-2026' | Out-Null
+$roleIds = @{}; foreach ($r in (Invoke-Api GET 'api/roles?take=200').items) { $roleIds[$r.roleCode] = $r.id }
+$profiles = @(
+    @('bde.auth', 'Brigade Authorising Officer (Demo)', 'BDE_AUTHORITY', $brigade),
+    @('bn.co', 'Commanding Officer (Demo)', 'BN_CO', $root),
+    @('bn.2ic', 'Second-in-Command (Demo)', 'BN_2IC', $root),
+    @('bn.adjt', 'Adjutant (Demo)', 'BN_ADJUTANT', $root),
+    @('bn.sm', 'Subedar Major (Demo)', 'BN_SUB_MAJOR', $root),
+    @('armourer', 'Armourer (Demo)', 'ARMOURER', $root),
+    @('coy.cdr', 'Company Commander A Coy (Demo)', 'COY_COMMANDER', $aCoy),
+    @('coy.nco', 'Company NCO A Coy (Demo)', 'COY_NCO', $aCoy),
+    @('coy.hav', 'Havildar A Coy (Demo)', 'COY_HAVILDAR', $aCoy),
+    @('coy.jco', 'Company JCO A Coy (Demo)', 'COY_JCO', $aCoy),
+    @('kote.co', 'Battalion CO, Kote (Demo)', 'KOTE_CO', $root),
+    @('kote.nco', 'Battalion NCO, Kote (Demo)', 'KOTE_NCO', $root))
+foreach ($p in $profiles) {
+    $id = (Invoke-Api POST 'api/users' @{ username = $p[0]; displayName = $p[1]; initialPassword = 'Temp-Portal-2026' }).id
+    Invoke-Api POST 'api/role-grants' @{ userId = $id; roleId = $roleIds[$p[2]]; scopeUnitId = $p[3]; includeSubunits = $true; validFrom = $from } | Out-Null
+}
+# The QM officer also holds the Quartermaster portal profile, and the Kote JCO profile, to show profile switching.
+Invoke-Api POST 'api/role-grants' @{ userId = $qmUser; roleId = $roleIds['QUARTERMASTER']; scopeUnitId = $root; includeSubunits = $true; validFrom = $from } | Out-Null
+Invoke-Api POST 'api/role-grants' @{ userId = $qmUser; roleId = $roleIds['KOTE_JCO']; scopeUnitId = $root; includeSubunits = $true; validFrom = $from } | Out-Null
+function Use-Profile([string] $RoleCode) {
+    $grant = (Invoke-Api GET 'api/session/me').grants | Where-Object roleCode -eq $RoleCode | Select-Object -First 1
+    Invoke-Api PUT 'api/session/profile' @{ userRoleId = $grant.userRoleId } | Out-Null
+}
+foreach ($p in $profiles) { Connect-As $p[0] 'Temp-Portal-2026' 'Demo-Portal-2026' | Out-Null }
+Connect-As 'coy.hav' 'Demo-Portal-2026' | Out-Null; Use-Profile 'COY_HAVILDAR'
+$demand = Invoke-Api POST 'api/demands' @{ unitId = $aCoy; purpose = 'Replacement of worn helmets and jackets (Demo)'; requiredBy = $today.AddDays(14).ToString('yyyy-MM-dd')
+    lines = @(@{ itemTypeId = $helmet; quantity = 12 }, @{ itemTypeId = $jacket; quantity = 6 }) }
+$sent = Invoke-Api POST "api/demands/$($demand.demandId)/submit"
+Connect-As 'coy.cdr' 'Demo-Portal-2026' | Out-Null; Use-Profile 'COY_COMMANDER'
+Invoke-Api POST "api/approvals/$($sent.approvalRequestId)/decision" @{ approve = $true; decision = 'APPROVED'; remarks = 'Requirement confirmed (Demo)' } | Out-Null
+Connect-As 'coy.hav' 'Demo-Portal-2026' | Out-Null; Use-Profile 'COY_HAVILDAR'
+$draftDemand = Invoke-Api POST 'api/demands' @{ unitId = $aCoy; purpose = 'Torch batteries for night duty (Demo)'; lines = @(@{ itemTypeId = $torch; quantity = 10 }) }
+Write-Host "  portals: $($profiles.Count) profile accounts (password Demo-Portal-2026); demand $($demand.demandNumber) waiting for QM verification, $($draftDemand.demandNumber) draft"
+
+# A dispatch in transit from the battalion store to A Coy (received by the Company NCO).
+Connect-As 'store.clerk' 'Demo-Clerk-2026' | Out-Null
+$dispatch = Invoke-Api POST 'api/documents' @{ documentKindCode = 'TRANSFER'; unitId = $root; effectiveAt = (When 2); fromStoreId = $mainStore; toStoreId = $aStore
+    presenceCode = 'IN_TRANSIT'; authorityReference = 'DEMO/DISPATCH/1'; lines = @(@{ itemTypeId = $helmet; quantity = 5 }) }
+$dispatchSent = Submit-Doc $dispatch.documentId
+if ($dispatchSent.approvalRequestId) {
+    # The seeded rules send transfers to the APPROVER role; the QM officer decides it under the general role (no profile selected).
+    Connect-As 'qm.officer' 'Demo-QM-2026' | Out-Null
+    Invoke-Api POST "api/approvals/$($dispatchSent.approvalRequestId)/decision" @{ approve = $true; remarks = 'Dispatch authorised (Demo)' } | Out-Null
+}
+Write-Host "  dispatch: $($dispatch.documentNumber) in transit to Alpha Company Store"
+
+# Onward distribution inside the battalion (PROVISIONAL, pending unit confirmation): transfers are verified by the
+# Kote JCO and authorised by the Kote CO; receipts into A Coy are checked by the Company JCO. Technical acceptance
+# stays a separate gate (Armourer inspection). Administrators change or end these rules on the Approval rules screen.
+Connect-As 'admin' 'Demo-Admin-2026' | Out-Null
+$ruleFrom = $today.ToString('yyyy-MM-dd')
+Invoke-Api POST 'api/approvals/rules' @{ actionCode = 'TRX.TRANSFER'; scopeUnitId = $root; includeSubunits = $true; requiresApproval = $true; effectiveFrom = $ruleFrom
+    remarks = 'Onward distribution - provisional, pending unit confirmation'
+    steps = @(@{ requiredRoleId = $roleIds['KOTE_JCO']; stepActionCode = 'VERIFY' }, @{ requiredRoleId = $roleIds['KOTE_CO']; stepActionCode = 'AUTHORISE' }) } | Out-Null
+Invoke-Api POST 'api/approvals/rules' @{ actionCode = 'TRX.RECEIPT'; scopeUnitId = $aCoy; includeSubunits = $true; requiresApproval = $true; effectiveFrom = $ruleFrom
+    remarks = 'Company-level check of receipts - provisional, pending unit confirmation'
+    steps = @(@{ requiredRoleId = $roleIds['COY_JCO']; stepActionCode = 'VERIFY' }) } | Out-Null
+Write-Host '  rules: provisional onward-distribution and company receipt-check rules (pending unit confirmation)'
 
 # ---------------------------------------------------------------- a report
 Connect-As 'qm.officer' 'Demo-QM-2026' | Out-Null

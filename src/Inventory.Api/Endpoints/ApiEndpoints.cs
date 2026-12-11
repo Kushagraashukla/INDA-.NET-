@@ -3,6 +3,7 @@ using Inventory.Application.Installation;
 using Inventory.Application.Modules.Administration;
 using Inventory.Application.Modules.Approvals;
 using Inventory.Application.Modules.Assignments;
+using Inventory.Application.Modules.Demands;
 using Inventory.Application.Modules.Identity;
 using Inventory.Application.Modules.Inventory;
 using Inventory.Application.Modules.Maintenance;
@@ -63,7 +64,12 @@ internal sealed record NextPeriodRequest(Guid UnitId);
 
 internal sealed record ReturnRequest(DateTime EffectiveAt, IReadOnlyList<ReturnLineInput> Lines);
 
-internal sealed record DecisionRequest(bool Approve, string? Remarks);
+/// <summary><see cref="Decision"/> (APPROVED, REJECTED or RETURNED) takes precedence over <see cref="Approve"/> when given.</summary>
+internal sealed record DecisionRequest(bool Approve, string? Remarks, string? Decision = null);
+
+internal sealed record DispatchLinkRequest(Guid DispatchDocumentId);
+
+internal sealed record DemandListQuery(Guid UnitId, string? Status, int? Skip, int? Take);
 
 internal sealed record InspectionTypeRequest(string TypeCode, string Name, int? FrequencyMonths);
 
@@ -301,6 +307,12 @@ internal static class ApiEndpoints
             return Results.NoContent();
         });
         docs.MapPost("/{id:guid}/submit", (Guid id, DocumentService s, CancellationToken ct) => s.SubmitAsync(id, ct));
+        docs.MapPost("/dispatch-receipts", (CreateDispatchReceipt cmd, DocumentService s, CancellationToken ct) => s.CreateDispatchReceiptAsync(cmd, ct));
+        docs.MapPost("/{id:guid}/acknowledge", async (Guid id, DocumentService s, CancellationToken ct) =>
+        {
+            await s.AcknowledgeReceiptAsync(id, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
         docs.MapPost("/{id:guid}/revise", async (Guid id, DocumentService s, CancellationToken ct) =>
         {
             await s.ReviseAsync(id, ct).ConfigureAwait(false);
@@ -335,11 +347,40 @@ internal static class ApiEndpoints
         var apr = api.MapGroup("/approvals").WithTags("Approvals");
         apr.MapGet("/", ([AsParameters] ListQuery q, ListQueries s, CancellationToken ct) => s.ApprovalRequestsAsync(q.Filter, q.Page, ct));
         apr.MapPost("/{id:guid}/decision", async (Guid id, DecisionRequest r, ApprovalService s, CancellationToken ct) =>
-            Results.Ok(new CodeResponse(await s.DecideAsync(id, r.Approve, r.Remarks, ct).ConfigureAwait(false))));
+            Results.Ok(new CodeResponse(await (r.Decision is { Length: > 0 } decision
+                ? s.DecideAsync(id, decision, r.Remarks, ct)
+                : s.DecideAsync(id, r.Approve, r.Remarks, ct)).ConfigureAwait(false))));
         apr.MapGet("/{id:guid}/eligible-approvers", (Guid id, ApprovalService s, CancellationToken ct) => s.GetEligibleApproversAsync(id, ct));
         apr.MapGet("/{id:guid}", (Guid id, DetailQueries s, CancellationToken ct) => s.ApprovalRequestAsync(id, ct));
         apr.MapGet("/rules", (DetailQueries s, CancellationToken ct) => s.ApprovalRulesAsync(ct));
         apr.MapPost("/rules", async (CreateApprovalRule cmd, ApprovalService s, CancellationToken ct) => Id(await s.CreateRuleAsync(cmd, ct).ConfigureAwait(false)));
+        apr.MapGet("/{id:guid}/eligibility", (Guid id, ApprovalService s, CancellationToken ct) => s.CheckEligibilityAsync(id, ct));
+
+        var dmd = api.MapGroup("/demands").WithTags("Demands");
+        dmd.MapGet("/", ([AsParameters] DemandListQuery q, WorkflowQueries s, CancellationToken ct) =>
+            s.DemandsAsync(q.UnitId, q.Status, new PageRequest(q.Skip ?? 0, q.Take ?? PageRequest.DefaultTake), ct));
+        dmd.MapGet("/{id:guid}", (Guid id, WorkflowQueries s, CancellationToken ct) => s.DemandAsync(id, ct));
+        dmd.MapPost("/", (CreateDemand cmd, DemandService s, CancellationToken ct) => s.CreateAsync(cmd, ct));
+        dmd.MapPut("/{id:guid}", async (Guid id, UpdateDemand cmd, DemandService s, CancellationToken ct) =>
+        {
+            await s.UpdateAsync(id, cmd, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        dmd.MapPost("/{id:guid}/submit", (Guid id, DemandService s, CancellationToken ct) => s.SubmitAsync(id, ct));
+        dmd.MapPost("/{id:guid}/cancel", async (Guid id, ReasonRequest r, DemandService s, CancellationToken ct) =>
+        {
+            await s.CancelAsync(id, r.Reason, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        dmd.MapPost("/{id:guid}/dispatches", async (Guid id, DispatchLinkRequest r, DemandService s, CancellationToken ct) =>
+        {
+            await s.RecordDispatchAsync(id, r.DispatchDocumentId, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+
+        var wf = api.MapGroup("/workflow").WithTags("Workflow");
+        wf.MapGet("/guidance", (string subjectType, Guid subjectId, WorkflowQueries s, CancellationToken ct) => s.GuidanceAsync(subjectType, subjectId, ct));
+        wf.MapGet("/tasks", (WorkflowQueries s, CancellationToken ct) => s.TasksAsync(ct));
     }
 
     private static void MapMaintenance(RouteGroupBuilder api)

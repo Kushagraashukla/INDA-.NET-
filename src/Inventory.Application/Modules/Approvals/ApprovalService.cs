@@ -41,6 +41,10 @@ public sealed partial class ApprovalService(
             command.Steps.All(s => (s.RequiredRoleId is null) != (s.RequiredAppointmentId is null)),
             "apr.rule.step_requirement",
             "Each step requires either a role or an appointment.");
+        Guard.Rule(
+            command.Steps.All(s => StepActions.All.Contains(s.StepActionCode)),
+            "apr.rule.step_action",
+            "Each step action must be one of " + string.Join(", ", StepActions.All) + ".");
 
         // Rules are not edited once used: the open rule of the same action and scope ends the day before.
         foreach (var open in (await data.GetRulesAsync(actionCode, cancellationToken).ConfigureAwait(false))
@@ -69,6 +73,7 @@ public sealed partial class ApprovalService(
                 RequiredRoleId = step.RequiredRoleId,
                 RequiredAppointmentId = step.RequiredAppointmentId,
                 AllowPriorStepApprover = step.AllowPriorStepApprover,
+                StepActionCode = step.StepActionCode,
             });
         }
 
@@ -108,7 +113,7 @@ public sealed partial class ApprovalService(
             return new ApprovalResolution(
                 best.Id,
                 best.RequiresApproval,
-                [.. steps.OrderBy(s => s.StepNo).Select(s => new ApprovalStepInput(s.RequiredRoleId, s.RequiredAppointmentId, s.AllowPriorStepApprover))]);
+                [.. steps.OrderBy(s => s.StepNo).Select(s => new ApprovalStepInput(s.RequiredRoleId, s.RequiredAppointmentId, s.AllowPriorStepApprover, s.StepActionCode))]);
         }
 
         var whenNoRule = await administration.GetTextAsync(SettingKeys.ApprovalDefaultWhenNoRule, SettingKeys.ApprovalDefaultWhenNoRuleSeed, cancellationToken)
@@ -161,6 +166,7 @@ public sealed partial class ApprovalService(
                 RequiredRoleId = step.RequiredRoleId,
                 RequiredAppointmentId = step.RequiredAppointmentId,
                 AllowPriorStepApprover = step.AllowPriorStepApprover,
+                StepActionCode = step.StepActionCode,
             });
         }
 
@@ -169,6 +175,15 @@ public sealed partial class ApprovalService(
 
     /// <summary>Approves or rejects the current step as the signed-in user (§8.2 steps 4–5).</summary>
     public Task<string> DecideAsync(Guid requestId, bool approve, string? remarks, CancellationToken cancellationToken) =>
+        DecideAsync(requestId, approve ? ApprovalDecisions.Approved : ApprovalDecisions.Rejected, remarks, cancellationToken);
+
+    /// <summary>
+    /// Decides the current step as the signed-in user: <c>APPROVED</c> moves to the next step (or
+    /// completes the request), <c>REJECTED</c> ends it, <c>RETURNED</c> ends it and sends the subject
+    /// back to its maker for correction. Rejections and returns need a reason. A user who holds the
+    /// required role only under a profile that is not active cannot decide (segregation of profiles).
+    /// </summary>
+    public Task<string> DecideAsync(Guid requestId, string decisionCode, string? remarks, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteInTransactionAsync(
             async ct =>
             {
@@ -189,11 +204,14 @@ public sealed partial class ApprovalService(
                     throw new AccessDeniedException(PermissionCatalog.ApprovalDecide);
                 }
 
+                var decision = Guard.Required(decisionCode, "Decision").ToUpperInvariant();
+                Guard.Rule(ApprovalDecisions.All.Contains(decision), "apr.decision.unknown", "The decision must be APPROVED, REJECTED or RETURNED.");
+                var approve = decision == ApprovalDecisions.Approved;
                 var reason = Guard.Optional(remarks);
-                Guard.Rule(approve || reason is not null, "apr.reject.reason", "A rejection needs a reason.");
+                Guard.Rule(approve || reason is not null, "apr.reject.reason", "A rejection or return needs a reason.");
 
                 var now = clock.UtcNow;
-                step.DecisionCode = approve ? ApprovalDecisions.Approved : ApprovalDecisions.Rejected;
+                step.DecisionCode = decision;
                 step.DecidedByUserId = checker;
                 step.DecidedAt = now;
                 step.ActingAppointmentId = actingAppointmentId;
@@ -211,7 +229,12 @@ public sealed partial class ApprovalService(
                 {
                     foreach (var handler in handlers.Where(h => h.SubjectType == request.SubjectType))
                     {
-                        await (approve ? handler.OnApprovedAsync(request, ct) : handler.OnRejectedAsync(request, ct)).ConfigureAwait(false);
+                        await (decision switch
+                        {
+                            ApprovalDecisions.Approved => handler.OnApprovedAsync(request, ct),
+                            ApprovalDecisions.Returned => handler.OnReturnedAsync(request, ct),
+                            _ => handler.OnRejectedAsync(request, ct),
+                        }).ConfigureAwait(false);
                     }
 
                     await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
@@ -243,10 +266,87 @@ public sealed partial class ApprovalService(
         return [.. candidates.Where(u => !excluded.Contains(u)).Distinct()];
     }
 
+    /// <summary>
+    /// Can the signed-in user decide the current step now, and if not, why (maker, earlier approver,
+    /// profile not active, no authority)? Read-only; used for next-step guidance.
+    /// </summary>
+    public async Task<StepEligibility> CheckEligibilityAsync(Guid requestId, CancellationToken cancellationToken)
+    {
+        var userId = await access.GetActiveUserIdAsync(cancellationToken).ConfigureAwait(false);
+        var request = Guard.Found(await data.FindRequestAsync(requestId, cancellationToken).ConfigureAwait(false), "Approval request", requestId);
+        if (request.StatusCode != ApprovalRequestStatuses.Pending)
+        {
+            return new StepEligibility(false, null, "apr.request.decided");
+        }
+
+        if (request.MakerUserId == userId)
+        {
+            return new StepEligibility(false, null, "apr.maker_checker");
+        }
+
+        var steps = await data.GetRequestStepsTrackedAsync(requestId, cancellationToken).ConfigureAwait(false);
+        var step = steps.First(s => s.DecisionCode is null);
+
+        // Only approvers of the request's unit (or its maker, above) may learn about it; a holder of the
+        // step's role under another of their own profiles is told to switch, and nothing more.
+        try
+        {
+            await access.DemandAsync(PermissionCatalog.ApprovalDecide, request.ScopeUnitId, cancellationToken).ConfigureAwait(false);
+        }
+        catch (AccessDeniedException)
+        {
+            var switchTo = step.RequiredRoleId is { } stepRole
+                ? (await CoveringGrantsAsync(stepRole, request.ScopeUnitId, cancellationToken).ConfigureAwait(false)).FirstOrDefault(g => g.UserId == userId && g.PortalCode is not null)
+                : null;
+            if (switchTo is null)
+            {
+                throw;
+            }
+
+            return new StepEligibility(false, switchTo.UserRoleId, "idn.profile.switch_required");
+        }
+
+        if (!step.AllowPriorStepApprover && steps.Any(s => s.StepNo < step.StepNo && s.DecidedByUserId == userId))
+        {
+            return new StepEligibility(false, null, "apr.distinct_approvers");
+        }
+
+        if ((await IsEligibleAsync(step, request.ScopeUnitId, userId, cancellationToken).ConfigureAwait(false)).Eligible)
+        {
+            return new StepEligibility(true, null, null);
+        }
+
+        var other = step.RequiredRoleId is null
+            ? null
+            : (await CoveringGrantsAsync(step.RequiredRoleId.Value, request.ScopeUnitId, cancellationToken).ConfigureAwait(false))
+                .FirstOrDefault(g => g.UserId == userId && g.PortalCode is not null);
+        return other is null
+            ? new StepEligibility(false, null, "apr.not_eligible")
+            : new StepEligibility(false, other.UserRoleId, "idn.profile.switch_required");
+    }
+
     private async Task<(bool Eligible, Guid? ActingAppointmentId)> IsEligibleAsync(ApprovalRequestStep step, Guid scopeUnitId, Guid userId, CancellationToken cancellationToken)
     {
-        var candidates = await CandidatesAsync(step, scopeUnitId, cancellationToken).ConfigureAwait(false);
-        return candidates.Contains(userId) ? (true, step.RequiredAppointmentId) : (false, null);
+        if (step.RequiredAppointmentId is not null)
+        {
+            var holders = await CandidatesAsync(step, scopeUnitId, cancellationToken).ConfigureAwait(false);
+            return holders.Contains(userId) ? (true, step.RequiredAppointmentId) : (false, null);
+        }
+
+        // A role step counts only through a grant the API applies now: the active profile, or a
+        // general (portal-less) role while no profile is active.
+        var active = access.ActiveUserRoleId;
+        var grants = await CoveringGrantsAsync(step.RequiredRoleId!.Value, scopeUnitId, cancellationToken).ConfigureAwait(false);
+        var eligible = grants.Any(g => g.UserId == userId && (active is null ? g.PortalCode is null : g.UserRoleId == active));
+        return (eligible, null);
+    }
+
+    private async Task<IReadOnlyList<RoleGrantView>> CoveringGrantsAsync(Guid roleId, Guid scopeUnitId, CancellationToken cancellationToken)
+    {
+        var today = await administration.GetLocalTodayAsync(clock, cancellationToken).ConfigureAwait(false);
+        var grants = await data.GetRoleGrantsAsync(roleId, today, cancellationToken).ConfigureAwait(false);
+        var ancestors = await organization.GetAncestorIdsAsync(scopeUnitId, cancellationToken).ConfigureAwait(false);
+        return [.. grants.Where(g => g.ScopeUnitId == scopeUnitId || (g.IncludeSubunits && IndexOf(ancestors, g.ScopeUnitId) >= 0))];
     }
 
     private async Task<IReadOnlyList<Guid>> CandidatesAsync(ApprovalRequestStep step, Guid scopeUnitId, CancellationToken cancellationToken)
@@ -257,9 +357,7 @@ public sealed partial class ApprovalService(
             return await data.GetAppointmentHolderUserIdsAsync(appointmentId, today, cancellationToken).ConfigureAwait(false);
         }
 
-        var grants = await data.GetRoleGrantsAsync(step.RequiredRoleId!.Value, today, cancellationToken).ConfigureAwait(false);
-        var ancestors = await organization.GetAncestorIdsAsync(scopeUnitId, cancellationToken).ConfigureAwait(false);
-        return [.. grants.Where(g => g.ScopeUnitId == scopeUnitId || (g.IncludeSubunits && IndexOf(ancestors, g.ScopeUnitId) >= 0)).Select(g => g.UserId)];
+        return [.. (await CoveringGrantsAsync(step.RequiredRoleId!.Value, scopeUnitId, cancellationToken).ConfigureAwait(false)).Select(g => g.UserId)];
     }
 
     private static int IndexOf(IReadOnlyList<Guid> list, Guid value)

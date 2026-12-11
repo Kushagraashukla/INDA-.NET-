@@ -25,7 +25,7 @@ public sealed record Page<T>(IReadOnlyList<T> Items, int Total, int Skip, int Ta
 
 public sealed record UserListItem(Guid Id, string Username, string DisplayName, Guid? PersonId, string StatusCode, bool MustChangePassword, DateTime? LastLoginAt, DateTime? LockoutUntilAt);
 
-public sealed record RoleListItem(Guid Id, string RoleCode, string Name, string? Description, bool IsSystem, bool IsActive, IReadOnlyList<string> Permissions);
+public sealed record RoleListItem(Guid Id, string RoleCode, string Name, string? Description, bool IsSystem, bool IsActive, IReadOnlyList<string> Permissions, string? PortalCode = null);
 
 public sealed record PermissionListItem(string PermissionCode, string ModuleCode, string Description);
 
@@ -52,7 +52,10 @@ public sealed record DocumentListItem(Guid Id, string DocumentKindCode, string D
 
 public sealed record DocumentLineItem(Guid Id, int LineNo, Guid ItemTypeId, Guid? SerializedItemId, Guid? LotId, int Quantity, Guid? PersonId, Guid? TeamId, Guid? RelatedLineId, int? QuantityReturned, int? QuantityExpended, int? CasesDeposited, string? LineRemarks);
 
-public sealed record DocumentDetail(DocumentListItem Document, string? Remarks, string? SourceReference, string? AuthorityReference, Guid? ApprovalRequestId, IReadOnlyList<DocumentLineItem> Lines);
+/// <summary><see cref="DispatchDocumentId"/> is set on a receipt against a dispatch; <see cref="PresenceCode"/> <c>IN_TRANSIT</c> marks a dispatch.</summary>
+public sealed record DocumentDetail(
+    DocumentListItem Document, string? Remarks, string? SourceReference, string? AuthorityReference, Guid? ApprovalRequestId, IReadOnlyList<DocumentLineItem> Lines,
+    string? PresenceCode = null, Guid? DispatchDocumentId = null, string? AcknowledgedByName = null, DateTime? AcknowledgedAt = null);
 
 public sealed record AssignmentListItem(Guid Id, string AssignmentNumber, string AssignmentTypeCode, Guid? PersonId, Guid? TeamId, Guid UnitId, Guid IssueDocumentId, DateOnly StartDate, DateOnly? ExpectedEndDate, string StatusCode);
 

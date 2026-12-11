@@ -31,16 +31,34 @@ public static class ReportCodes
     public const string AuditTrail = "AUDIT_TRAIL";
     public const string SecurityEvents = "SECURITY_EVENTS";
     public const string WeeklyReturn = "WEEKLY_RETURN";
+    public const string DemandRegister = "DEMAND_REGISTER";
+    public const string DispatchRegister = "DISPATCH_REGISTER";
+    public const string InTransit = "IN_TRANSIT";
+    public const string AcceptancePending = "ACCEPTANCE_PENDING";
 
     public static IReadOnlyList<string> All { get; } =
     [
         ParadeState, InOutRegister, Holdings, UnitHoldings, SerialRegister, AssignmentRegister, Maintenance, Inspection,
         Defects, Discrepancy, ApprovalHistory, AuditTrail, SecurityEvents, WeeklyReturn,
+        DemandRegister, DispatchRegister, InTransit, AcceptancePending,
     ];
 
     /// <summary>Reports over the audit trail need the audit permission installation-wide as well.</summary>
     public static bool IsAuditReport(string code) => code is AuditTrail or SecurityEvents;
 }
+
+/// <summary>A demand with its current stage (for the demand register).</summary>
+public sealed record DemandReportRow(
+    Guid Id, string Number, Guid UnitId, string StatusCode, string Purpose, DateTime CreatedAt, DateTime? SubmittedAt, string? MakerName,
+    int LineCount, int Quantity, int? StepNo, int? StepCount, string? StepActionCode, string? StepRoleName);
+
+/// <summary>A posted dispatch with its receipt, if any (for the dispatch register).</summary>
+public sealed record DispatchReportRow(
+    Guid Id, string Number, DateTime EffectiveAt, Guid FromStoreId, Guid ToStoreId, int Quantity, string? AuthorityReference,
+    string? ReceiptNumber, string? ReceiptStatus, string? AcknowledgedBy, DateTime? AcknowledgedAt, bool Reversed);
+
+/// <summary>A posted receipt against a dispatch (for the acceptance-pending report).</summary>
+public sealed record DispatchReceiptRow(Guid Id, string Number, Guid ToStoreId, DateTime EffectiveAt);
 
 /// <summary>One column of a report section; numeric columns are right-aligned and may be totalled.</summary>
 public sealed record ReportColumn(string Key, string Label, bool Numeric = false);
@@ -156,6 +174,15 @@ public interface IReportingData
     Task<IReadOnlyList<AuditEntry>> GetAuditEntriesAsync(DateTime fromUtc, DateTime toUtc, long maxEntryId, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<SecurityEvent>> GetSecurityEventsAsync(DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken);
+
+    /// <summary>Demands of the units created in the range (newest request's current step included).</summary>
+    Task<IReadOnlyList<DemandReportRow>> GetDemandRowsAsync(IReadOnlyCollection<Guid> unitIds, DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken);
+
+    /// <summary>Posted dispatches (transfers sent in transit) effective in the range, any store; the builder applies the store scope.</summary>
+    Task<IReadOnlyList<DispatchReportRow>> GetDispatchRowsAsync(DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken);
+
+    /// <summary>Posted, unreversed receipts against a dispatch, any store; the builder applies the store scope.</summary>
+    Task<IReadOnlyList<DispatchReceiptRow>> GetDispatchReceiptsAsync(CancellationToken cancellationToken);
 
     /// <summary>Terminology overrides for report labels (<c>report.*</c> keys) in a language.</summary>
     Task<IReadOnlyDictionary<string, string>> GetReportTermsAsync(string languageCode, CancellationToken cancellationToken);

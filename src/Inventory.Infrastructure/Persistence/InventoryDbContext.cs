@@ -2,6 +2,7 @@ using Inventory.Domain.Modules.Administration;
 using Inventory.Domain.Modules.Approvals;
 using Inventory.Domain.Modules.Assignments;
 using Inventory.Domain.Modules.Audit;
+using Inventory.Domain.Modules.Demands;
 using Inventory.Domain.Modules.Identity;
 using Inventory.Domain.Modules.Inventory;
 using Inventory.Domain.Modules.Maintenance;
@@ -156,6 +157,13 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     public DbSet<GeneratedReport> GeneratedReports => Set<GeneratedReport>();
 
     public DbSet<GeneratedReportContent> GeneratedReportContents => Set<GeneratedReportContent>();
+
+    // Demands
+    public DbSet<Demand> Demands => Set<Demand>();
+
+    public DbSet<DemandLine> DemandLines => Set<DemandLine>();
+
+    public DbSet<DemandEvent> DemandEvents => Set<DemandEvent>();
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {

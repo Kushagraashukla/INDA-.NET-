@@ -86,6 +86,7 @@ public sealed partial class DatabaseInitializer(
                 }
 
                 await db.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
+                await VerifyAfterMigrationAsync(db, backup, cancellationToken).ConfigureAwait(false);
                 LogMigrated(logger, pending.Count);
             }
         }
@@ -128,7 +129,22 @@ public sealed partial class DatabaseInitializer(
     [LoggerMessage(EventId = 2000, Level = LogLevel.Warning, Message = "Created a new empty database at {Path}")]
     private static partial void LogCreated(ILogger logger, string path);
 
-    [LoggerMessage(EventId = 2001, Level = LogLevel.Warning, Message = "Applied {Count} database migration(s)")]
+        /// <summary>
+    /// A migration that rebuilds tables runs SQLite's foreign-key switch outside a transaction, so the
+    /// result is checked: the file must pass integrity and foreign-key checks, or startup stops and the
+    /// pre-migration backup is the way back (ADR-16).
+    /// </summary>
+    private static async Task VerifyAfterMigrationAsync(InventoryDbContext db, string? backup, CancellationToken cancellationToken)
+    {
+        var integrity = await db.Database.SqlQueryRaw<string>("SELECT integrity_check AS \"Value\" FROM pragma_integrity_check").ToListAsync(cancellationToken).ConfigureAwait(false);
+        var foreignKeys = await db.Database.SqlQueryRaw<string>("SELECT \"table\" AS \"Value\" FROM pragma_foreign_key_check").ToListAsync(cancellationToken).ConfigureAwait(false);
+        if (integrity is not ["ok"] || foreignKeys.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"The database failed its checks after migrating ({string.Join("; ", integrity.Concat(foreignKeys).Take(5))}). Restore the pre-migration backup{(backup is null ? string.Empty : $" '{backup}'")}.");
+        }
+    }
+[LoggerMessage(EventId = 2001, Level = LogLevel.Warning, Message = "Applied {Count} database migration(s)")]
     private static partial void LogMigrated(ILogger logger, int count);
 
     [LoggerMessage(EventId = 2002, Level = LogLevel.Warning,

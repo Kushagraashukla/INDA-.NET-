@@ -7,6 +7,7 @@ using Inventory.Application.Queries;
 using Inventory.Application.Modules.Reporting;
 using Inventory.Application.Modules.Approvals;
 using Inventory.Application.Modules.Assignments;
+using Inventory.Application.Modules.Demands;
 using Inventory.Application.Modules.Identity;
 using Inventory.Application.Modules.Inventory;
 using Inventory.Application.Modules.Maintenance;
@@ -42,6 +43,7 @@ public sealed class ModelCoverageTests
         ["Reconciliation"] = "rec_",
         ["Audit"] = "aud_",
         ["Reporting"] = "rpt_",
+        ["Demands"] = "dmd_",
     };
 
     private static InventoryDbContext NewContext() =>
@@ -79,7 +81,7 @@ public sealed class ModelCoverageTests
             .ToHashSet();
 
         Assert.All(context.Model.GetEntityTypes(), e => Assert.Contains(e.ClrType, dbSetTypes));
-        Assert.Equal(60, context.Model.GetEntityTypes().Count());
+        Assert.Equal(63, context.Model.GetEntityTypes().Count());
     }
 
     [Fact]
@@ -101,7 +103,7 @@ public sealed class ModelCoverageTests
             typeof(SessionService), typeof(ApprovalService), typeof(DocumentService), typeof(PostingEngine), typeof(LedgerIntegrityService),
             typeof(AccountingPeriodService), typeof(AssignmentService), typeof(MaintenanceService), typeof(ReconciliationService),
             typeof(ReportService), typeof(AdministrationService), typeof(SystemSeeder), typeof(InstallationService), typeof(BackupService),
-            typeof(ListQueries), typeof(DatabaseInitializer),
+            typeof(ListQueries), typeof(DatabaseInitializer), typeof(DemandService), typeof(WorkflowQueries), typeof(TechnicalAcceptanceGate),
         ];
         Assert.All(useCases, t => Assert.NotNull(scope.ServiceProvider.GetRequiredService(t)));
     }
