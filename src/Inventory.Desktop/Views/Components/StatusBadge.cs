@@ -36,7 +36,7 @@ public sealed class StatusBadge : Control
     public StatusBadge()
     {
         // Weak subscription: badges in table rows must not be kept alive by the language service.
-        System.ComponentModel.PropertyChangedEventManager.AddHandler(Loc.Instance, (_, _) => Update(), string.Empty);
+        System.ComponentModel.PropertyChangedEventManager.AddHandler(Loc.Instance, OnLanguageChanged, string.Empty);
     }
 
     public string? Status
@@ -60,6 +60,19 @@ public sealed class StatusBadge : Control
         "DRAFT" => Tone.Info,
         _ => Tone.Neutral,
     };
+
+    /// <summary>The badge belongs to one UI thread; a language change raised elsewhere is posted to it.</summary>
+    private void OnLanguageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (Dispatcher.CheckAccess())
+        {
+            Update();
+        }
+        else
+        {
+            Dispatcher.BeginInvoke(Update);
+        }
+    }
 
     private void Update()
     {

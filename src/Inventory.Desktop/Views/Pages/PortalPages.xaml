@@ -269,7 +269,8 @@
 
   <!-- ============================== Dispatch ============================== -->
   <DataTemplate DataType="{x:Type p:DispatchViewModel}">
-    <ContentControl Style="{StaticResource WorkflowFrame}">
+    <!-- DynamicResource: WorkflowFrame lives in WorkflowPages.xaml, a sibling dictionary -->
+    <ContentControl Style="{DynamicResource WorkflowFrame}">
       <StackPanel>
         <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
           <StackPanel>

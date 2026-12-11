@@ -107,14 +107,34 @@ public sealed partial class App : Application
 
     private bool _showingError;
 
-    /// <summary>Local, per-user error log for diagnosis (exception type, message and stack only; never tokens or passwords).</summary>
-    private static void WriteErrorLog(Exception exception)
+    private const long MaxErrorLogBytes = 5 * 1024 * 1024;
+
+    private string? _lastLoggedError;
+
+    /// <summary>
+    /// Local, per-user error log for diagnosis (exception type, message and stack only; never tokens or passwords).
+    /// A fault that repeats on every layout pass is written once, and the file starts again beyond 5 MB.
+    /// </summary>
+    private void WriteErrorLog(Exception exception)
     {
+        var signature = $"{exception.GetType().FullName}|{exception.Message}|{exception.InnerException?.Message}";
+        if (signature == _lastLoggedError)
+        {
+            return;
+        }
+
+        _lastLoggedError = signature;
         try
         {
             var folder = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InventorySystem", "Desktop");
             System.IO.Directory.CreateDirectory(folder);
-            System.IO.File.AppendAllText(System.IO.Path.Combine(folder, "errors.log"), $"{DateTime.UtcNow:O} {exception}{Environment.NewLine}{Environment.NewLine}");
+            var path = System.IO.Path.Combine(folder, "errors.log");
+            if (new System.IO.FileInfo(path) is { Exists: true, Length: > MaxErrorLogBytes })
+            {
+                System.IO.File.Delete(path);
+            }
+
+            System.IO.File.AppendAllText(path, $"{DateTime.UtcNow:O} {exception}{Environment.NewLine}{Environment.NewLine}");
         }
         catch (System.IO.IOException)
         {
