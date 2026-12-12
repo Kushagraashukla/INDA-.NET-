@@ -43,6 +43,8 @@ public sealed class SystemSeeder(
         (SettingKeys.SessionIdleTimeoutMinutes, "30", SettingValueTypes.Integer, "Session idle timeout in minutes (ADR-19)"),
         (SettingKeys.DefaultLanguage, SettingKeys.DefaultLanguageSeed, SettingValueTypes.Enum, "Default language (PD-09)"),
         (SettingKeys.TechnicalAcceptanceRequired, "true", SettingValueTypes.Boolean, "Items received against a dispatch need technical acceptance before onward movement (pending unit confirmation)"),
+        (SettingKeys.ControlledItemSafeguards, "true", SettingValueTypes.Boolean, "Controlled items: authorisation reference required and always a checker (pending unit confirmation)"),
+        (SettingKeys.ExternalFormationSimulation, "true", SettingValueTypes.Boolean, "SIMULATED higher-formation stage after Brigade authorisation; not a real external approval"),
         (SettingKeys.TechnicalAcceptanceInspectionType, string.Empty, SettingValueTypes.String, "Inspection type code that records technical acceptance; empty = not configured"),
         (SettingKeys.TechnicalAcceptanceQuantityPolicy, "UNRESOLVED", SettingValueTypes.String, "Quantity-only items received against a dispatch: UNRESOLVED (blocks onward movement) or NOT_APPLICABLE (pending unit confirmation)"),
     ];
@@ -152,6 +154,8 @@ public sealed class SystemSeeder(
         await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
         added += await SeedPortalProfilesAndDemandChainAsync(ct).ConfigureAwait(false);
         await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
+        added += await RetireHavildarAsync(ct).ConfigureAwait(false);
+        await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
         return added;
     }
 
@@ -225,8 +229,7 @@ public sealed class SystemSeeder(
         ("COY_COMMANDER", "Company Commander", PortalCodes.Company, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView]),
         ("COY_JCO", "Company JCO", PortalCodes.Company, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView]),
         ("COY_NCO", "Company NCO", PortalCodes.Company,
-            [PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.AssignmentManage, PermissionCatalog.DemandRaise]),
-        ("COY_HAVILDAR", "Havildar", PortalCodes.Company, [PermissionCatalog.DemandRaise]),
+            [PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.AssignmentManage, PermissionCatalog.DemandRaise, PermissionCatalog.PersonnelManage]),
     ];
 
     /// <summary>Provisional demand chain from the client brief (pending unit confirmation: Brigade position, Adjutant document).</summary>
@@ -265,6 +268,19 @@ public sealed class SystemSeeder(
             }
         }
 
+        if (!await data.ApprovalRuleExistsAsync(ApprovalActions.Registration, ct).ConfigureAwait(false))
+        {
+            var registration = new ApprovalRule
+            {
+                ActionCode = ApprovalActions.Registration, RequiresApproval = true, EffectiveFrom = RulesEffectiveFrom,
+                Remarks = "Provisional soldier-record verification; pending unit confirmation",
+            };
+            data.Add(registration);
+            data.Add(new ApprovalRuleStep { RuleId = registration.Id, StepNo = 1, RequiredRoleId = roleIds["COY_JCO"], StepActionCode = StepActions.Verify });
+            data.Add(new ApprovalRuleStep { RuleId = registration.Id, StepNo = 2, RequiredRoleId = roleIds["COY_COMMANDER"], StepActionCode = StepActions.Authorise });
+            added += 3;
+        }
+
         if (!await data.ApprovalRuleExistsAsync(ApprovalActions.Demand, ct).ConfigureAwait(false))
         {
             var rule = new ApprovalRule
@@ -283,6 +299,58 @@ public sealed class SystemSeeder(
         }
 
         return added;
+    }
+
+    /// <summary>
+    /// The Havildar appointment is not used: its work belongs to the Company NCO. On an installation that
+    /// seeded it earlier, each current Havildar grant is ended and replaced by a Company NCO grant of the same
+    /// scope, and the role is deactivated. Nothing is deleted, so earlier records keep their history.
+    /// </summary>
+    private async Task<int> RetireHavildarAsync(CancellationToken ct)
+    {
+        if (await data.FindRoleByCodeAsync("COY_HAVILDAR", ct).ConfigureAwait(false) is not { IsActive: true } havildar
+            || await data.FindRoleByCodeAsync("COY_NCO", ct).ConfigureAwait(false) is not { } nco)
+        {
+            return 0;
+        }
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var existing = (await data.GetRoleGrantsAsync(nco.Id, ct).ConfigureAwait(false)).Select(g => (g.UserId, g.ScopeUnitId)).ToHashSet();
+        var changed = 0;
+        foreach (var grant in await data.GetRoleGrantsAsync(havildar.Id, ct).ConfigureAwait(false))
+        {
+            if (grant.ValidTo is { } end && end < today)
+            {
+                continue;
+            }
+
+            if (existing.Add((grant.UserId, grant.ScopeUnitId)))
+            {
+                identity.Add(new UserRole
+                {
+                    UserId = grant.UserId, RoleId = nco.Id, ScopeUnitId = grant.ScopeUnitId, IncludeSubunits = grant.IncludeSubunits,
+                    ValidFrom = grant.ValidFrom > today ? grant.ValidFrom : today, ValidTo = grant.ValidTo,
+                });
+                changed++;
+            }
+
+            grant.ValidTo = grant.ValidFrom > today ? grant.ValidFrom : today;
+        }
+
+        // The NCO takes over the Havildar's work and records soldiers: add the rights it needs if it lacks them.
+        foreach (var code in new[] { PermissionCatalog.DemandRaise, PermissionCatalog.PersonnelManage })
+        {
+            var permission = await identity.FindPermissionAsync(code, ct).ConfigureAwait(false);
+            if (await identity.FindRolePermissionAsync(nco.Id, permission!.Id, ct).ConfigureAwait(false) is null)
+            {
+                identity.Add(new RolePermission { RoleId = nco.Id, PermissionId = permission.Id });
+                changed++;
+            }
+        }
+
+        havildar.IsActive = false;
+        havildar.Description = "Retired: responsibilities moved to the Company NCO";
+        return changed + 1;
     }
 
     private async Task<Guid?> FindRoleIdAsync(CancellationToken ct) =>

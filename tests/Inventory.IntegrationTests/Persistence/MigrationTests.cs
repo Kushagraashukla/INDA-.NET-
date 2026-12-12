@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Inventory.IntegrationTests.Persistence;
 
 /// <summary>
-/// The migrations build the complete approved schema on a fresh file: 63 tables (60 + the approved demand tables), every
+/// The migrations build the complete approved schema on a fresh file: 65 tables (60 + the approved demand, external-stage and image tables), every
 /// trigger and expression index of <see cref="SchemaSql"/>, a sound file, and a model with no
 /// pending changes. It is identical to the schema generated from the EF model plus SchemaSql.
 /// </summary>
@@ -22,16 +22,16 @@ public sealed class MigrationTests
         [.. (await db.QueryAsync($"SELECT name FROM sqlite_master WHERE type = '{type}' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name;", Ct)).Select(r => (string)r["name"]!)];
 
     [Fact]
-    public async Task Fresh_migration_creates_the_sixty_three_tables_and_records_its_history()
+    public async Task Fresh_migration_creates_the_sixty_five_tables_and_records_its_history()
     {
         using var db = await MigratedAsync();
 
         var tables = (await NamesAsync(db, "table")).Where(n => !n.StartsWith("__EF", StringComparison.Ordinal)).ToList();
         var history = await db.QueryAsync("SELECT MigrationId FROM __EFMigrationsHistory;", Ct);
 
-        Assert.Equal(63, tables.Count);
+        Assert.Equal(65, tables.Count);
         Assert.Equal(13, tables.Select(t => t[..4]).Distinct().Count());
-        Assert.Equal(["20261209055948_InitialCreate", "20261210163905_PortalsDemandsDispatch", "20261210164325_PortalsDemandsDispatchSchemaObjects"], history.Select(h => (string)h["MigrationId"]!).Order(StringComparer.Ordinal));
+        Assert.Equal(["20261209055948_InitialCreate", "20261210163905_PortalsDemandsDispatch", "20261210164325_PortalsDemandsDispatchSchemaObjects", "20261211083058_ExternalStageAndItemImage"], history.Select(h => (string)h["MigrationId"]!).Order(StringComparer.Ordinal));
     }
 
     [Fact]

@@ -18,44 +18,20 @@ public sealed class PortalClientTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static WorkflowGuidance Guidance(string next, bool canAct = false, Guid? switchTo = null, string? reason = null, string? action = "VERIFY", bool blocked = false) =>
+    private static WorkflowGuidance Guidance(string next, bool canAct = false, string? reason = null, string? action = "VERIFY", bool blocked = false) =>
         new("dmd_demand", Guid.NewGuid(), "DMD/2026/00001", "SUBMITTED", next, 2, 7, action, "QUARTERMASTER", "Quartermaster", "QUARTERMASTER",
-            canAct, switchTo, blocked, reason, 1, "APPROVE", "APPROVED", []);
+            canAct, blocked, reason, 1, "APPROVE", "APPROVED", []);
 
     [Fact]
-    public void Only_grants_in_force_give_capabilities()
+    public void Guidance_words_the_api_codes()
     {
-        var grant = new ProfileGrant("COY_NCO", "Company NCO", Unit.Id, true, new DateOnly(2026, 1, 1), null, ["dmd.raise", "inv.stock.view"], Guid.NewGuid(), "COMPANY", InForce: false);
-        var profile = new SessionProfile(Guid.NewGuid(), "nco", "NCO", null, false, [grant]);
-
-        Assert.DoesNotContain(Capability.DemandRaise, CapabilityProbe.Resolve(profile, Unit, [Unit]));
-        Assert.DoesNotContain(Capability.StockView, CapabilityProbe.Resolve(profile, Unit, [Unit]));
-
-        var active = profile with { Grants = [grant with { InForce = true }], ActiveUserRoleId = grant.UserRoleId };
-        Assert.Contains(Capability.DemandRaise, CapabilityProbe.Resolve(active, Unit, [Unit]));
-    }
-
-    [Fact]
-    public void Guidance_words_the_api_codes_and_switches_only_when_asked()
-    {
-        var session = new UserSession();
-        Guid? requested = null;
-        session.ProfileSwitchRequested += (_, id) => requested = id;
-        var grant = Guid.NewGuid();
-
-        var now = new GuidanceView(Guidance("DECIDE", canAct: true), session);
-        var other = new GuidanceView(Guidance("DECIDE", switchTo: grant, reason: "idn.profile.switch_required"), session);
-        var maker = new GuidanceView(Guidance("DECIDE", reason: "apr.maker_checker"), session);
-        var blocked = new GuidanceView(Guidance("ACCEPT", reason: "mnt.acceptance.pending", action: null, blocked: true), session);
+        var now = new GuidanceView(Guidance("DECIDE", canAct: true));
+        var maker = new GuidanceView(Guidance("DECIDE", reason: "apr.maker_checker"));
+        var blocked = new GuidanceView(Guidance("ACCEPT", reason: "mnt.acceptance.pending", action: null, blocked: true));
 
         Assert.Contains("Quartermaster", now.Pending, StringComparison.Ordinal);
         Assert.Contains(Localization.Loc.Instance["StepAction.VERIFY"], now.Pending, StringComparison.Ordinal);
         Assert.Equal(Localization.Loc.Instance["Guide.You.Can"], now.YouCan);
-        Assert.False(now.CanSwitch);
-        Assert.True(other.CanSwitch);
-        Assert.Null(requested); // nothing switches by itself
-        other.SwitchProfileCommand.Execute(null);
-        Assert.Equal(grant, requested);
         Assert.Equal(Localization.Loc.Instance["Guide.You.Maker"], maker.YouCan);
         Assert.Equal(Localization.Loc.Instance["Guide.Blocked.Acceptance"], blocked.BlockedText);
         Assert.NotNull(now.Happened);
@@ -135,7 +111,7 @@ public sealed class PortalClientTests
     [Fact]
     public async Task Receiving_needs_the_acknowledgement_and_a_retry_does_not_acknowledge_twice()
     {
-        var dispatch = new WorkTask("DISPATCH", "trx_document", Guid.NewGuid(), "BN/TRANSFER/2026/00001", "RECEIVE", null, "QUARTERMASTER", null, Unit.Id, true, null, DateTime.UtcNow);
+        var dispatch = new WorkTask("DISPATCH", "trx_document", Guid.NewGuid(), "BN/TRANSFER/2026/00001", "RECEIVE", null, "QUARTERMASTER", null, Unit.Id, true, DateTime.UtcNow);
         var receipt = new DocumentCreated(Guid.NewGuid(), "BN/RECEIPT/2026/00009");
         var detail = new DocumentDetail(new DocumentListItem(dispatch.SubjectId, "TRANSFER", dispatch.Reference, Unit.Id, "POSTED", DateTime.UtcNow, Guid.NewGuid(), DateTime.UtcNow, null, null, null),
             null, null, "AUTH/1", null, [], "IN_TRANSIT");

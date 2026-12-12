@@ -38,5 +38,7 @@ public interface IInventoryData
     /// <summary>Additional identifier of a serialized item (tracked), e.g. for an identifier correction.</summary>
     Task<ItemIdentifier?> FindIdentifierAsync(Guid serializedItemId, Guid identifierTypeValueId, CancellationToken cancellationToken);
 
+    Task<ItemImage?> FindImageAsync(Guid itemTypeId, CancellationToken cancellationToken);
+
     void Add(object entity);
 }

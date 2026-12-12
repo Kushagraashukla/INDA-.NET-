@@ -55,16 +55,6 @@ public sealed class PortalWorkflowTests
             return client;
         }
 
-        /// <summary>Signs in and selects the user's only profile (one portal grant).</summary>
-        public async Task<HttpClient> SignInWithProfileAsync(string username)
-        {
-            var client = await SignInAsync(username);
-            var me = await OkAsync(client.GetAsync("/api/session/me", Ct));
-            var grant = me.GetProperty("grants").EnumerateArray().Single(g => g.GetProperty("portalCode").ValueKind == JsonValueKind.String);
-            Assert.Equal(HttpStatusCode.NoContent, await StatusAsync(client.PutAsJsonAsync("/api/session/profile", new { userRoleId = grant.GetProperty("userRoleId").GetGuid() }, Ct)));
-            return client;
-        }
-
         public async ValueTask DisposeAsync()
         {
             await Factory.DisposeAsync();
@@ -114,7 +104,7 @@ public sealed class PortalWorkflowTests
     /// <summary>The demand chain of the client brief as a rule at the battalion, each step held by a separate person.</summary>
     private static async Task SetUpChainAsync(WorkflowWorld w)
     {
-        await GrantProfileAsync(w, "hav", "COY_HAVILDAR", PortalCodes.Company, w.Core.AlphaCompany.Id, PermissionCatalog.DemandRaise);
+        await GrantProfileAsync(w, "nco", "COY_NCO", PortalCodes.Company, w.Core.AlphaCompany.Id, PermissionCatalog.DemandRaise);
         foreach (var (user, role, portal, _) in Chain)
         {
             var scope = portal == PortalCodes.Company ? w.Core.AlphaCompany.Id : w.Core.Battalion.Id;
@@ -163,57 +153,42 @@ public sealed class PortalWorkflowTests
     }
 
     [Fact]
-    public async Task Profiles_apply_one_at_a_time_and_only_the_users_own_grants_can_be_selected()
+    public async Task An_account_acts_with_its_own_grants_only_and_there_is_no_profile_switching()
     {
         await using var api = await Api.CreateAsync();
         var w = api.World;
-        var nco = await GrantProfileAsync(w, "dual", "COY_NCO", PortalCodes.Company, w.Core.AlphaCompany.Id, PermissionCatalog.DemandRaise, PermissionCatalog.StockView);
-        var jco = await GrantProfileAsync(w, "dual", "COY_JCO", PortalCodes.Company, w.Core.AlphaCompany.Id, PermissionCatalog.ApprovalDecide);
-        var someoneElses = await GrantProfileAsync(w, "other", "COY_COMMANDER", PortalCodes.Company, w.Core.AlphaCompany.Id, PermissionCatalog.ApprovalDecide);
+        await GrantProfileAsync(w, "dual", "COY_NCO", PortalCodes.Company, w.Core.AlphaCompany.Id, PermissionCatalog.DemandRaise, PermissionCatalog.StockView);
+        await GrantProfileAsync(w, "dual", "COY_JCO", PortalCodes.Company, w.Core.AlphaCompany.Id, PermissionCatalog.ApprovalDecide);
         using var dual = await api.SignInAsync("dual");
 
-        // No profile selected: portal grants are not in force.
         var me = await OkAsync(dual.GetAsync("/api/session/me", Ct));
-        Assert.All(me.GetProperty("grants").EnumerateArray(), g => Assert.False(g.GetProperty("inForce").GetBoolean()));
-        Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(dual.PostAsJsonAsync("/api/demands", DemandBody(w, 2), Ct)));
-
-        Assert.Equal(HttpStatusCode.NoContent, await StatusAsync(dual.PutAsJsonAsync("/api/session/profile", new { userRoleId = nco }, Ct)));
+        Assert.Equal(2, me.GetProperty("grants").GetArrayLength());
         var created = await OkAsync(dual.PostAsJsonAsync("/api/demands", DemandBody(w, 2), Ct));
         Assert.StartsWith("DMD/", created.GetProperty("demandNumber").GetString(), StringComparison.Ordinal);
-        me = await OkAsync(dual.GetAsync("/api/session/me", Ct));
-        Assert.Equal(nco, me.GetProperty("activeUserRoleId").GetGuid());
-
-        // Another person's grant can never be selected; the JCO profile cannot raise demands.
-        Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(dual.PutAsJsonAsync("/api/session/profile", new { userRoleId = someoneElses }, Ct)));
-        Assert.Equal(HttpStatusCode.NoContent, await StatusAsync(dual.PutAsJsonAsync("/api/session/profile", new { userRoleId = jco }, Ct)));
-        Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(dual.PostAsJsonAsync("/api/demands", DemandBody(w, 1), Ct)));
-
-        await using var context = w.Host.NewContext();
-        var switches = await context.SecurityEvents.AsNoTracking().Where(e => e.EventTypeCode == SecurityEventTypes.ProfileSwitched).ToListAsync(Ct);
-        Assert.Equal(2, switches.Count);
-        Assert.All(switches, e => Assert.Equal("dual", e.Username));
+        Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(dual.PostAsJsonAsync("/api/demands", new { unitId = w.Core.BravoCompany.Id, purpose = "x", lines = new[] { new { itemTypeId = w.Core.Helmet.Id, quantity = 1 } } }, Ct)));
+        using var removed = await dual.PutAsJsonAsync("/api/session/profile", new { userRoleId = Guid.NewGuid() }, Ct);
+        Assert.Contains(removed.StatusCode, new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
     }
-
     [Fact]
     public async Task Demand_moves_through_every_stage_in_order_with_returns_and_without_skipping_or_self_decision()
     {
         await using var api = await Api.CreateAsync();
         var w = api.World;
         await SetUpChainAsync(w);
-        using var hav = await api.SignInWithProfileAsync("hav");
+        using var nco = await api.SignInAsync("nco");
         var clients = new Dictionary<string, HttpClient>(StringComparer.Ordinal);
         foreach (var (user, _, _, _) in Chain)
         {
-            clients[user] = await api.SignInWithProfileAsync(user);
+            clients[user] = await api.SignInAsync(user);
         }
 
-        var demandId = (await OkAsync(hav.PostAsJsonAsync("/api/demands", DemandBody(w, 4), Ct))).GetProperty("demandId").GetGuid();
-        var submitted = await OkAsync(hav.PostAsync($"/api/demands/{demandId}/submit", null, Ct));
+        var demandId = (await OkAsync(nco.PostAsJsonAsync("/api/demands", DemandBody(w, 4), Ct))).GetProperty("demandId").GetGuid();
+        var submitted = await OkAsync(nco.PostAsync($"/api/demands/{demandId}/submit", null, Ct));
         var requestId = submitted.GetProperty("approvalRequestId").GetGuid();
-        Assert.Equal("dmd.demand.not_editable", await CodeAsync(hav.PostAsync($"/api/demands/{demandId}/submit", null, Ct))); // a retried submit adds nothing
+        Assert.Equal("dmd.demand.not_editable", await CodeAsync(nco.PostAsync($"/api/demands/{demandId}/submit", null, Ct))); // a retried submit adds nothing
 
         // Guidance comes from the request: step 1 belongs to the Company Commander in the Company portal.
-        var guidance = await OkAsync(hav.GetAsync($"/api/workflow/guidance?subjectType=dmd_demand&subjectId={demandId}", Ct));
+        var guidance = await OkAsync(nco.GetAsync($"/api/workflow/guidance?subjectType=dmd_demand&subjectId={demandId}", Ct));
         Assert.Equal(("DECIDE", 1, 7, "APPROVE", "COY_COMMANDER", "COMPANY", false),
             (guidance.GetProperty("nextActionCode").GetString(), guidance.GetProperty("stepNo").GetInt32(), guidance.GetProperty("stepCount").GetInt32(),
              guidance.GetProperty("stepActionCode").GetString(), guidance.GetProperty("requiredRoleCode").GetString(), guidance.GetProperty("portalCode").GetString(),
@@ -222,7 +197,7 @@ public sealed class PortalWorkflowTests
         // No stage can be skipped, and the maker decides nothing.
         Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(clients["qm"].PostAsJsonAsync($"/api/approvals/{requestId}/decision", new { approve = true }, Ct)));
         Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(clients["co"].PostAsJsonAsync($"/api/approvals/{requestId}/decision", new { approve = true }, Ct)));
-        Assert.NotEqual(HttpStatusCode.OK, await StatusAsync(hav.PostAsJsonAsync($"/api/approvals/{requestId}/decision", new { approve = true }, Ct)));
+        Assert.NotEqual(HttpStatusCode.OK, await StatusAsync(nco.PostAsJsonAsync($"/api/approvals/{requestId}/decision", new { approve = true }, Ct)));
 
         var cdrTasks = await OkAsync(clients["cdr"].GetAsync("/api/workflow/tasks", Ct));
         Assert.Contains(cdrTasks.EnumerateArray(), t => t.GetProperty("subjectId").GetGuid() == demandId && t.GetProperty("canActNow").GetBoolean());
@@ -231,12 +206,12 @@ public sealed class PortalWorkflowTests
         // The QM returns it for correction (a reason is required); the maker corrects and resubmits.
         Assert.Equal(HttpStatusCode.BadRequest, await StatusAsync(clients["qm"].PostAsJsonAsync($"/api/approvals/{requestId}/decision", new { decision = "RETURNED" }, Ct)));
         await OkAsync(clients["qm"].PostAsJsonAsync($"/api/approvals/{requestId}/decision", new { decision = "RETURNED", remarks = "Quantity exceeds the authorisation" }, Ct));
-        Assert.Equal("RETURNED", (await OkAsync(hav.GetAsync($"/api/demands/{demandId}", Ct))).GetProperty("demand").GetProperty("statusCode").GetString());
-        Assert.Equal(HttpStatusCode.NoContent, await StatusAsync(hav.PutAsJsonAsync($"/api/demands/{demandId}", new
+        Assert.Equal("RETURNED", (await OkAsync(nco.GetAsync($"/api/demands/{demandId}", Ct))).GetProperty("demand").GetProperty("statusCode").GetString());
+        Assert.Equal(HttpStatusCode.NoContent, await StatusAsync(nco.PutAsJsonAsync($"/api/demands/{demandId}", new
         {
             purpose = "Replacement of worn equipment", lines = new[] { new { itemTypeId = w.Core.Helmet.Id, quantity = 2 } },
         }, Ct)));
-        requestId = (await OkAsync(hav.PostAsync($"/api/demands/{demandId}/submit", null, Ct))).GetProperty("approvalRequestId").GetGuid();
+        requestId = (await OkAsync(nco.PostAsync($"/api/demands/{demandId}/submit", null, Ct))).GetProperty("approvalRequestId").GetGuid();
 
         foreach (var (user, _, _, action) in Chain)
         {
@@ -246,50 +221,33 @@ public sealed class PortalWorkflowTests
             await OkAsync(clients[user].PostAsJsonAsync($"/api/approvals/{requestId}/decision", new { decision = "APPROVED" }, Ct));
         }
 
-        var detail = await OkAsync(hav.GetAsync($"/api/demands/{demandId}", Ct));
+        var detail = await OkAsync(nco.GetAsync($"/api/demands/{demandId}", Ct));
         Assert.Equal("APPROVED", detail.GetProperty("demand").GetProperty("statusCode").GetString());
         Assert.Equal(14, detail.GetProperty("stages").GetArrayLength()); // both requests keep their seven-step snapshot
         Assert.Equal(["CREATED", "SUBMITTED", "RETURNED", "SUBMITTED", "APPROVED"], detail.GetProperty("events").EnumerateArray().Select(e => e.GetProperty("eventCode").GetString()!));
         Assert.Equal("Quantity exceeds the authorisation", detail.GetProperty("stages").EnumerateArray().Single(s => s.GetProperty("decisionCode").GetString() == "RETURNED").GetProperty("remarks").GetString());
-        var done = await OkAsync(hav.GetAsync($"/api/workflow/guidance?subjectType=dmd_demand&subjectId={demandId}", Ct));
-        Assert.Equal(("DISPATCH", "BRIGADE"), (done.GetProperty("nextActionCode").GetString(), done.GetProperty("portalCode").GetString()));
+        var done = await OkAsync(nco.GetAsync($"/api/workflow/guidance?subjectType=dmd_demand&subjectId={demandId}", Ct));
+        Assert.Equal(("FORWARD", "BRIGADE"), (done.GetProperty("nextActionCode").GetString(), done.GetProperty("portalCode").GetString()));
+
+        // Phase 1 higher formation: Brigade forwards, the authorisation is recorded as SIMULATED, once, by Brigade only.
+        Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(clients["co"].PostAsync($"/api/demands/{demandId}/forward-external", null, Ct)));
+        await OkAsync(clients["bde"].PostAsync($"/api/demands/{demandId}/forward-external", null, Ct));
+        Assert.Equal("dmd.external.done", await CodeAsync(clients["bde"].PostAsync($"/api/demands/{demandId}/forward-external", null, Ct)));
+        var external = (await OkAsync(nco.GetAsync($"/api/demands/{demandId}", Ct))).GetProperty("external");
+        Assert.True(external.GetProperty("isSimulated").GetBoolean());
+        Assert.StartsWith("SIMULATED/DMD/", external.GetProperty("reference").GetString(), StringComparison.Ordinal);
+        var next = await OkAsync(nco.GetAsync($"/api/workflow/guidance?subjectType=dmd_demand&subjectId={demandId}", Ct));
+        Assert.Equal("DISPATCH", next.GetProperty("nextActionCode").GetString());
+        var steps = next.GetProperty("steps").EnumerateArray().Select(s => $"{s.GetProperty("code").GetString()}:{s.GetProperty("state").GetString()}").ToList();
+        Assert.Equal(
+            ["CREATE:DONE", "SUBMIT:DONE", "APPROVE:DONE", "VERIFY:DONE", "VERIFY:DONE", "PREPARE:DONE", "REVIEW:DONE", "APPROVE:DONE", "AUTHORISE:DONE",
+             "FORWARD_EXTERNAL:DONE", "DISPATCH:CURRENT", "RECEIVE:PENDING", "ACCEPT:PENDING"],
+            steps);
 
         foreach (var client in clients.Values)
         {
             client.Dispose();
         }
-    }
-
-    [Fact]
-    public async Task Guidance_offers_a_switch_to_the_users_own_profile_but_one_person_still_decides_only_one_step()
-    {
-        await using var api = await Api.CreateAsync();
-        var w = api.World;
-        await SetUpChainAsync(w);
-        var commanderProfile = await GrantProfileAsync(w, "qm", "COY_COMMANDER", PortalCodes.Company, w.Core.AlphaCompany.Id);
-        using var hav = await api.SignInWithProfileAsync("hav");
-        using var qm = await api.SignInAsync("qm");
-        var me = await OkAsync(qm.GetAsync("/api/session/me", Ct));
-        var qmProfile = me.GetProperty("grants").EnumerateArray().Single(g => g.GetProperty("roleCode").GetString() == "QUARTERMASTER").GetProperty("userRoleId").GetGuid();
-        await OkAsync(qm.PutAsJsonAsync("/api/session/profile", new { userRoleId = qmProfile }, Ct));
-        var demandId = (await OkAsync(hav.PostAsJsonAsync("/api/demands", DemandBody(w, 1), Ct))).GetProperty("demandId").GetGuid();
-        var requestId = (await OkAsync(hav.PostAsync($"/api/demands/{demandId}/submit", null, Ct))).GetProperty("approvalRequestId").GetGuid();
-
-        var guidance = await OkAsync(qm.GetAsync($"/api/workflow/guidance?subjectType=dmd_demand&subjectId={demandId}", Ct));
-        Assert.False(guidance.GetProperty("canActNow").GetBoolean());
-        Assert.Equal(commanderProfile, guidance.GetProperty("switchToUserRoleId").GetGuid());
-        Assert.Equal("idn.profile.switch_required", guidance.GetProperty("reasonCode").GetString());
-        Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(qm.PostAsJsonAsync($"/api/approvals/{requestId}/decision", new { approve = true }, Ct))); // never automatic
-
-        await OkAsync(qm.PutAsJsonAsync("/api/session/profile", new { userRoleId = commanderProfile }, Ct));
-        await OkAsync(qm.PostAsJsonAsync($"/api/approvals/{requestId}/decision", new { decision = "APPROVED" }, Ct));
-        await OkAsync(qm.PutAsJsonAsync("/api/session/profile", new { userRoleId = qmProfile }, Ct));
-
-        // Back in the QM profile, the same person may not also verify: steps need distinct people.
-        var next = await OkAsync(qm.GetAsync($"/api/workflow/guidance?subjectType=dmd_demand&subjectId={demandId}", Ct));
-        Assert.Equal(("VERIFY", false, "apr.distinct_approvers"),
-            (next.GetProperty("stepActionCode").GetString(), next.GetProperty("canActNow").GetBoolean(), next.GetProperty("reasonCode").GetString()));
-        Assert.Equal("apr.distinct_approvers", await CodeAsync(qm.PostAsJsonAsync($"/api/approvals/{requestId}/decision", new { approve = true }, Ct)));
     }
 
     [Fact]
@@ -307,7 +265,7 @@ public sealed class PortalWorkflowTests
             await context.SaveChangesAsync(Ct);
         }
 
-        using var cdr = await api.SignInWithProfileAsync("cdr");
+        using var cdr = await api.SignInAsync("cdr");
         var demandId = (await OkAsync(cdr.PostAsJsonAsync("/api/demands", DemandBody(w, 1), Ct))).GetProperty("demandId").GetGuid();
 
         Assert.Equal("dmd.demand.no_independent_approver", await CodeAsync(cdr.PostAsync($"/api/demands/{demandId}/submit", null, Ct)));
@@ -323,10 +281,10 @@ public sealed class PortalWorkflowTests
         var w = api.World;
         await SetUpChainAsync(w);
         await w.Host.CreateUserWithGrantAsync("outsider", w.Core.BravoCompany.Id, includeSubunits: true, [PermissionCatalog.StockView]);
-        using var hav = await api.SignInWithProfileAsync("hav");
+        using var nco = await api.SignInAsync("nco");
         using var outsider = await api.SignInAsync("outsider");
-        var demandId = (await OkAsync(hav.PostAsJsonAsync("/api/demands", DemandBody(w, 1), Ct))).GetProperty("demandId").GetGuid();
-        var requestId = (await OkAsync(hav.PostAsync($"/api/demands/{demandId}/submit", null, Ct))).GetProperty("approvalRequestId").GetGuid();
+        var demandId = (await OkAsync(nco.PostAsJsonAsync("/api/demands", DemandBody(w, 1), Ct))).GetProperty("demandId").GetGuid();
+        var requestId = (await OkAsync(nco.PostAsync($"/api/demands/{demandId}/submit", null, Ct))).GetProperty("approvalRequestId").GetGuid();
 
         Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(outsider.GetAsync($"/api/approvals/{requestId}/eligibility", Ct)));
         Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(outsider.GetAsync($"/api/workflow/guidance?subjectType=dmd_demand&subjectId={demandId}", Ct)));
@@ -361,15 +319,15 @@ public sealed class PortalWorkflowTests
         await using var api = await Api.CreateAsync();
         var w = api.World;
         await SetUpChainAsync(w);
-        using var hav = await api.SignInWithProfileAsync("hav");
-        using var cdr = await api.SignInWithProfileAsync("cdr");
-        var demandId = (await OkAsync(hav.PostAsJsonAsync("/api/demands", DemandBody(w, 1), Ct))).GetProperty("demandId").GetGuid();
-        var requestId = (await OkAsync(hav.PostAsync($"/api/demands/{demandId}/submit", null, Ct))).GetProperty("approvalRequestId").GetGuid();
+        using var nco = await api.SignInAsync("nco");
+        using var cdr = await api.SignInAsync("cdr");
+        var demandId = (await OkAsync(nco.PostAsJsonAsync("/api/demands", DemandBody(w, 1), Ct))).GetProperty("demandId").GetGuid();
+        var requestId = (await OkAsync(nco.PostAsync($"/api/demands/{demandId}/submit", null, Ct))).GetProperty("approvalRequestId").GetGuid();
 
         await OkAsync(cdr.PostAsJsonAsync($"/api/approvals/{requestId}/decision", new { decision = "REJECTED", remarks = "Not required" }, Ct));
 
-        Assert.Equal("dmd.demand.not_editable", await CodeAsync(hav.PutAsJsonAsync($"/api/demands/{demandId}", new { purpose = "x", lines = new[] { new { itemTypeId = w.Core.Helmet.Id, quantity = 1 } } }, Ct)));
-        var detail = await OkAsync(hav.GetAsync($"/api/demands/{demandId}", Ct));
+        Assert.Equal("dmd.demand.not_editable", await CodeAsync(nco.PutAsJsonAsync($"/api/demands/{demandId}", new { purpose = "x", lines = new[] { new { itemTypeId = w.Core.Helmet.Id, quantity = 1 } } }, Ct)));
+        var detail = await OkAsync(nco.GetAsync($"/api/demands/{demandId}", Ct));
         Assert.Equal("REJECTED", detail.GetProperty("demand").GetProperty("statusCode").GetString());
         Assert.Equal(["CREATED", "SUBMITTED", "REJECTED"], detail.GetProperty("events").EnumerateArray().Select(e => e.GetProperty("eventCode").GetString()!));
     }

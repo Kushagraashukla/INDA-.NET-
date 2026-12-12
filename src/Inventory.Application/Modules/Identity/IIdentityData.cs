@@ -31,13 +31,9 @@ public interface IIdentityData
 
     /// <summary>
     /// Scopes in which <paramref name="userId"/> holds <paramref name="permissionCode"/> on
-    /// <paramref name="date"/> through an active role. With an active profile only that grant counts;
-    /// without one only grants of roles without a portal count (<see cref="Inventory.Domain.Modules.Identity.PortalCodes"/>).
+    /// <paramref name="date"/> through an active role. All of the user's own valid grants count.
     /// </summary>
-    Task<IReadOnlyList<GrantScope>> GetGrantScopesAsync(Guid userId, string permissionCode, DateOnly date, Guid? activeUserRoleId, CancellationToken cancellationToken);
-
-    /// <summary>The user's grant <paramref name="userRoleId"/> with its role, when valid on <paramref name="date"/> and the role is active.</summary>
-    Task<(UserRole Grant, Role Role)?> FindValidGrantAsync(Guid userId, Guid userRoleId, DateOnly date, CancellationToken cancellationToken);
+    Task<IReadOnlyList<GrantScope>> GetGrantScopesAsync(Guid userId, string permissionCode, DateOnly date, CancellationToken cancellationToken);
 
     void Add(object entity);
 

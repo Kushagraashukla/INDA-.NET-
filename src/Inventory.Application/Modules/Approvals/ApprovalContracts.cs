@@ -32,12 +32,8 @@ public sealed record RoleGrantView(Guid UserId, Guid ScopeUnitId, bool IncludeSu
 /// <param name="StepActionCode">What the step's decider does (<see cref="StepActions"/>); defaults to approval.</param>
 public sealed record ApprovalStepInput(Guid? RequiredRoleId, Guid? RequiredAppointmentId, bool AllowPriorStepApprover = false, string StepActionCode = StepActions.Approve);
 
-/// <summary>
-/// Whether the signed-in user can decide the current step of a request now. When they hold the
-/// required role only under another of their own profiles, <see cref="SwitchToUserRoleId"/> names
-/// that grant (the switch is never made automatically). <see cref="Reason"/> explains a refusal.
-/// </summary>
-public sealed record StepEligibility(bool CanDecideNow, Guid? SwitchToUserRoleId, string? Reason);
+/// <summary>Whether the signed-in user can decide the current step of a request now; <see cref="Reason"/> explains a refusal.</summary>
+public sealed record StepEligibility(bool CanDecideNow, string? Reason);
 
 /// <summary>New matrix rule; an open rule of the same action and scope is ended the day before.</summary>
 public sealed record CreateApprovalRule(
@@ -56,7 +52,8 @@ public sealed record ApprovalSubmission(
     Guid SubjectId,
     string SubjectReference,
     Guid ScopeUnitId,
-    Guid MakerUserId);
+    Guid MakerUserId,
+    bool Mandatory = false);
 
 /// <summary>Resolved rule for an action and unit. <see cref="RuleId"/> is null when the installation default applied.</summary>
 public sealed record ApprovalResolution(Guid? RuleId, bool RequiresApproval, IReadOnlyList<ApprovalStepInput> Steps);

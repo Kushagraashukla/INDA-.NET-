@@ -78,5 +78,8 @@ internal sealed class InventoryData(InventoryDbContext db) : IInventoryData
     public Task<ItemIdentifier?> FindIdentifierAsync(Guid serializedItemId, Guid identifierTypeValueId, CancellationToken cancellationToken) =>
         db.ItemIdentifiers.FirstOrDefaultAsync(e => e.SerializedItemId == serializedItemId && e.IdentifierTypeValueId == identifierTypeValueId, cancellationToken);
 
+    public Task<ItemImage?> FindImageAsync(Guid itemTypeId, CancellationToken cancellationToken) =>
+        db.ItemImages.FirstOrDefaultAsync(i => i.ItemTypeId == itemTypeId, cancellationToken);
+
     public void Add(object entity) => db.Add(entity);
 }

@@ -1,18 +1,15 @@
 using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using Inventory.Desktop.Api;
 using Inventory.Desktop.Localization;
-using Inventory.Desktop.Services;
 
 namespace Inventory.Desktop.ViewModels.Pages;
 
 /// <summary>
 /// Words the API's next-step guidance for people: what happened, what is pending and who must act,
 /// in which portal and profile, and whether the signed-in user can act now. Every statement comes
-/// from the guidance codes returned by the API; nothing is decided here. Switching profile happens
-/// only when the user presses the button, and only to one of their own grants.
+/// from the guidance codes returned by the API; nothing is decided here.
 /// </summary>
-public sealed partial class GuidanceView(WorkflowGuidance guidance, UserSession session) : ObservableObject
+public sealed partial class GuidanceView(WorkflowGuidance guidance) : ObservableObject
 {
     private static Loc L => Loc.Instance;
 
@@ -52,11 +49,6 @@ public sealed partial class GuidanceView(WorkflowGuidance guidance, UserSession 
                 return L["Guide.You.Can"];
             }
 
-            if (Guidance.SwitchToUserRoleId is not null)
-            {
-                return L.Format("Guide.You.Switch", Role);
-            }
-
             return Guidance.ReasonCode switch
             {
                 "apr.maker_checker" or "dmd.demand.not_maker" => L["Guide.You.Maker"],
@@ -69,23 +61,34 @@ public sealed partial class GuidanceView(WorkflowGuidance guidance, UserSession 
         }
     }
 
+    /// <summary>The sequence of the record: done, current and pending steps with who is responsible.</summary>
+    public IReadOnlyList<StepRow> Steps { get; } = [.. guidance.Steps.Select(s => new StepRow(s))];
+
     public bool IsBlocked => Guidance.Blocked;
 
     public string? BlockedText => Guidance.ReasonCode == "mnt.acceptance.pending" ? L["Guide.Blocked.Acceptance"] : Guidance.Blocked ? L["Guide.Blocked.Other"] : null;
 
     public bool CanActNow => Guidance.CanActNow;
 
-    public bool CanSwitch => !Guidance.CanActNow && Guidance.SwitchToUserRoleId is not null;
-
     public bool IsComplete => Guidance.NextActionCode == "NONE";
+}
 
-    /// <summary>Asks the shell to make the suggested grant (one of the user's own) the active profile.</summary>
-    [RelayCommand]
-    private void SwitchProfile()
-    {
-        if (Guidance.SwitchToUserRoleId is { } id)
-        {
-            session.RequestProfileSwitch(id);
-        }
-    }
+/// <summary>One step of the sequence, worded: number, action, responsible office and who did it.</summary>
+public sealed record StepRow(GuidanceStep Step)
+{
+    private static Loc L => Loc.Instance;
+
+    public string Title => L.Format("Step.Title", Step.No, L[$"Step.{Step.Code}"]);
+
+    public string? Responsible => string.Join(" · ", new[] { Step.RoleName, Step.PortalCode is { } p ? L["Portal." + p] : null }.Where(x => x is not null)) is { Length: > 0 } text ? text : null;
+
+    public string? Done => Step.State == "DONE" && (Step.ByName is not null || Step.At is not null)
+        ? string.Join(" · ", new[] { Step.ByName, Step.At?.ToLocalTime().ToString("dd MMM yyyy, HH:mm", L.Culture) }.Where(x => x is not null))
+        : null;
+
+    public string State => L[$"StepState.{Step.State}"];
+
+    public string Marker => Step.State switch { "DONE" => "\uE73E", "CURRENT" => "\uE72A", "STOPPED" => "\uE711", _ => "\uEA3A" };
+
+    public bool IsCurrent => Step.State == "CURRENT";
 }

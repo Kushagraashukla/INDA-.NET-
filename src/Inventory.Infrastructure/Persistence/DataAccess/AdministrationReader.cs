@@ -49,6 +49,9 @@ internal sealed class AdministrationData(InventoryDbContext db) : IAdministratio
     public Task<Role?> FindRoleByCodeAsync(string roleCode, CancellationToken cancellationToken) =>
         db.Roles.FirstOrDefaultAsync(r => r.RoleCode == roleCode, cancellationToken);
 
+    public async Task<IReadOnlyList<UserRole>> GetRoleGrantsAsync(Guid roleId, CancellationToken cancellationToken) =>
+        await db.UserRoles.Where(g => g.RoleId == roleId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
     public Task<bool> ApprovalRuleExistsAsync(string actionCode, CancellationToken cancellationToken) =>
         db.ApprovalRules.AnyAsync(r => r.ActionCode == actionCode, cancellationToken);
 

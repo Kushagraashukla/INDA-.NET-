@@ -31,6 +31,7 @@ public sealed class CoreSchemaTests
         { "inv_item_type", ["id|TEXT|1||1", "category_id|TEXT|1||0", "item_code|TEXT|1||0", "nomenclature|TEXT|1||0", "nomenclature_local|TEXT|0||0", "part_number|TEXT|0||0", "tracking_mode_code|TEXT|1||0", "is_lot_tracked|INTEGER|1|0|0", "is_consumable|INTEGER|1|0|0", "requires_case_return|INTEGER|1|0|0", "unit_of_measure_value_id|TEXT|1||0", "is_controlled|INTEGER|1|0|0", "is_active|INTEGER|1|1|0", "row_version|INTEGER|1|1|0"] },
         { "inv_serialized_item", ["id|TEXT|1||1", "item_type_id|TEXT|1||0", "serial_number|TEXT|1||0", "charge_status_code|TEXT|1|PENDING|0", "serviceability_code|TEXT|1|SERVICEABLE|0", "remarks|TEXT|0||0", "row_version|INTEGER|1|1|0"] },
         { "inv_item_identifier", ["id|TEXT|1||1", "serialized_item_id|TEXT|1||0", "identifier_type_value_id|TEXT|1||0", "identifier_value|TEXT|1||0", "row_version|INTEGER|1|1|0"] },
+        { "inv_item_image", ["id|TEXT|1||1", "item_type_id|TEXT|1||0", "content_type|TEXT|1||0", "content|BLOB|1||0", "source_note|TEXT|1||0", "uploaded_by_user_id|TEXT|1||0", "uploaded_at|TEXT|1||0", "row_version|INTEGER|1|1|0"] },
         { "inv_lot", ["id|TEXT|1||1", "item_type_id|TEXT|1||0", "lot_number|TEXT|1||0", "manufacture_date|TEXT|0||0", "expiry_date|TEXT|0||0", "lot_status_code|TEXT|1|ACTIVE|0", "remarks|TEXT|0||0", "row_version|INTEGER|1|1|0"] },
         { "inv_authorization", ["id|TEXT|1||1", "unit_id|TEXT|1||0", "item_type_id|TEXT|1||0", "authorized_quantity|INTEGER|1||0", "effective_from|TEXT|1||0", "effective_to|TEXT|0||0", "authority_reference|TEXT|0||0", "remarks|TEXT|0||0", "row_version|INTEGER|1|1|0"] },
         { "inv_holding", ["id|TEXT|1||1", "item_type_id|TEXT|1||0", "serialized_item_id|TEXT|0||0", "lot_id|TEXT|0||0", "owner_unit_id|TEXT|1||0", "store_id|TEXT|1||0", "presence_code|TEXT|1||0", "custodian_appointment_id|TEXT|0||0", "custodian_person_id|TEXT|0||0", "assigned_person_id|TEXT|0||0", "assigned_team_id|TEXT|0||0", "quantity|INTEGER|1||0", "last_entry_seq|INTEGER|1||0", "row_version|INTEGER|1|1|0"] },
@@ -56,6 +57,7 @@ public sealed class CoreSchemaTests
         { "inv_item_type", ["category_id|inv_item_category|RESTRICT", "unit_of_measure_value_id|adm_lookup_value|RESTRICT"] },
         { "inv_serialized_item", ["item_type_id|inv_item_type|RESTRICT"] },
         { "inv_item_identifier", ["identifier_type_value_id|adm_lookup_value|RESTRICT", "serialized_item_id|inv_serialized_item|RESTRICT"] },
+        { "inv_item_image", ["item_type_id|inv_item_type|RESTRICT", "uploaded_by_user_id|idn_user|RESTRICT"] },
         { "inv_lot", ["item_type_id|inv_item_type|RESTRICT"] },
         { "inv_authorization", ["item_type_id|inv_item_type|RESTRICT", "unit_id|org_unit|RESTRICT"] },
         {
@@ -89,6 +91,7 @@ public sealed class CoreSchemaTests
         { "inv_item_type", ["ux_inv_item_type_item_code|1|0|item_code"] },
         { "inv_serialized_item", ["ix_inv_serialized_item_charge_status_code|0|0|charge_status_code", "ix_inv_serialized_item_serviceability_code|0|0|serviceability_code", "ux_inv_serialized_item_item_type_id_serial_number|1|0|item_type_id,serial_number"] },
         { "inv_item_identifier", ["ux_inv_item_identifier_identifier_type_value_id_identifier_value|1|0|identifier_type_value_id,identifier_value", "ux_inv_item_identifier_serialized_item_id_identifier_type_value_id|1|0|serialized_item_id,identifier_type_value_id"] },
+        { "inv_item_image", ["ux_inv_item_image_item_type_id|1|0|item_type_id"] },
         { "inv_lot", ["ix_inv_lot_expiry_date|0|0|expiry_date", "ux_inv_lot_item_type_id_lot_number|1|0|item_type_id,lot_number"] },
         { "inv_authorization", ["ux_inv_authorization_unit_id_item_type_id_effective_from|1|0|unit_id,item_type_id,effective_from"] },
         {
@@ -116,13 +119,13 @@ public sealed class CoreSchemaTests
     }
 
     [Fact]
-    public async Task Whole_model_has_the_sixty_three_tables_of_the_thirteen_modules()
+    public async Task Whole_model_has_the_sixty_five_tables_of_the_thirteen_modules()
     {
         using var db = await SchemaTestDatabase.CreateAsync(Ct);
 
         var count = (await db.QueryAsync("SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '\\_\\_EF%' ESCAPE '\\';", Ct)).Single()["n"];
 
-        Assert.Equal(63L, count);
+        Assert.Equal(65L, count);
     }
 
     [Theory]

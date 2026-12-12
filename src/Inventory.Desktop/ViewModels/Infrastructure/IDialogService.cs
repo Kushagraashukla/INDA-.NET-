@@ -31,6 +31,9 @@ public interface IDialogService
     /// <summary>Asks where to save a file and writes it; returns the chosen path or null when cancelled.</summary>
     Task<string?> SaveFileAsync(string suggestedName, byte[] content);
 
+    /// <summary>Lets the user choose a PNG or JPEG picture; returns its bytes or null when cancelled.</summary>
+    Task<byte[]?> PickImageAsync();
+
     /// <summary>Opens a saved file with the program Windows associates with it.</summary>
     void OpenFile(string path);
 }

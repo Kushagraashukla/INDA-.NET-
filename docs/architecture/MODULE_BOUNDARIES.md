@@ -245,3 +245,7 @@ All communication is **in-process and synchronous within one database transactio
 **Transactional behaviour.** Event handlers run **before the unit of work commits**, inside the same SQLite transaction. If any handler fails, the whole operation rolls back, including audit rows. This is deliberate: in an accountability system, partially applied changes are worse than a rejected operation.
 
 **Event discipline.** Events carry identifiers and the minimum facts needed; handlers re-read what they need through contracts. Events are named in the past tense and are owned by the publishing module's contracts.
+
+## Registration (added 2026-12)
+`Application/Modules/Registration` (soldier records with verification) sits above Personnel and Approvals, because Personnel
+(level 2) must not depend on Approvals (level 4). It owns no tables.

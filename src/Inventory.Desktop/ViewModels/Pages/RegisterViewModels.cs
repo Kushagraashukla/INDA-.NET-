@@ -146,6 +146,9 @@ public sealed partial class EditableLine(DocumentLineItem original, string item,
 /// </summary>
 public sealed partial class DocumentDetailViewModel(PageContext context) : PageViewModel(context)
 {
+    [ObservableProperty]
+    public partial GuidanceView? Guide { get; set; }
+
     private Guid _id;
 
     public override string TitleKey => "Document.Title";
@@ -211,6 +214,15 @@ public sealed partial class DocumentDetailViewModel(PageContext context) : PageV
     protected override async Task<bool> LoadAsync(CancellationToken ct)
     {
         Detail = await Api.DocumentAsync(_id, ct);
+        try
+        {
+            Guide = new GuidanceView(await Api.GuidanceAsync("trx_document", _id, ct));
+        }
+        catch (ApiException)
+        {
+            Guide = null; // the record is still shown without the step list
+        }
+
         var d = Detail.Document;
         var serials = new Dictionary<Guid, string>();
         foreach (var storeId in new[] { d.FromStoreId, d.ToStoreId }.OfType<Guid>().Distinct())
@@ -458,6 +470,57 @@ public sealed partial class CatalogueViewModel(PageContext context) : PageViewMo
 
     public bool CanManage => Session.Can(Capability.CatalogueManage);
 
+    /// <summary>Picture of the selected item, or null (a neutral placeholder is shown).</summary>
+    [ObservableProperty]
+    public partial byte[]? ItemImage { get; set; }
+
+    [ObservableProperty]
+    public partial string? ImageSource { get; set; }
+
+    partial void OnSelectedItemChanged(ItemRow? value) => _ = LoadImageAsync(value);
+
+    private async Task LoadImageAsync(ItemRow? item)
+    {
+        ItemImage = null;
+        if (item is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var file = await Api.ItemImageAsync(item.Id, CancellationToken.None);
+            if (SelectedItem?.Id == item.Id)
+            {
+                ItemImage = file.Content;
+            }
+        }
+        catch (ApiException)
+        {
+            // No picture (or not readable): the placeholder stays.
+        }
+    }
+
+    [RelayCommand]
+    private async Task UploadImageAsync(CancellationToken ct)
+    {
+        if (SelectedItem is not { } item || await Dialogs.PickImageAsync() is not { } bytes)
+        {
+            return;
+        }
+
+        if (await Dialogs.PromptAsync(new PromptRequest(L["Catalogue.Image.Source.Title"], L["Catalogue.Image.Source.Message"], L["Catalogue.Image.Source"], L["Catalogue.Image.Upload"])) is not { } source)
+        {
+            return;
+        }
+
+        if (await RunActionAsync(() => Api.SetItemImageAsync(item.Id, bytes, source, ct)))
+        {
+            Announce(UserMessage.Success(L.Format("Catalogue.Image.Saved", item.Name)));
+            await LoadImageAsync(item);
+        }
+    }
+
     public IReadOnlyList<LookupValueView> UnitsOfMeasure => Reference.LookupValues("UNIT_OF_MEASURE");
 
     public IReadOnlyList<CodeOption> TrackingModes { get; } = [new("QUANTITY", Localization.Loc.Instance["Code.QUANTITY"]), new("SERIALIZED", Localization.Loc.Instance["Code.SERIALIZED"])];
@@ -554,12 +617,13 @@ public sealed partial class CatalogueViewModel(PageContext context) : PageViewMo
 
 // ---------------------------------------------------------------- Personnel and assignments
 
-public sealed record PersonRow(Guid Id, string Number, string Name, string Rank, string Status, string PostedTo);
+/// <summary><see cref="Verification"/> is the registration verification (APPROVED when none was needed).</summary>
+public sealed record PersonRow(Guid Id, string Number, string Name, string Rank, string Status, string PostedTo, string Verification = "APPROVED");
 
 public sealed partial class PersonnelViewModel(PageContext context)
     : ListPageViewModel<PersonListItem, PersonRow>(context, new PagedList<PersonListItem, PersonRow>(
         (q, ct) => context.Api.PersonnelAsync(q, ct),
-        p => new PersonRow(p.Id, p.PersonnelNumber, p.FullName, context.Reference.LookupName(p.RankValueId), p.StatusCode, context.Reference.UnitName(p.PostedUnitId)),
+        p => new PersonRow(p.Id, p.PersonnelNumber, p.FullName, context.Reference.LookupName(p.RankValueId), p.StatusCode, context.Reference.UnitName(p.PostedUnitId), p.RegistrationStatus ?? "APPROVED"),
         sort: "fullName"))
 {
     public override string TitleKey => "Nav.Personnel";
@@ -618,13 +682,39 @@ public sealed partial class PersonnelViewModel(PageContext context)
     [ObservableProperty]
     public partial LookupValueView? NewRank { get; set; }
 
+    /// <summary>The working unit and the units below it (company, platoon) a soldier can be registered into.</summary>
+    public IReadOnlyList<UnitListItem> RegisterUnits
+    {
+        get
+        {
+            var below = new HashSet<Guid> { UnitId };
+            foreach (var unit in Session.Units.Where(u => u.IsActive && u.ParentUnitId is { } parent && below.Contains(parent)))
+            {
+                below.Add(unit.Id); // Units are held top-down, so parents come first.
+            }
+
+            return Session.Units.Where(u => below.Contains(u.Id)).ToList();
+        }
+    }
+
+    [ObservableProperty]
+    public partial UnitListItem? NewUnit { get; set; }
+
     [RelayCommand]
-    private void StartRegister() => IsRegistering = true;
+    private Task OpenProfileAsync() => Selected is { } p ? NavigateAsync(PageKey.Person, p.Id) : Task.CompletedTask;
+
+    [RelayCommand]
+    private void StartRegister()
+    {
+        OnPropertyChanged(nameof(RegisterUnits));
+        NewUnit ??= Session.CurrentUnit;
+        IsRegistering = true;
+    }
 
     [RelayCommand]
     private void CancelRegister() => IsRegistering = false;
 
-    /// <summary>Registers a person and posts them to the working unit from today (two API records).</summary>
+    /// <summary>Registers a soldier into the chosen unit; the record then goes for verification.</summary>
     [RelayCommand]
     private async Task RegisterAsync(CancellationToken ct)
     {
@@ -635,18 +725,18 @@ public sealed partial class PersonnelViewModel(PageContext context)
         }
 
         var name = NewName.Trim();
-        if (await RunActionAsync(async () =>
+        var unit = NewUnit ?? Session.CurrentUnit;
+        SoldierCreated? created = null;
+        if (await RunActionAsync(async () => created = await Api.CreateSoldierAsync(
+                new CreateSoldier(unit!.Id, NewNumber.Trim(), name, string.IsNullOrWhiteSpace(NewNameLocal) ? null : NewNameLocal.Trim(), NewRank?.Id), ct)))
         {
-            var person = await Api.RegisterPersonAsync(new RegisterPerson(NewNumber.Trim(), name, string.IsNullOrWhiteSpace(NewNameLocal) ? null : NewNameLocal.Trim(), NewRank?.Id, null, null), ct);
-            await Api.StartPostingAsync(new StartPosting(person.Id, UnitId, "POSTED", DateOnly.FromDateTime(DateTime.Today), null), ct);
-        }))
-        {
-            Announce(UserMessage.Success(L.Format("Personnel.Registered", name, UnitName)), L.Format("Personnel.Registered", name, UnitName));
+            var message = L.Format(created!.ApprovalRequestId is null ? "Personnel.Registered" : "Soldier.SentForVerification", name, unit!.Name);
             NewNumber = NewName = NewNameLocal = null;
             NewRank = null;
             IsRegistering = false;
+            Announce(UserMessage.Success(message), message);
             await Reference.LoadAsync(ct);
-            await LoadSafelyAsync(ct);
+            await NavigateAsync(PageKey.Person, created.PersonId);
         }
     }
 }

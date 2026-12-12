@@ -44,6 +44,33 @@ internal sealed class WorkflowQueryData(InventoryDbContext db) : IWorkflowQueryD
         return result;
     }
 
+    public async Task<IReadOnlyList<RequestStepRow>> RequestStepsAsync(Guid requestId, CancellationToken cancellationToken) =>
+        await db.ApprovalRequestSteps.AsNoTracking().Where(s => s.RequestId == requestId).OrderBy(s => s.StepNo)
+            .Select(s => new RequestStepRow(
+                s.StepNo, s.StepActionCode,
+                db.Roles.Where(r => r.Id == s.RequiredRoleId).Select(r => r.Name).FirstOrDefault(),
+                db.Roles.Where(r => r.Id == s.RequiredRoleId).Select(r => r.PortalCode).FirstOrDefault(),
+                s.DecisionCode,
+                db.Users.Where(u => u.Id == s.DecidedByUserId).Select(u => u.DisplayName).FirstOrDefault(),
+                s.DecidedAt))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<(Guid? UnitId, string Name)?> PersonAsync(Guid personId, CancellationToken cancellationToken)
+    {
+        var found = await db.Persons.AsNoTracking().Where(p => p.Id == personId)
+            .Select(p => new
+            {
+                p.PersonnelNumber, p.FullName,
+                UnitId = db.Postings.Where(x => x.PersonId == p.Id && x.ToDate == null && x.PostingTypeCode == "POSTED").Select(x => (Guid?)x.UnitId).FirstOrDefault(),
+            })
+            .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        return found is null ? null : (found.UnitId, $"{found.PersonnelNumber} - {found.FullName}");
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, (string Name, string? PortalCode)>> RoleNamesAsync(CancellationToken cancellationToken) =>
+        (await db.Roles.AsNoTracking().Select(r => new { r.Id, r.Name, r.PortalCode }).ToListAsync(cancellationToken).ConfigureAwait(false))
+            .ToDictionary(r => r.Id, r => (r.Name, r.PortalCode));
+
     public async Task<IReadOnlyList<Guid>> SubtreeAsync(Guid unitId, CancellationToken cancellationToken)
     {
         var children = (await db.Units.AsNoTracking().Where(u => u.ParentUnitId != null).Select(u => new { u.Id, u.ParentUnitId }).ToListAsync(cancellationToken).ConfigureAwait(false))

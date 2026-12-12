@@ -118,6 +118,8 @@
                 </ItemsControl>
                 <Button Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left" Content="{l:T Approvals.OpenDemand}" Command="{Binding OpenSubjectCommand}" Margin="0,4,0,8"
                         Visibility="{Binding SubjectDemandId, Converter={StaticResource NullToVisible}}" />
+                <Button Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left" Content="{l:T Soldier.Open}" Command="{Binding OpenSubjectCommand}" Margin="0,4,0,8"
+                        Visibility="{Binding SubjectPersonId, Converter={StaticResource NullToVisible}}" />
                 <StackPanel Visibility="{Binding SubjectDocumentId, Converter={StaticResource NullToVisible}}">
                   <DockPanel Margin="0,8,0,8">
                     <Button DockPanel.Dock="Right" Style="{StaticResource Button.Subtle}" Content="{l:T Approvals.OpenRecord}" Command="{Binding OpenSubjectCommand}" />

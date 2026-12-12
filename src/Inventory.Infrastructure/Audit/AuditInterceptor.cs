@@ -135,8 +135,8 @@ internal sealed class AuditInterceptor(ICurrentUser currentUser, AuditContext au
                 writer.WritePropertyName(property.Metadata.GetColumnName());
                 writer.WriteStartArray();
                 var secret = entry.Entity is User && property.Metadata.Name == nameof(User.PasswordHash);
-                WriteValue(writer, secret && before is not null ? "***" : before);
-                WriteValue(writer, secret && after is not null ? "***" : after);
+                WriteValue(writer, secret && before is not null ? "***" : Fingerprint(before));
+                WriteValue(writer, secret && after is not null ? "***" : Fingerprint(after));
                 writer.WriteEndArray();
             }
 
@@ -149,6 +149,10 @@ internal sealed class AuditInterceptor(ICurrentUser currentUser, AuditContext au
 
         return Encoding.UTF8.GetString(buffer.ToArray());
     }
+
+    /// <summary>Binary content (an image) is audited by size and hash, never copied into the trail.</summary>
+    private static object? Fingerprint(object? value) =>
+        value is byte[] bytes ? $"{bytes.Length} bytes, sha256 {Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes))}" : value;
 
     private static void WriteValue(Utf8JsonWriter writer, object? value)
     {

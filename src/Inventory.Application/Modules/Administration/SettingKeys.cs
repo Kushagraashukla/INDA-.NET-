@@ -29,6 +29,12 @@ public static class SettingKeys
     public const string TechnicalAcceptanceRequired = "TECHNICAL_ACCEPTANCE_REQUIRED";
 
     /// <summary>Code of the inspection type that records technical acceptance; empty = not configured (onward movement of such items is then refused).</summary>
+    /// <summary>Phase 1 stand-in for formations above Brigade: a clearly marked SIMULATED authorisation before a demand can be dispatched against.</summary>
+    public const string ExternalFormationSimulation = "EXTERNAL_FORMATION_SIMULATION";
+
+    /// <summary>Whether movements of controlled items need an authorisation reference and always a checker (on unless set to false).</summary>
+    public const string ControlledItemSafeguards = "CONTROLLED_ITEM_SAFEGUARDS";
+
     public const string TechnicalAcceptanceInspectionType = "TECHNICAL_ACCEPTANCE_INSPECTION_TYPE";
 
     /// <summary>Acceptance policy for quantity-only items received against a dispatch (see QuantityAcceptancePolicies); unset = unresolved, blocks.</summary>

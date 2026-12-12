@@ -38,6 +38,7 @@ public enum PageKey
     Demand,
     Dispatch,
     IncomingDispatches,
+    Person,
 }
 
 /// <summary>One entry of the left navigation. Visible when the account has any of <see cref="RequiresAny"/> (or always when empty).</summary>

@@ -63,6 +63,8 @@ internal sealed class FakeDialogs : IDialogService
 
     public Task<string?> SaveFileAsync(string suggestedName, byte[] content) => Task.FromResult<string?>(null);
 
+    public Task<byte[]?> PickImageAsync() => Task.FromResult<byte[]?>(null);
+
     public void OpenFile(string path)
     {
     }

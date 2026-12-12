@@ -151,6 +151,21 @@ public sealed class DialogService : IDialogService
         return Task.FromResult<string?>(dialog.FileName);
     }
 
+    public Task<byte[]?> PickImageAsync()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "PNG / JPEG|*.png;*.jpg;*.jpeg", CheckFileExists = true };
+        if (dialog.ShowDialog(Application.Current?.MainWindow) != true)
+        {
+            return Task.FromResult<byte[]?>(null);
+        }
+
+        // Read no more than the server accepts plus one byte, so an oversized file is refused without loading it all.
+        using var stream = System.IO.File.OpenRead(dialog.FileName);
+        var buffer = new byte[(int)Math.Min(stream.Length, 1_048_577)];
+        stream.ReadExactly(buffer);
+        return Task.FromResult<byte[]?>(buffer);
+    }
+
     public void OpenFile(string path)
     {
         try

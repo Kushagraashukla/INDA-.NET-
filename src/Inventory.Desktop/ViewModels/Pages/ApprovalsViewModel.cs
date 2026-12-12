@@ -74,6 +74,10 @@ public sealed partial class ApprovalsViewModel(PageContext context) : PageViewMo
     [ObservableProperty]
     public partial Guid? SubjectDemandId { get; set; }
 
+    /// <summary>The soldier record being verified.</summary>
+    [ObservableProperty]
+    public partial Guid? SubjectPersonId { get; set; }
+
     public bool HasSelection => Selected is not null;
 
     public bool CanDecide => Selected is not null && EligibilityKnown && DecisionBlockedReason is null;
@@ -124,6 +128,7 @@ public sealed partial class ApprovalsViewModel(PageContext context) : PageViewMo
         Steps.Clear();
         SubjectDocumentId = null;
         SubjectDemandId = null;
+        SubjectPersonId = null;
         EligibilityKnown = false;
         DecisionBlockedReason = null;
         if (row is null)
@@ -145,6 +150,11 @@ public sealed partial class ApprovalsViewModel(PageContext context) : PageViewMo
 
         try
         {
+            if (r.SubjectType == "per_person")
+            {
+                SubjectPersonId = r.SubjectId;
+            }
+
             if (r.SubjectType == "dmd_demand")
             {
                 SubjectDemandId = r.SubjectId;
@@ -202,7 +212,6 @@ public sealed partial class ApprovalsViewModel(PageContext context) : PageViewMo
                 // The API answers for the profile in force (a role held only under another profile does not count).
                 var eligibility = await Api.EligibilityAsync(r.Id, CancellationToken.None);
                 DecisionBlockedReason = eligibility.CanDecideNow ? null
-                    : eligibility.SwitchToUserRoleId is not null ? L["Approvals.Blocked.SwitchProfile"]
                     : eligibility.Reason == "apr.distinct_approvers" ? L["Guide.You.Distinct"]
                     : L["Approvals.Blocked.NotEligible"];
             }
@@ -304,5 +313,6 @@ public sealed partial class ApprovalsViewModel(PageContext context) : PageViewMo
 
     [RelayCommand]
     private Task OpenSubjectAsync() => SubjectDocumentId is { } id ? NavigateAsync(PageKey.DocumentDetail, id)
-        : SubjectDemandId is { } demand ? NavigateAsync(PageKey.Demand, demand) : Task.CompletedTask;
+        : SubjectDemandId is { } demand ? NavigateAsync(PageKey.Demand, demand)
+        : SubjectPersonId is { } person ? NavigateAsync(PageKey.Person, person) : Task.CompletedTask;
 }

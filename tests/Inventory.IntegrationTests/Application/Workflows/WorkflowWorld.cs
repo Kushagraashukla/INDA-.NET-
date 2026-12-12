@@ -73,6 +73,14 @@ internal sealed class WorkflowWorld : IDisposable
         PeriodId = period.Id;
         context.AddRange(CompanyQuartermaster, CompanyStore, CartridgeLot, conditions, DefectCondition, period);
 
+        // The core "Rifle" is controlled; the workflow tests are about other rules, so safeguards are off here
+        // (ControlledAndSoldierTests switches them on).
+        context.Settings.Add(new Domain.Modules.Administration.Setting
+        {
+            SettingKey = Inventory.Application.Modules.Administration.SettingKeys.ControlledItemSafeguards, SettingValue = "false",
+            ValueTypeCode = Domain.Modules.Administration.SettingValueTypes.Boolean,
+        });
+
         // Installation-wide: nothing needs approval unless a test says so.
         foreach (var action in DocumentKinds.All.Select(DocumentKinds.ActionCode).Concat([ApprovalActions.Inspection, ApprovalActions.Resolution]))
         {

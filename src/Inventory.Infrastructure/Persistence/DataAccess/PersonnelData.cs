@@ -45,5 +45,12 @@ internal sealed class PersonnelData(InventoryDbContext db) : IPersonnelData
     public Task<bool> HasOpenFlagAsync(Guid personId, CancellationToken cancellationToken) =>
         db.PersonnelFlags.AnyAsync(f => f.PersonId == personId && f.ClearedAt == null, cancellationToken);
 
+    public Task<Posting?> GetOpenPostingAsync(Guid personId, CancellationToken cancellationToken) =>
+        db.Postings.FirstOrDefaultAsync(p => p.PersonId == personId && p.PostingTypeCode == PostingTypes.Posted && p.ToDate == null, cancellationToken);
+
+    public Task<string?> GetRegistrationStatusAsync(Guid personId, CancellationToken cancellationToken) =>
+        db.ApprovalRequests.AsNoTracking().Where(r => r.SubjectType == Domain.Modules.Approvals.ApprovalSubjects.Person && r.SubjectId == personId)
+            .OrderByDescending(r => r.SubmittedAt).ThenByDescending(r => r.Id).Select(r => (string?)r.StatusCode).FirstOrDefaultAsync(cancellationToken);
+
     public void Add(object entity) => db.Add(entity);
 }

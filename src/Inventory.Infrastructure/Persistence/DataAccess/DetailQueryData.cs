@@ -22,6 +22,49 @@ internal sealed class DetailQueryData(InventoryDbContext db) : IDetailQueryData
         return [.. grants.Select(g => new ProfileGrant(g.RoleCode, g.Name, g.ScopeUnitId, g.IncludeSubunits, g.ValidFrom, g.ValidTo, [.. permissions[g.RoleId].Order(StringComparer.Ordinal)], g.Id, g.PortalCode))];
     }
 
+    public async Task<PersonProfileView?> PersonProfileAsync(Guid personId, CancellationToken cancellationToken)
+    {
+        var person = await db.Persons.AsNoTracking().FirstOrDefaultAsync(p => p.Id == personId, cancellationToken).ConfigureAwait(false);
+        if (person is null)
+        {
+            return null;
+        }
+
+        var postings = await (from p in db.Postings.AsNoTracking()
+                              join u in db.Units.AsNoTracking() on p.UnitId equals u.Id
+                              where p.PersonId == personId
+                              orderby p.FromDate descending, p.Id descending
+                              select new PostingView(p.UnitId, u.Name, p.PostingTypeCode, p.FromDate, p.ToDate))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        var holdings = await (from h in db.Holdings.AsNoTracking()
+                              join i in db.ItemTypes.AsNoTracking() on h.ItemTypeId equals i.Id
+                              where h.AssignedPersonId == personId
+                              orderby i.Nomenclature
+                              select new HeldItemView(
+                                  h.ItemTypeId, i.ItemCode, i.Nomenclature,
+                                  db.SerializedItems.Where(s => s.Id == h.SerializedItemId).Select(s => s.SerialNumber).FirstOrDefault(),
+                                  db.Lots.Where(l => l.Id == h.LotId).Select(l => l.LotNumber).FirstOrDefault(),
+                                  h.PresenceCode, h.Quantity))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        var history = await (from l in db.DocumentLines.AsNoTracking()
+                             join d in db.Documents.AsNoTracking() on l.DocumentId equals d.Id
+                             join i in db.ItemTypes.AsNoTracking() on l.ItemTypeId equals i.Id
+                             where l.PersonId == personId && d.StatusCode == Domain.Modules.Transactions.DocumentStatuses.Posted
+                             orderby d.EffectiveAt descending
+                             select new CustodyEventView(
+                                 d.Id, d.DocumentNumber, d.DocumentKindCode, d.EffectiveAt, i.Nomenclature,
+                                 db.SerializedItems.Where(s => s.Id == l.SerializedItemId).Select(s => s.SerialNumber).FirstOrDefault(), l.Quantity))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        var request = await db.ApprovalRequests.AsNoTracking()
+            .Where(a => a.SubjectType == Domain.Modules.Approvals.ApprovalSubjects.Person && a.SubjectId == personId)
+            .OrderByDescending(a => a.SubmittedAt).ThenByDescending(a => a.Id).Select(a => new { a.Id, a.StatusCode })
+            .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        var current = postings.FirstOrDefault(p => p.PostingTypeCode == Domain.Modules.Personnel.PostingTypes.Posted && p.ToDate == null);
+        return new PersonProfileView(
+            person.Id, person.PersonnelNumber, person.FullName, person.FullNameLocal, person.RankValueId, person.StatusCode, person.Remarks, current?.UnitId,
+            request?.StatusCode, request?.Id, postings, holdings, history);
+    }
+
     public async Task<IReadOnlyList<TeamListItem>> TeamsAsync(Guid unitId, CancellationToken cancellationToken)
     {
         var units = await SubtreeAsync(unitId, cancellationToken).ConfigureAwait(false);

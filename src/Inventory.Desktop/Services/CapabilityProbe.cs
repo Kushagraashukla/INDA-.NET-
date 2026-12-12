@@ -16,8 +16,6 @@ public sealed class CapabilityProbe(InventoryApi api)
     {
         ArgumentNullException.ThrowIfNull(profile);
 
-        // Only grants the API applies now: the active profile, or general roles while no profile is active.
-        profile = profile with { Grants = [.. profile.Grants.Where(g => g.InForce)] };
         var parents = units.ToDictionary(u => u.Id, u => u.ParentUnitId);
         bool On(string code) => unit is not null && Covers(profile, code, unit.Id, parents);
         bool Wide(string code) => profile.Grants.Any(g => g.IncludeSubunits && g.Permissions.Contains(code)

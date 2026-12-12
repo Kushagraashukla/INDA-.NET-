@@ -1,7 +1,8 @@
 <!-- Control styles of THE COMMAND LEDGER design system. Every colour is a DynamicResource so the
      palette can be switched at runtime; every font size follows the text-size preference. -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:components="clr-namespace:Inventory.Desktop.Views.Components">
 
   <!-- ===== Focus: a 2-px brass rule offset from the control, visible on any surface ===== -->
   <Style x:Key="FocusVisual.Default">
@@ -715,7 +716,7 @@
     </Setter>
   </Style>
   <Style x:Key="Table.Cell" TargetType="DataGridCell">
-    <Setter Property="Padding" Value="12,0" />
+    <Setter Property="Padding" Value="12,6" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="FocusVisualStyle" Value="{x:Null}" />
     <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
@@ -773,6 +774,7 @@
     <Setter Property="EnableRowVirtualization" Value="True" />
     <Setter Property="KeyboardNavigation.TabNavigation" Value="Once" />
     <Setter Property="ScrollViewer.CanContentScroll" Value="True" />
+    <Setter Property="components:ResponsiveGrid.Enabled" Value="True" />
   </Style>
 
   <!-- ===== Lists ===== -->

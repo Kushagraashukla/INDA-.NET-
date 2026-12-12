@@ -220,11 +220,11 @@ public sealed partial class DemandViewModel(PageContext context) : DemandEditing
     public override string GroupKey => "Nav.Group.Demands";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsMaker), nameof(IsEditable), nameof(DecideLabel))]
+    [NotifyPropertyChangedFor(nameof(IsMaker), nameof(IsEditable), nameof(DecideLabel), nameof(SimulatedText))]
     public partial DemandDetail? Detail { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanDecide), nameof(CanSubmit), nameof(CanDispatch), nameof(CanReceive), nameof(DecideLabel))]
+    [NotifyPropertyChangedFor(nameof(CanDecide), nameof(CanSubmit), nameof(CanDispatch), nameof(CanReceive), nameof(DecideLabel), nameof(CanForward))]
     public partial GuidanceView? Guide { get; set; }
 
     [ObservableProperty]
@@ -244,6 +244,12 @@ public sealed partial class DemandViewModel(PageContext context) : DemandEditing
 
     public bool CanDispatch => Guide?.Guidance.NextActionCode == "DISPATCH" && Session.Can(Capability.RecordStock);
 
+    public bool CanForward => Guide is { CanActNow: true, Guidance.NextActionCode: "FORWARD" };
+
+    public string? SimulatedText => Detail?.External is { } x
+        ? L.Format("Demand.External.Done", x.Reference, x.ForwardedByName ?? "—", x.AuthorisedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm", L.Culture))
+        : null;
+
     public bool CanReceive => Guide is { CanActNow: true, Guidance.NextActionCode: "RECEIVE" };
 
     /// <summary>The button names the step's own action (verify, prepare, review, approve, authorise), never a generic "approve".</summary>
@@ -262,7 +268,7 @@ public sealed partial class DemandViewModel(PageContext context) : DemandEditing
     protected override async Task<bool> LoadAsync(CancellationToken ct)
     {
         Detail = await Api.DemandAsync(_id, ct);
-        Guide = new GuidanceView(await Api.GuidanceAsync("dmd_demand", _id, ct), Session);
+        Guide = new GuidanceView(await Api.GuidanceAsync("dmd_demand", _id, ct));
         Stages.Clear();
         foreach (var stage in Detail.Stages)
         {
@@ -400,6 +406,23 @@ public sealed partial class DemandViewModel(PageContext context) : DemandEditing
             var number = Detail!.Demand.DemandNumber;
             await LoadSafelyAsync(ct);
             Announce(UserMessage.Success(L.Format($"Demand.Decided.{decision}", number), Guide?.Pending), L.Format($"Demand.Decided.{decision}", number), number);
+        }
+    }
+
+    /// <summary>Records Brigade's forwarding; the higher formation's answer is SIMULATED and says so before the user confirms.</summary>
+    [RelayCommand]
+    private async Task ForwardAsync(CancellationToken ct)
+    {
+        if (Detail is null || !await Dialogs.ConfirmAsync(new ConfirmRequest(L["Demand.Forward"], L.Format("Demand.Forward.Message", Detail.Demand.DemandNumber), L["Demand.Forward"],
+                Consequence: L["Demand.External.Notice"])))
+        {
+            return;
+        }
+
+        if (await RunActionAsync(() => Api.ForwardDemandExternalAsync(_id, ct)))
+        {
+            Announce(UserMessage.Success(L.Format("Demand.Forwarded", Detail.Demand.DemandNumber), L["Demand.External.Notice"]));
+            await LoadSafelyAsync(ct);
         }
     }
 

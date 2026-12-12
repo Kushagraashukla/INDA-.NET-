@@ -31,5 +31,11 @@ public interface IPersonnelData
     /// <summary>True when the person has a flag that has not been cleared (PD-07).</summary>
     Task<bool> HasOpenFlagAsync(Guid personId, CancellationToken cancellationToken);
 
+    /// <summary>The person's open <c>POSTED</c> posting (tracked), if any.</summary>
+    Task<Posting?> GetOpenPostingAsync(Guid personId, CancellationToken cancellationToken);
+
+    /// <summary>Status of the latest registration verification request of the person; null when none was needed.</summary>
+    Task<string?> GetRegistrationStatusAsync(Guid personId, CancellationToken cancellationToken);
+
     void Add(object entity);
 }

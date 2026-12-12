@@ -72,9 +72,7 @@ public sealed record WorkRow(WorkTask Task)
 
     public string Where => Task.PortalCode is { } p ? L["Portal." + p] : string.Empty;
 
-    public string Status => Task.CanActNow ? L["Task.Status.Now"] : Task.SwitchToUserRoleId is not null ? L["Task.Status.Switch"] : L["Task.Status.Other"];
-
-    public bool CanSwitch => !Task.CanActNow && Task.SwitchToUserRoleId is not null;
+    public string Status => Task.CanActNow ? L["Task.Status.Now"] : L["Task.Status.Other"];
 }
 
 /// <summary>
@@ -111,8 +109,6 @@ public sealed partial class WorkspaceViewModel : PageViewModel
 
     [ObservableProperty]
     public partial bool TasksAvailable { get; set; }
-
-    public string ProfileText => Session.ActiveGrant is { } g ? L.Format("Workspace.Profile", g.RoleName, L["Portal." + g.PortalCode]) : L["Profile.None"];
 
     [ObservableProperty]
     public partial string StockSummary { get; set; } = string.Empty;
@@ -175,15 +171,6 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         { SubjectType: "trx_document", Kind: not "APPROVAL" } t => NavigateAsync(PageKey.DocumentDetail, t.SubjectId),
         _ => NavigateAsync(PageKey.Approvals),
     };
-
-    [RelayCommand]
-    private void SwitchForWork(WorkRow? row)
-    {
-        if (row?.Task.SwitchToUserRoleId is { } id)
-        {
-            Session.RequestProfileSwitch(id);
-        }
-    }
 
     private void BuildTasks()
     {

@@ -50,7 +50,7 @@ public static class SchemaSql
 
     /// <summary>Insert-only tables: no UPDATE and no DELETE ever (§6.2).</summary>
     public static IReadOnlyList<string> AppendOnlyTables { get; } =
-        ["trx_ledger_entry", "aud_entry", "aud_security_event", "rpt_generated_report", "rpt_generated_report_content", "mnt_case_entry", "rec_discrepancy_note", "dmd_demand_event"];
+        ["trx_ledger_entry", "aud_entry", "aud_security_event", "rpt_generated_report", "rpt_generated_report_content", "mnt_case_entry", "rec_discrepancy_note", "dmd_demand_event", "dmd_external_stage"];
 
     // Final states after which a row is frozen (§7.1): table → SQL condition on OLD.
     private static readonly (string Table, string FrozenWhen)[] FrozenTables =

@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using Inventory.Application.Common.Abstractions;
-using Inventory.Application.Common.Errors;
 using Inventory.Application.Modules.Administration;
 using Inventory.Application.Modules.Audit;
 using Inventory.Domain.Modules.Audit;
@@ -10,10 +9,8 @@ using Inventory.Domain.Modules.Identity;
 namespace Inventory.Application.Modules.Identity;
 
 /// <summary>Server-side session; only a hash of the bearer secret is kept.</summary>
-public sealed record SessionRecord(string TokenHash, Guid UserId, DateTime CreatedAt, DateTime LastActivityAt, Guid? ActiveUserRoleId = null);
+public sealed record SessionRecord(string TokenHash, Guid UserId, DateTime CreatedAt, DateTime LastActivityAt);
 
-/// <summary>The user of a live session and the grant selected as its active profile, if any.</summary>
-public sealed record ResolvedSession(Guid UserId, Guid? ActiveUserRoleId);
 
 /// <summary>Where sessions live (in memory for the single local process; sessions end when it restarts).</summary>
 public interface ISessionStore
@@ -62,11 +59,7 @@ public sealed class SessionService(
     }
 
     /// <summary>The user of a live session, refreshing its idle timer; null when unknown, idle too long or the account is unusable.</summary>
-    public async Task<Guid?> ResolveAsync(string? token, CancellationToken cancellationToken) =>
-        (await ResolveSessionAsync(token, cancellationToken).ConfigureAwait(false))?.UserId;
-
-    /// <summary>Like <see cref="ResolveAsync"/>, with the active profile; a profile whose grant is no longer valid is dropped.</summary>
-    public async Task<ResolvedSession?> ResolveSessionAsync(string? token, CancellationToken cancellationToken)
+    public async Task<Guid?> ResolveAsync(string? token, CancellationToken cancellationToken)
     {
         if (string.IsNullOrEmpty(token) || store.Find(Hash(token)) is not { } session)
         {
@@ -84,53 +77,8 @@ public sealed class SessionService(
             return null;
         }
 
-        var activeUserRoleId = session.ActiveUserRoleId;
-        if (activeUserRoleId is { } grantId)
-        {
-            var today = await administration.GetLocalTodayAsync(clock, cancellationToken).ConfigureAwait(false);
-            if (await identity.FindValidGrantAsync(session.UserId, grantId, today, cancellationToken).ConfigureAwait(false) is null)
-            {
-                activeUserRoleId = null;
-            }
-        }
-
-        store.Save(session with { LastActivityAt = now, ActiveUserRoleId = activeUserRoleId });
-        return new ResolvedSession(session.UserId, activeUserRoleId);
-    }
-
-    /// <summary>
-    /// Selects one of the signed-in user's own valid grants of a portal role as the active profile,
-    /// or clears it (<paramref name="userRoleId"/> null). Never selects another user's grant; the
-    /// switch is recorded as a security event. Permissions are re-evaluated on the next request.
-    /// </summary>
-    public async Task SwitchProfileAsync(string? token, Guid? userRoleId, CancellationToken cancellationToken)
-    {
-        var resolved = await ResolveSessionAsync(token, cancellationToken).ConfigureAwait(false)
-            ?? throw new AccessDeniedException("session");
-        var session = store.Find(Hash(token!))!;
-        var user = await identity.FindUserAsync(resolved.UserId, cancellationToken).ConfigureAwait(false);
-        if (user!.MustChangePassword)
-        {
-            throw new BusinessRuleException("idn.password.change_required", "The password must be changed before continuing.");
-        }
-
-        object details;
-        if (userRoleId is { } grantId)
-        {
-            var today = await administration.GetLocalTodayAsync(clock, cancellationToken).ConfigureAwait(false);
-            var found = await identity.FindValidGrantAsync(resolved.UserId, grantId, today, cancellationToken).ConfigureAwait(false)
-                ?? throw new AccessDeniedException("idn.profile");
-            Guard.Rule(found.Role.PortalCode is not null, "idn.profile.not_portal", "Only roles that belong to a portal can be selected as a profile.");
-            details = new { from = resolved.ActiveUserRoleId, to = grantId, roleCode = found.Role.RoleCode, portal = found.Role.PortalCode, scopeUnitId = found.Grant.ScopeUnitId };
-        }
-        else
-        {
-            details = new { from = resolved.ActiveUserRoleId, to = (Guid?)null };
-        }
-
-        store.Save(session with { ActiveUserRoleId = userRoleId });
-        securityEvents.Record(SecurityEventTypes.ProfileSwitched, resolved.UserId, user.Username, details);
-        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        store.Save(session with { LastActivityAt = now });
+        return session.UserId;
     }
 
     public async Task EndAsync(string? token, CancellationToken cancellationToken)

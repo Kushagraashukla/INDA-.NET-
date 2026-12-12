@@ -9,6 +9,7 @@ using Inventory.Application.Modules.Inventory;
 using Inventory.Application.Modules.Maintenance;
 using Inventory.Application.Modules.Organization;
 using Inventory.Application.Modules.Personnel;
+using Inventory.Application.Modules.Registration;
 using Inventory.Application.Modules.Reconciliation;
 using Inventory.Application.Modules.Reporting;
 using Inventory.Application.Modules.Transactions;
@@ -68,6 +69,10 @@ internal sealed record ReturnRequest(DateTime EffectiveAt, IReadOnlyList<ReturnL
 internal sealed record DecisionRequest(bool Approve, string? Remarks, string? Decision = null);
 
 internal sealed record DispatchLinkRequest(Guid DispatchDocumentId);
+
+internal sealed record ImageRequest(byte[] Content, string SourceNote);
+
+internal sealed record TransferRequest(Guid UnitId);
 
 internal sealed record DemandListQuery(Guid UnitId, string? Status, int? Skip, int? Take);
 
@@ -377,6 +382,42 @@ internal static class ApiEndpoints
             await s.RecordDispatchAsync(id, r.DispatchDocumentId, ct).ConfigureAwait(false);
             return Results.NoContent();
         });
+
+        dmd.MapPost("/{id:guid}/forward-external", async (Guid id, DemandService s, CancellationToken ct) =>
+        {
+            await s.ForwardExternalAsync(id, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+
+        var soldiers = api.MapGroup("/soldiers").WithTags("Soldiers");
+        soldiers.MapGet("/{id:guid}", (Guid id, DetailQueries s, CancellationToken ct) => s.PersonProfileAsync(id, ct));
+        soldiers.MapPost("/", (CreateSoldier cmd, SoldierService s, CancellationToken ct) => s.CreateAsync(cmd, ct));
+        soldiers.MapPut("/{id:guid}", async (Guid id, UpdateSoldier cmd, SoldierService s, CancellationToken ct) =>
+        {
+            await s.UpdateAsync(id, cmd, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        soldiers.MapPost("/{id:guid}/transfer", async (Guid id, TransferRequest r, SoldierService s, CancellationToken ct) =>
+        {
+            await s.TransferAsync(id, r.UnitId, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        soldiers.MapPost("/{id:guid}/resubmit", async (Guid id, SoldierService s, CancellationToken ct) =>
+        {
+            await s.ResubmitAsync(id, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+
+        api.MapGet("/catalogue/item-types/{id:guid}/image", async (Guid id, ItemImageService s, CancellationToken ct) =>
+        {
+            var image = await s.GetAsync(id, ct).ConfigureAwait(false);
+            return Results.File(image.Content, image.ContentType);
+        }).WithTags("Catalogue");
+        api.MapPut("/catalogue/item-types/{id:guid}/image", async (Guid id, ImageRequest r, ItemImageService s, CancellationToken ct) =>
+        {
+            await s.SetAsync(id, r.Content, r.SourceNote, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        }).WithTags("Catalogue");
 
         var wf = api.MapGroup("/workflow").WithTags("Workflow");
         wf.MapGet("/guidance", (string subjectType, Guid subjectId, WorkflowQueries s, CancellationToken ct) => s.GuidanceAsync(subjectType, subjectId, ct));

@@ -106,7 +106,7 @@ public sealed class InstallationTests
         var result = await host.InitializeAsync();
 
         Assert.True(result.Created);
-        Assert.Equal(3, result.AppliedMigrations.Count);
+        Assert.Equal(4, result.AppliedMigrations.Count);
         Assert.True(result.SetupPending);
         Assert.True(File.Exists(host.Location.SetupTokenFile));
         Assert.True(await host.QueryAsync(db => db.SecurityEvents.AnyAsync(e => e.EventTypeCode == SecurityEventTypes.MigrationApplied, Ct)));
@@ -119,7 +119,8 @@ public sealed class InstallationTests
 
         // Provisional portal profiles (pending unit confirmation) and the demand chain of the brief, one step per profile.
         var profiles = await host.QueryAsync(db => db.Roles.Where(r => r.PortalCode != null).ToListAsync(Ct));
-        Assert.Equal(14, profiles.Count);
+        Assert.Equal(13, profiles.Count);
+        Assert.DoesNotContain(profiles, r => r.RoleCode == "COY_HAVILDAR");
         Assert.Equal(PortalCodes.All.Order(StringComparer.Ordinal), profiles.Select(r => r.PortalCode!).Distinct().Order(StringComparer.Ordinal));
         Assert.All(profiles, r => Assert.Contains("pending unit confirmation", r.Description, StringComparison.Ordinal));
         var chain = await host.QueryAsync(db => db.ApprovalRules.Where(r => r.ActionCode == ApprovalActions.Demand)
@@ -242,7 +243,7 @@ public sealed class BackupRestoreTests
         Assert.True(verification.IsValid, string.Join("; ", verification.Problems));
         Assert.Equal(manifest.FileName, Assert.Single(list).FileName);
         Assert.Equal(BackupKinds.Manual, manifest.Kind);
-        Assert.Equal("20261210164325_PortalsDemandsDispatchSchemaObjects", manifest.SchemaVersion);
+        Assert.Equal("20261211083058_ExternalStageAndItemImage", manifest.SchemaVersion);
         Assert.Equal(await SettingAsync(host, SettingKeys.InstallationId), manifest.InstallationId);
         Assert.True(File.Exists(Path.Combine(host.Location.DefaultBackupDirectory, manifest.FileName)));
         Assert.Empty(Directory.GetFiles(host.Location.DefaultBackupDirectory, "*.partial"));

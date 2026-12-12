@@ -13,6 +13,9 @@ internal sealed class DemandData(InventoryDbContext db) : IDemandData
     public Task<Demand?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         db.Demands.FirstOrDefaultAsync(d => d.Id == id, cancellationToken);
 
+    public Task<bool> HasExternalStageAsync(Guid demandId, CancellationToken cancellationToken) =>
+        db.DemandExternalStages.AnyAsync(x => x.DemandId == demandId, cancellationToken);
+
     public async Task<IReadOnlyList<DemandLine>> GetLinesTrackedAsync(Guid demandId, CancellationToken cancellationToken) =>
         await db.DemandLines.Where(l => l.DemandId == demandId).OrderBy(l => l.LineNo).ToListAsync(cancellationToken).ConfigureAwait(false);
 
@@ -77,7 +80,10 @@ internal sealed class DemandData(InventoryDbContext db) : IDemandData
                 e.Remarks))
             .ToListAsync(cancellationToken).ConfigureAwait(false);
 
-        return new DemandDetail(demand, remarks, lines, stages, events);
+        var external = await db.DemandExternalStages.AsNoTracking().Where(x => x.DemandId == id)
+            .Select(x => new DemandExternalView(x.Reference, x.ForwardedAt, db.Users.Where(u => u.Id == x.ForwardedByUserId).Select(u => u.DisplayName).FirstOrDefault(), x.AuthorisedAt, x.IsSimulated))
+            .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        return new DemandDetail(demand, remarks, lines, stages, events, external);
     }
 
     public void Add(object entity) => db.Add(entity);

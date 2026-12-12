@@ -1,53 +1,39 @@
-# Implementation status — Command Ledger
+﻿# Implementation status — Command Ledger
 
-Status: 2026-12-11. Uncommitted working tree (nothing committed or pushed in this phase).
+Status: 2026-12-11. UX, personnel and controlled-inventory upgrade (uncommitted working tree on top of `56faee1`).
 
-## 1. What exists
+## What changed in this phase
+- **No profile switching.** An account acts with its own valid grants; there is no portal/profile picker or switch route.
+- **Havildar removed.** New installations seed no Havildar profile; upgrades end Havildar grants, add Company NCO grants and
+  deactivate the role (history kept). The military *rank* "Havildar" remains in the rank list.
+- **Soldiers.** Register into company/platoon, verification chain, profile with holdings, custody and posting history, edit,
+  transfer, deactivate. Hierarchy: Brigade > Battalion > Company > Platoon > Soldier.
+- **Controlled items.** Authorisation reference required, always a second person, serial or lot tracking.
+- **Catalogue pictures** (optional upload; placeholder otherwise; no external images are shipped).
+- **Simulated higher formation** after Brigade authorisation, clearly marked SIMULATED.
+- **Step list** (done / current / pending, responsible office) on demands, records and soldier records.
+- **Dates** `dd MMM yyyy`, time `HH:mm` everywhere; tables wrap text and widen instead of clipping.
 
-| Area | Location |
+## Pending unit confirmation (all configurable)
+| Item | Where |
 |---|---|
-| WPF client (API-only, ADR-14 accepted) | `src/Inventory.Desktop/` |
-| Portals and profiles (roles with `portal_code`; one active grant per session) | Identity module, `SessionService.SwitchProfileAsync`, `PUT /api/session/profile` |
-| Demands (raise, correct, chain, return, reject, dispatch link, receipt) | `Application/Modules/Demands`, `dmd_*` tables |
-| Dispatch in transit and receipt against a dispatch with acknowledgement | `DocumentService`, `PostingEngine` |
-| Technical acceptance gate (serial/lot via inspections; quantity-only via policy) | `Maintenance/TechnicalAcceptance.cs` |
-| Workflow guidance and task list (computed by the API) | `Application/Queries/WorkflowQueries.cs`, `/api/workflow/*` |
-| Reports added | DEMAND_REGISTER (with status and unit summaries), DISPATCH_REGISTER, IN_TRANSIT, ACCEPTANCE_PENDING (PDF/XLSX) |
-| Demo data (fictitious; Brigade > 3 Bn > 6 Coy > 3 Pl) | `tools/demo/Seed-DemoData.ps1` |
+| Soldier verification: Company JCO verifies, Company Commander authorises | Approval rules `PER.REGISTRATION` |
+| Demand chain, onward distribution | Approval rules |
+| Portal profile permissions (Company NCO now also records personnel) | Roles |
+| Controlled-item safeguards `CONTROLLED_ITEM_SAFEGUARDS`; which items are controlled | Settings, catalogue |
+| `EXTERNAL_FORMATION_SIMULATION` | Settings |
+| `TECHNICAL_ACCEPTANCE_*` (no inspection type configured: serial/lot items received by dispatch stay blocked) | Settings |
+| Equipment categories and models (demo records only) | Catalogue |
+| Hindi wording | Official translator |
 
-Schema: see DATABASE_DESIGN.md §14 (63 tables, two migrations, post-migration integrity check).
+## Known limitations
+- Wide tables scroll sideways at 1366 px (catalogue, personnel).
+- Catalogue categories are seeded only in the demo, not by the installer.
+- No picture is shipped for any item.
+- Dashboards are the task list per account, not separate layouts per appointment.
+- Controlled stores have no separate reconciliation screen; the general stock check and reports are used.
 
-## 2. Provisional configuration (pending unit confirmation)
-
-| Item | Where configured |
-|---|---|
-| 14 portal profiles and their permissions | Roles screen (seeded by the installer, granted to nobody) |
-| Demand chain: Coy Cdr approve → QM verify → Sub Maj verify → Adjt prepare → 2IC review → CO approve → Bde authorise | Approval rules, action `DMD.DEMAND` |
-| Who may raise demands (`dmd.raise`); a maker who alone holds the first stage cannot submit | Role permissions |
-| Onward distribution (demo): transfers verified by Kote JCO, authorised by Kote CO; A Coy receipts checked by Coy JCO | Approval rules scoped to the battalion / company |
-| Technical acceptance settings | Settings: `TECHNICAL_ACCEPTANCE_*` |
-
-## 3. Verified in this phase
-
-- `./build.ps1`: 0 warnings, 0 errors; full suite passed (see the final report for the exact count).
-- Fresh database: created, migrated (3 migrations), set up and seeded through the API only.
-- End-to-end on the running API with the real demo accounts and profiles:
-  - the full 7-stage chain, with stage skipping refused;
-  - dispatch with Kote JCO verification and Kote CO authorisation;
-  - dispatch linked to the demand;
-  - receipt refused without acknowledgement, then acknowledged;
-  - Company JCO check, and a second receipt refused;
-  - demand RECEIVED; guidance reports acceptance pending;
-  - onward issue of the received quantity items refused (quantity policy unresolved);
-  - the four new reports generated;
-  - ledger integrity check: no differences.
-- Real WPF at 1366×768: demands list and detail, guidance panel, portal and profile pickers; Hindi with the dark theme and 115% text on the workspace.
-
-## 4. Known limitations
-
-- Dashboards are profile-aware through the API task list and profile line, not separate tailored layouts per appointment.
-- Quantity-only acceptance has no per-quantity acceptance record (needs an approved schema change); the policy is a global setting.
-- Repair cases and defects are scoped by the unit owning the item; items held nowhere need installation-wide rights.
-- A reversed receipt against a dispatch blocks a new receipt of that dispatch (unique live receipt).
-- The demo brigade has no brigade store, so the demo dispatches run from the battalion store to a company store.
-- Hindi is a working translation pending official review.
+## Demo
+`tools\demo\Seed-DemoData.ps1` on an empty database. Accounts: `admin`/`Demo-Admin-2026`, `store.clerk`/`Demo-Clerk-2026`,
+`qm.officer`/`Demo-QM-2026`, `co.viewer`/`Demo-View-2026`; portal accounts (`bde.auth`, `bn.co`, `bn.2ic`, `bn.adjt`, `bn.sm`,
+`armourer`, `coy.cdr`, `coy.jco`, `coy.nco`, `kote.co`, `kote.nco`) use `Demo-Portal-2026`.

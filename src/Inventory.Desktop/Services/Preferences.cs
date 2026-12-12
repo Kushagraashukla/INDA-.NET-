@@ -18,9 +18,6 @@ public sealed class Preferences
 
     public Dictionary<string, Guid> LastUnitByUser { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Last profile grant used per user name (offered again at the next sign-in; the API re-checks it).</summary>
-    public Dictionary<string, Guid> LastProfileByUser { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-
     public string? LastUsername { get; set; }
 }
 

@@ -35,6 +35,7 @@ public sealed partial class App : Application
         DispatcherUnhandledException += OnUnhandledException;
 
         var services = _host.Services;
+        Loc.Instance.ApplyCulture();
         services.GetRequiredService<ThemeService>().ApplyAll();
         var window = services.GetRequiredService<MainWindow>();
         MainWindow = window;

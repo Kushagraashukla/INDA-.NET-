@@ -34,6 +34,13 @@ public interface IWorkflowQueryData
     /// <summary>The unit and all units below it.</summary>
     Task<IReadOnlyList<Guid>> SubtreeAsync(Guid unitId, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<RequestStepRow>> RequestStepsAsync(Guid requestId, CancellationToken cancellationToken);
+
+    Task<(Guid? UnitId, string Name)?> PersonAsync(Guid personId, CancellationToken cancellationToken);
+
+    /// <summary>Display names and portals of roles, by id.</summary>
+    Task<IReadOnlyDictionary<Guid, (string Name, string? PortalCode)>> RoleNamesAsync(CancellationToken cancellationToken);
+
     Task<IReadOnlyList<UserGrant>> UserGrantsAsync(Guid userId, DateOnly today, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<Guid>> UserAppointmentIdsAsync(Guid userId, DateOnly today, CancellationToken cancellationToken);
@@ -52,20 +59,32 @@ public interface IWorkflowQueryData
 /// <summary>
 /// Next-step guidance derived from real workflow state. <see cref="NextActionCode"/>: SUBMIT,
 /// CORRECT, DECIDE, DISPATCH, RECEIVE, ACCEPT or NONE. <see cref="CanActNow"/> is true only when
-/// the signed-in user may perform that action under the profile in force; <see cref="SwitchToUserRoleId"/>
-/// names one of their own grants that would allow it (never switched automatically). The client
+/// the signed-in user may perform that action. The client
 /// turns the codes into text; nothing here approves or moves anything.
 /// </summary>
 public sealed record WorkflowGuidance(
     string SubjectType, Guid SubjectId, string Reference, string StatusCode, string NextActionCode,
     int? StepNo, int? StepCount, string? StepActionCode, string? RequiredRoleCode, string? RequiredRoleName, string? PortalCode,
-    bool CanActNow, Guid? SwitchToUserRoleId, bool Blocked, string? ReasonCode,
-    int? LastStepNo, string? LastStepActionCode, string? LastDecisionCode, IReadOnlyList<Guid> RelatedDocumentIds);
+    bool CanActNow, bool Blocked, string? ReasonCode,
+    int? LastStepNo, string? LastStepActionCode, string? LastDecisionCode, IReadOnlyList<Guid> RelatedDocumentIds)
+{
+    /// <summary>The whole sequence with what is done, current and still pending.</summary>
+    public IReadOnlyList<GuidanceStep> Steps { get; init; } = [];
+}
 
-/// <summary>Something waiting for the signed-in user (or for another of their profiles).</summary>
+/// <summary>
+/// One step of a record's sequence. <see cref="State"/>: DONE, CURRENT, PENDING or STOPPED. <see cref="Code"/> is
+/// CREATE, SUBMIT, an approval action, FORWARD_EXTERNAL, DISPATCH, RECEIVE, ACCEPT or RECORD.
+/// </summary>
+public sealed record GuidanceStep(int No, string Code, string State, string? RoleName, string? PortalCode, string? ByName, DateTime? At);
+
+/// <summary>A step of an approval request, for the sequence.</summary>
+public sealed record RequestStepRow(int StepNo, string StepActionCode, string? RoleName, string? PortalCode, string? DecisionCode, string? ByName, DateTime? At);
+
+/// <summary>Something waiting for the signed-in user.</summary>
 public sealed record WorkTask(
     string Kind, string SubjectType, Guid SubjectId, string Reference, string ActionCode, string? StepActionCode, string? PortalCode,
-    string? RequiredRoleCode, Guid ScopeUnitId, bool CanActNow, Guid? SwitchToUserRoleId, DateTime Since);
+    string? RequiredRoleCode, Guid ScopeUnitId, bool CanActNow, DateTime Since);
 
 /// <summary>
 /// Demand reads and the workflow guidance/task engine. Read rules: a demand is visible to holders of
@@ -112,17 +131,130 @@ public sealed class WorkflowQueries(
     public async Task<WorkflowGuidance> GuidanceAsync(string subjectType, Guid subjectId, CancellationToken cancellationToken)
     {
         var user = await access.GetActiveUserIdAsync(cancellationToken).ConfigureAwait(false);
-        return subjectType switch
+        var guidance = subjectType switch
         {
             ApprovalSubjects.Demand => await DemandGuidanceAsync(subjectId, user, cancellationToken).ConfigureAwait(false),
             ApprovalSubjects.Document => await DocumentGuidanceAsync(subjectId, user, cancellationToken).ConfigureAwait(false),
-            _ => throw new BusinessRuleException("wf.subject.unsupported", "Guidance is available for demands and transaction documents."),
+            ApprovalSubjects.Person => await PersonGuidanceAsync(subjectId, cancellationToken).ConfigureAwait(false),
+            _ => throw new BusinessRuleException("wf.subject.unsupported", "Guidance is available for demands, transaction documents and soldier records."),
         };
+        return guidance with { Steps = await SequenceAsync(guidance, cancellationToken).ConfigureAwait(false) };
+    }
+
+    private async Task<WorkflowGuidance> PersonGuidanceAsync(Guid personId, CancellationToken cancellationToken)
+    {
+        var person = await data.PersonAsync(personId, cancellationToken).ConfigureAwait(false) ?? throw new NotFoundException("Person", personId);
+        if (person.UnitId is not { } unitId)
+        {
+            throw new AccessDeniedException(PermissionCatalog.PersonnelManage);
+        }
+
+        await DemandAnyAsync(unitId, cancellationToken, PermissionCatalog.PersonnelManage, PermissionCatalog.AssignmentManage, PermissionCatalog.ApprovalDecide).ConfigureAwait(false);
+        var last = await data.LatestRequestAsync(ApprovalSubjects.Person, personId, cancellationToken).ConfigureAwait(false);
+        var status = last?.StatusCode ?? ApprovalRequestStatuses.Approved;
+        return await RequestGuidanceAsync(ApprovalSubjects.Person, personId, person.Name, status, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The record's sequence built from its actual state: finished steps, the current one and what follows.</summary>
+    private async Task<IReadOnlyList<GuidanceStep>> SequenceAsync(WorkflowGuidance guidance, CancellationToken cancellationToken)
+    {
+        var steps = new List<GuidanceStep>();
+        var currentFound = false;
+        var stopped = guidance.StatusCode is "REJECTED" or "CANCELLED";
+        void Add(string code, bool done, string? role = null, string? portal = null, string? by = null, DateTime? at = null)
+        {
+            var state = done ? "DONE" : currentFound ? "PENDING" : stopped ? "STOPPED" : "CURRENT";
+            currentFound |= !done;
+            steps.Add(new GuidanceStep(steps.Count + 1, code, state, role, portal, by, at));
+        }
+
+        var latest = await data.LatestRequestAsync(guidance.SubjectType, guidance.SubjectId, cancellationToken).ConfigureAwait(false);
+        var submitted = guidance.StatusCode is not ("DRAFT" or "RETURNED");
+
+        async Task ChainAsync(string actionCode, Guid unitId)
+        {
+            if (latest is { } request && submitted)
+            {
+                foreach (var s in await data.RequestStepsAsync(request.RequestId, cancellationToken).ConfigureAwait(false))
+                {
+                    Add(s.StepActionCode, s.DecisionCode == ApprovalDecisions.Approved, s.RoleName, s.PortalCode, s.ByName, s.At);
+                }
+
+                return;
+            }
+
+            var today = await administration.GetLocalTodayAsync(clock, cancellationToken).ConfigureAwait(false);
+            var rule = await approvals.ResolveAsync(actionCode, unitId, today, cancellationToken).ConfigureAwait(false);
+            if (!rule.RequiresApproval)
+            {
+                return;
+            }
+
+            var roles = await data.RoleNamesAsync(cancellationToken).ConfigureAwait(false);
+            foreach (var step in rule.Steps)
+            {
+                var role = step.RequiredRoleId is { } id && roles.TryGetValue(id, out var r) ? r : default;
+                Add(step.StepActionCode, false, role.Name, role.PortalCode);
+            }
+        }
+
+        if (guidance.SubjectType == ApprovalSubjects.Demand)
+        {
+            var detail = Guard.Found(await demands.DetailAsync(guidance.SubjectId, cancellationToken).ConfigureAwait(false), "Demand", guidance.SubjectId);
+            Add("CREATE", true, by: detail.Demand.MakerName, at: detail.Demand.CreatedAt);
+            Add("SUBMIT", submitted && detail.Demand.SubmittedAt is not null, at: submitted ? detail.Demand.SubmittedAt : null);
+            await ChainAsync(ApprovalActions.Demand, detail.Demand.UnitId).ConfigureAwait(false);
+            var after = guidance.StatusCode is "DISPATCHED" or "RECEIVED";
+            if (detail.External is not null || await administration.GetBooleanAsync(SettingKeys.ExternalFormationSimulation, false, cancellationToken).ConfigureAwait(false))
+            {
+                Add("FORWARD_EXTERNAL", detail.External is not null || after, null, PortalCodes.Brigade, detail.External?.ForwardedByName, detail.External?.ForwardedAt);
+            }
+
+            Add("DISPATCH", after, null, PortalCodes.Brigade, at: detail.Events.FirstOrDefault(e => e.EventCode == DemandEvents.Dispatched)?.OccurredAt);
+            Add("RECEIVE", guidance.StatusCode == "RECEIVED", null, PortalCodes.Quartermaster, at: detail.Events.LastOrDefault(e => e.EventCode == DemandEvents.Received)?.OccurredAt);
+            Add("ACCEPT", guidance.StatusCode == "RECEIVED" && guidance.NextActionCode != "ACCEPT", null, PortalCodes.Armourer);
+        }
+        else if (guidance.SubjectType == ApprovalSubjects.Document)
+        {
+            var document = Guard.Found(await transactions.FindDocumentAsync(guidance.SubjectId, cancellationToken).ConfigureAwait(false), "Document", guidance.SubjectId);
+            var posted = document.StatusCode == DocumentStatuses.Posted;
+            Add("CREATE", true, at: document.CreatedAt);
+            Add("SUBMIT", submitted && document.SubmittedAt is not null, at: submitted ? document.SubmittedAt : null);
+            if (latest is not null || !posted)
+            {
+                await ChainAsync(DocumentKinds.ActionCode(document.DocumentKindCode), document.UnitId).ConfigureAwait(false);
+            }
+
+            Add("RECORD", posted, at: document.PostedAt);
+            if (document.IsDispatch)
+            {
+                Add("RECEIVE", posted && guidance.NextActionCode != "RECEIVE", null, PortalCodes.Quartermaster);
+            }
+
+            if (document.DispatchDocumentId is not null)
+            {
+                Add("ACCEPT", posted && guidance.NextActionCode != "ACCEPT", null, PortalCodes.Armourer);
+            }
+        }
+        else
+        {
+            Add("CREATE", true);
+            if (latest is { } request)
+            {
+                foreach (var s in await data.RequestStepsAsync(request.RequestId, cancellationToken).ConfigureAwait(false))
+                {
+                    Add(s.StepActionCode, s.DecisionCode == ApprovalDecisions.Approved, s.RoleName, s.PortalCode, s.ByName, s.At);
+                }
+            }
+
+            Add("ON_STRENGTH", latest is null || latest.Value.StatusCode == ApprovalRequestStatuses.Approved);
+        }
+
+        return steps;
     }
 
     /// <summary>
-    /// Work waiting for the signed-in user: approval steps they can decide now or under another of
-    /// their own profiles, their own demands to submit or correct, dispatches to receive at stores they
+    /// Work waiting for the signed-in user: approval steps they can decide, their own demands to submit or correct, dispatches to receive at stores they
     /// record for, and received items awaiting technical acceptance where they record maintenance.
     /// </summary>
     public async Task<IReadOnlyList<WorkTask>> TasksAsync(CancellationToken cancellationToken)
@@ -131,7 +263,6 @@ public sealed class WorkflowQueries(
         var today = await administration.GetLocalTodayAsync(clock, cancellationToken).ConfigureAwait(false);
         var grants = await data.UserGrantsAsync(user, today, cancellationToken).ConfigureAwait(false);
         var appointments = (await data.UserAppointmentIdsAsync(user, today, cancellationToken).ConfigureAwait(false)).ToHashSet();
-        var active = access.ActiveUserRoleId;
         var ancestors = new Dictionary<Guid, IReadOnlyList<Guid>>();
         var tasks = new List<WorkTask>();
 
@@ -146,21 +277,17 @@ public sealed class WorkflowQueries(
             {
                 if (appointments.Contains(appointmentId))
                 {
-                    tasks.Add(StepTask(step, true, null));
+                    tasks.Add(StepTask(step));
                 }
 
                 continue;
             }
 
             var up = await AncestorsAsync(step.ScopeUnitId, ancestors, cancellationToken).ConfigureAwait(false);
-            var covering = grants.Where(g => g.RoleId == step.RequiredRoleId && (g.ScopeUnitId == step.ScopeUnitId || (g.IncludeSubunits && up.Contains(g.ScopeUnitId)))).ToList();
-            if (covering.Count == 0)
+            if (grants.Any(g => g.RoleId == step.RequiredRoleId && (g.ScopeUnitId == step.ScopeUnitId || (g.IncludeSubunits && up.Contains(g.ScopeUnitId)))))
             {
-                continue;
+                tasks.Add(StepTask(step));
             }
-
-            var now = covering.Any(g => active is null ? g.PortalCode is null : g.UserRoleId == active);
-            tasks.Add(StepTask(step, now, now ? null : covering.FirstOrDefault(g => g.PortalCode is not null)?.UserRoleId));
         }
 
         foreach (var demand in await data.MakerOpenDemandsAsync(user, cancellationToken).ConfigureAwait(false))
@@ -168,7 +295,7 @@ public sealed class WorkflowQueries(
             var can = await HasAsync(PermissionCatalog.DemandRaise, demand.UnitId, cancellationToken).ConfigureAwait(false);
             tasks.Add(new WorkTask(
                 "DEMAND", ApprovalSubjects.Demand, demand.Id, demand.DemandNumber, demand.StatusCode == DemandStatuses.Returned ? "CORRECT" : "SUBMIT",
-                null, PortalCodes.Company, null, demand.UnitId, can, null, demand.SubmittedAt ?? demand.CreatedAt));
+                null, PortalCodes.Company, null, demand.UnitId, can, demand.SubmittedAt ?? demand.CreatedAt));
         }
 
         foreach (var dispatch in await data.InTransitDispatchesAsync(null, cancellationToken).ConfigureAwait(false))
@@ -176,7 +303,7 @@ public sealed class WorkflowQueries(
             if (await HasAsync(PermissionCatalog.DocumentCreate, dispatch.ToStoreUnitId, cancellationToken).ConfigureAwait(false))
             {
                 tasks.Add(new WorkTask("DISPATCH", ApprovalSubjects.Document, dispatch.DocumentId, dispatch.DocumentNumber, "RECEIVE", null,
-                    PortalCodes.Quartermaster, null, dispatch.ToStoreUnitId, true, null, dispatch.EffectiveAt));
+                    PortalCodes.Quartermaster, null, dispatch.ToStoreUnitId, true, dispatch.EffectiveAt));
             }
         }
 
@@ -185,16 +312,16 @@ public sealed class WorkflowQueries(
             if (await HasAsync(PermissionCatalog.MaintenanceRecord, unitId, cancellationToken).ConfigureAwait(false)
                 && (await acceptance.PendingForReceiptAsync(documentId, cancellationToken).ConfigureAwait(false)).Count > 0)
             {
-                tasks.Add(new WorkTask("ACCEPTANCE", ApprovalSubjects.Document, documentId, number, "ACCEPT", null, PortalCodes.Armourer, null, unitId, true, null, clock.UtcNow));
+                tasks.Add(new WorkTask("ACCEPTANCE", ApprovalSubjects.Document, documentId, number, "ACCEPT", null, PortalCodes.Armourer, null, unitId, true, clock.UtcNow));
             }
         }
 
         return [.. tasks.OrderByDescending(t => t.CanActNow).ThenBy(t => t.Since)];
     }
 
-    private static WorkTask StepTask(PendingStep step, bool canActNow, Guid? switchTo) =>
+    private static WorkTask StepTask(PendingStep step) =>
         new("APPROVAL", step.SubjectType, step.SubjectId, step.SubjectReference, "DECIDE", step.StepActionCode, step.PortalCode, step.RequiredRoleCode,
-            step.ScopeUnitId, canActNow, switchTo, step.SubmittedAt);
+            step.ScopeUnitId, true, step.SubmittedAt);
 
     private async Task<WorkflowGuidance> DemandGuidanceAsync(Guid demandId, Guid user, CancellationToken cancellationToken)
     {
@@ -205,7 +332,7 @@ public sealed class WorkflowQueries(
         var receipts = detail.Events.Where(e => e.EventCode == DemandEvents.Received && e.DocumentId is not null).Select(e => e.DocumentId!.Value).ToList();
 
         WorkflowGuidance Simple(string next, string? portal, bool can, bool blocked = false, string? reason = null, IReadOnlyList<Guid>? related = null) =>
-            new(ApprovalSubjects.Demand, demandId, demand.DemandNumber, demand.StatusCode, next, null, null, null, null, null, portal, can, null, blocked, reason,
+            new(ApprovalSubjects.Demand, demandId, demand.DemandNumber, demand.StatusCode, next, null, null, null, null, null, portal, can, blocked, reason,
                 last?.LastStepNo, last?.LastStepAction, last?.LastDecision, related ?? []);
 
         switch (demand.StatusCode)
@@ -219,6 +346,13 @@ public sealed class WorkflowQueries(
 
             case DemandStatuses.Submitted:
                 return await RequestGuidanceAsync(ApprovalSubjects.Demand, demandId, demand.DemandNumber, demand.StatusCode, cancellationToken).ConfigureAwait(false);
+
+            case DemandStatuses.Approved when detail.External is null
+                && await administration.GetBooleanAsync(SettingKeys.ExternalFormationSimulation, false, cancellationToken).ConfigureAwait(false):
+            {
+                var can = demand.ApprovalRequestId is { } id && await approvals.IsFinalAuthorityAsync(id, cancellationToken).ConfigureAwait(false);
+                return Simple("FORWARD", PortalCodes.Brigade, can);
+            }
 
             case DemandStatuses.Approved:
                 // Approval is not dispatch: stock moves only when the sending store records a dispatch.
@@ -269,7 +403,7 @@ public sealed class WorkflowQueries(
         var last = await data.LatestRequestAsync(ApprovalSubjects.Document, documentId, cancellationToken).ConfigureAwait(false);
 
         WorkflowGuidance Simple(string next, string? portal, bool can, bool blocked = false, string? reason = null, IReadOnlyList<Guid>? related = null) =>
-            new(ApprovalSubjects.Document, documentId, document.DocumentNumber, document.StatusCode, next, null, null, null, null, null, portal, can, null, blocked, reason,
+            new(ApprovalSubjects.Document, documentId, document.DocumentNumber, document.StatusCode, next, null, null, null, null, null, portal, can, blocked, reason,
                 last?.LastStepNo, last?.LastStepAction, last?.LastDecision, related ?? []);
 
         if (document.StatusCode == DocumentStatuses.Submitted)
@@ -317,7 +451,7 @@ public sealed class WorkflowQueries(
             : null;
         if (step is null)
         {
-            return new WorkflowGuidance(subjectType, subjectId, reference, status, "NONE", null, null, null, null, null, null, false, null, false, null,
+            return new WorkflowGuidance(subjectType, subjectId, reference, status, "NONE", null, null, null, null, null, null, false, false, null,
                 last?.LastStepNo, last?.LastStepAction, last?.LastDecision, []);
         }
 
@@ -329,12 +463,12 @@ public sealed class WorkflowQueries(
         catch (AccessDeniedException)
         {
             // A reader of the subject who is not an approver here still sees who must act, never more.
-            eligibility = new StepEligibility(false, null, "apr.not_eligible");
+            eligibility = new StepEligibility(false, "apr.not_eligible");
         }
 
         return new WorkflowGuidance(
             subjectType, subjectId, reference, status, "DECIDE", step.StepNo, step.StepCount, step.StepActionCode, step.RequiredRoleCode, step.RequiredRoleName, step.PortalCode,
-            eligibility.CanDecideNow, eligibility.SwitchToUserRoleId, false, eligibility.Reason, last?.LastStepNo, last?.LastStepAction, last?.LastDecision, []);
+            eligibility.CanDecideNow, false, eligibility.Reason, last?.LastStepNo, last?.LastStepAction, last?.LastDecision, []);
     }
 
     private async Task<IReadOnlyList<Guid>> AncestorsAsync(Guid unitId, Dictionary<Guid, IReadOnlyList<Guid>> cache, CancellationToken cancellationToken)

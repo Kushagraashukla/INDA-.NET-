@@ -94,6 +94,8 @@ public sealed class CatalogueService(
         };
         var violations = itemType.GetTrackingRuleViolations();
         Guard.Rule(violations.Count == 0, "inv.item_type.tracking", string.Join(" ", violations));
+        Guard.Rule(!itemType.IsControlled || itemType.IsSerialized || itemType.IsLotTracked,
+            "inv.item_type.controlled_tracking", "A controlled item must be tracked by serial number or by lot.");
 
         data.Add(itemType);
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);

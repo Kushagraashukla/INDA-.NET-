@@ -31,6 +31,9 @@ public interface IAdministrationData
 
     Task<Role?> FindRoleByCodeAsync(string roleCode, CancellationToken cancellationToken);
 
+    /// <summary>Grants of a role (tracked).</summary>
+    Task<IReadOnlyList<UserRole>> GetRoleGrantsAsync(Guid roleId, CancellationToken cancellationToken);
+
     /// <summary>Whether any approval rule exists for the action (seeding never overrides configured rules).</summary>
     Task<bool> ApprovalRuleExistsAsync(string actionCode, CancellationToken cancellationToken);
 

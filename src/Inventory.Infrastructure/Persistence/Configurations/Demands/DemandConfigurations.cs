@@ -92,3 +92,24 @@ internal sealed class DemandEventConfiguration : IEntityTypeConfiguration<Demand
         builder.HasIndex(e => e.DocumentId).HasDatabaseName("ix_dmd_demand_event_document_id");
     }
 }
+
+/// <summary><c>dmd_external_stage</c>: one SIMULATED higher-formation record per demand; append-only (triggers).</summary>
+internal sealed class DemandExternalStageConfiguration : IEntityTypeConfiguration<DemandExternalStage>
+{
+    public void Configure(EntityTypeBuilder<DemandExternalStage> builder)
+    {
+        builder.ToTable("dmd_external_stage");
+        builder.HasGuidPrimaryKey(e => e.Id);
+        builder.Property(e => e.DemandId).HasTextColumn("demand_id");
+        builder.Property(e => e.ForwardedByUserId).HasTextColumn("forwarded_by_user_id");
+        builder.Property(e => e.ForwardedAt).HasUtcTimestampColumn("forwarded_at");
+        builder.Property(e => e.AuthorisedAt).HasUtcTimestampColumn("authorised_at");
+        builder.HasBooleanColumn(e => e.IsSimulated, "is_simulated", true);
+        builder.Property(e => e.Reference).HasTextColumn("reference");
+        builder.HasCheck("simulated_only", "is_simulated = 1");
+
+        builder.HasRestrictedReference<DemandExternalStage, Demand>(e => e.DemandId, "demand_id");
+        builder.HasRestrictedReference<DemandExternalStage, User>(e => e.ForwardedByUserId, "forwarded_by_user_id");
+        builder.HasIndex(e => e.DemandId).IsUnique().HasDatabaseName("ux_dmd_external_stage_demand_id");
+    }
+}

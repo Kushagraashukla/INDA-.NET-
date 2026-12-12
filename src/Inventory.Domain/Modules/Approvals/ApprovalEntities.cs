@@ -147,6 +147,7 @@ public static class ApprovalActions
     public const string ReturnToService = "MNT.RETURN_TO_SERVICE";
     public const string Resolution = "REC.RESOLUTION";
     public const string Demand = "DMD.DEMAND";
+    public const string Registration = "PER.REGISTRATION";
 }
 
 /// <summary>Subject types stored in <c>apr_request.subject_type</c>.</summary>
@@ -157,4 +158,5 @@ public static class ApprovalSubjects
     public const string MaintenanceCase = "mnt_case";
     public const string Discrepancy = "rec_discrepancy";
     public const string Demand = "dmd_demand";
+    public const string Person = "per_person";
 }

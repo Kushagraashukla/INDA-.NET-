@@ -117,10 +117,18 @@ internal sealed class ListQueryData(InventoryDbContext db) : IListQueryData
     {
         var units = await SubtreeAsync(filter, cancellationToken).ConfigureAwait(false);
         var onDate = DateOnly.FromDateTime(filter.To ?? DateTime.UtcNow);
+        // One row per person. A posting that ended today because a new one of the same kind started today (a transfer)
+        // no longer counts; the posted unit is preferred over an attachment.
+        var current = db.Postings.AsNoTracking().Where(x => units.Contains(x.UnitId) && x.FromDate <= onDate
+            && (x.ToDate == null || (x.ToDate >= onDate && !db.Postings.Any(n => n.PersonId == x.PersonId && n.Id != x.Id && n.PostingTypeCode == x.PostingTypeCode && n.ToDate == null && n.FromDate == x.ToDate))));
         var query = from p in db.Persons.AsNoTracking()
-                    join post in db.Postings.AsNoTracking() on p.Id equals post.PersonId
-                    where units.Contains(post.UnitId) && post.FromDate <= onDate && (post.ToDate == null || post.ToDate >= onDate)
-                    select new PersonRow { Person = p, UnitId = post.UnitId };
+                    where current.Any(c => c.PersonId == p.Id)
+                    select new PersonRow
+                    {
+                        Person = p,
+                        UnitId = current.Where(c => c.PersonId == p.Id).OrderByDescending(c => c.PostingTypeCode == Domain.Modules.Personnel.PostingTypes.Posted)
+                            .ThenByDescending(c => c.FromDate).ThenByDescending(c => c.Id).Select(c => c.UnitId).FirstOrDefault(),
+                    };
         if (Text(filter.Search) is { } search)
         {
             query = query.Where(r => r.Person.PersonnelNumber.Contains(search) || r.Person.FullName.Contains(search));
@@ -132,7 +140,9 @@ internal sealed class ListQueryData(InventoryDbContext db) : IListQueryData
         }
 
         return await PageAsync(query, page, new() { ["personnelNumber"] = r => r.Person.PersonnelNumber, ["fullName"] = r => r.Person.FullName },
-            r => new PersonListItem(r.Person.Id, r.Person.PersonnelNumber, r.Person.FullName, r.Person.RankValueId, r.Person.StatusCode, r.UnitId), cancellationToken).ConfigureAwait(false);
+            r => new PersonListItem(r.Person.Id, r.Person.PersonnelNumber, r.Person.FullName, r.Person.RankValueId, r.Person.StatusCode, r.UnitId,
+                db.ApprovalRequests.Where(a => a.SubjectType == Domain.Modules.Approvals.ApprovalSubjects.Person && a.SubjectId == r.Person.Id)
+                    .OrderByDescending(a => a.SubmittedAt).ThenByDescending(a => a.Id).Select(a => a.StatusCode).FirstOrDefault()), cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Page<DocumentListItem>> DocumentsAsync(ListFilter filter, PageRequest page, CancellationToken cancellationToken)

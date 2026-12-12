@@ -120,6 +120,8 @@ public sealed partial class ApprovalRulesViewModel(PageContext context) : PageVi
         new("MNT.INSPECTION", Localization.Loc.Instance["Action.MNT.INSPECTION"]),
         new("MNT.RETURN_TO_SERVICE", Localization.Loc.Instance["Action.MNT.RETURN_TO_SERVICE"]),
         new("REC.RESOLUTION", Localization.Loc.Instance["Action.REC.RESOLUTION"]),
+        new("DMD.DEMAND", Localization.Loc.Instance["Action.DMD.DEMAND"]),
+        new("PER.REGISTRATION", Localization.Loc.Instance["Action.PER.REGISTRATION"]),
     ];
 
     public IReadOnlyList<UnitListItem> Units => Session.Units;

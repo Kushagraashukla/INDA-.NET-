@@ -89,6 +89,7 @@ function Add-Unit($level, $parent, $code, $name, $short) { (Invoke-Api POST 'api
 $root = Add-Unit $bnLevel $brigade 'DEMO-BN' 'Demonstration Battalion' '1 Bn'
 $aCoy = (Invoke-Api POST 'api/organization/units' @{ levelTypeId = $coyLevel; parentUnitId = $root; unitCode = 'DEMO-A'; name = 'Alpha Company'; shortName = 'A Coy'; nameLocal = 'अल्फा कंपनी' }).id
 $bCoy = (Invoke-Api POST 'api/organization/units' @{ levelTypeId = $coyLevel; parentUnitId = $root; unitCode = 'DEMO-B'; name = 'Bravo Company'; shortName = 'B Coy'; nameLocal = 'ब्रावो कंपनी' }).id
+$aPlatoons = @()
 $companyNames = 'Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot'
 $battalions = @(, @($root, 'DEMO-BN', '1 Bn'))
 foreach ($n in 2..3) { $battalions += ,@((Add-Unit $bnLevel $brigade "DEMO-BN$n" "Demonstration Battalion $n" "$n Bn"), "DEMO-BN$n", "$n Bn") }
@@ -96,7 +97,7 @@ foreach ($bn in $battalions) {
     foreach ($i in 0..5) {
         $code = "$($bn[1])-$($companyNames[$i][0])"
         $coy = if ($bn[0] -eq $root -and $i -eq 0) { $aCoy } elseif ($bn[0] -eq $root -and $i -eq 1) { $bCoy } else { Add-Unit $coyLevel $bn[0] $code "$($companyNames[$i]) Company, $($bn[2])" "$($companyNames[$i][0]) Coy" }
-        foreach ($p in 1..3) { Add-Unit $plLevel $coy "$code-P$p" "No $p Platoon" "$p Pl" | Out-Null }
+        foreach ($p in 1..3) { $pl = Add-Unit $plLevel $coy "$code-P$p" "No $p Platoon" "$p Pl"; if ($coy -eq $aCoy) { $aPlatoons += $pl } }
     }
 }
 $locMain = (Invoke-Api POST 'api/organization/locations' @{ locationCode = 'BLDG-01'; name = 'Main Store Building'; responsibleUnitId = $root }).id
@@ -130,11 +131,20 @@ function Add-Item($cat, $code, $name, $local, $mode, $lot, $consumable, $control
     (Invoke-Api POST 'api/catalogue/item-types' @{ categoryId = $cat; itemCode = $code; nomenclature = $name; nomenclatureLocal = $local; trackingModeCode = $mode
             isLotTracked = $lot; isConsumable = $consumable; requiresCaseReturn = $false; unitOfMeasureValueId = $each; isControlled = $controlled }).id
 }
-$helmet = Add-Item $catPersonal 'PE-HLM-01' 'Helmet, combat (Demo)' 'हेलमेट (डेमो)' 'QUANTITY' $false $false $false
+# Configurable classification (demonstration records only; administrators add the unit's approved categories and models).
+$catClothing = Add-Category 'CLO' 'Clothing and protective equipment' 'वस्त्र और सुरक्षा उपकरण' $null 5
+$catHelmets = Add-Category 'HLM' 'Helmets' 'हेलमेट' $catClothing 10
+$catLong = Add-Category 'LFA' 'Long firearms' 'लंबी आग्नेयास्त्र' $null 50
+$catRifles = Add-Category 'RFL' 'Rifles' 'राइफ़ल' $catLong 10
+$catShort = Add-Category 'SFA' 'Short firearms' 'लघु आग्नेयास्त्र' $null 60
+$catGrenade = Add-Category 'GRN' 'Grenades' 'ग्रेनेड' $null 70
+$catExplosive = Add-Category 'EXP' 'Explosive and controlled stores' 'विस्फोटक और नियंत्रित भंडार' $null 80
+$catOther = Add-Category 'OTH' 'Other authorised equipment' 'अन्य अधिकृत उपकरण' $null 90
+$helmet = Add-Item $catHelmets 'PE-HLM-01' 'Helmet, combat (Demo)' 'हेलमेट (डेमो)' 'QUANTITY' $false $false $false
 $bottle = Add-Item $catPersonal 'PE-WTR-02' 'Water bottle, 1 litre (Demo)' 'पानी की बोतल (डेमो)' 'QUANTITY' $false $false $false
 $jacket = Add-Item $catPersonal 'PE-JKT-03' 'Jacket, cold weather (Demo)' 'ठंड की जैकेट (डेमो)' 'QUANTITY' $false $false $false
-$radio = Add-Item $catSignal 'SG-RAD-11' 'Radio set, handheld (Demo)' 'हैंडहेल्ड रेडियो (डेमो)' 'SERIALIZED' $false $false $true
-$binocular = Add-Item $catOptical 'OP-BIN-21' 'Binocular 7x50 (Demo)' 'दूरबीन 7x50 (डेमो)' 'SERIALIZED' $false $false $true
+$radio = Add-Item $catSignal 'SG-RAD-11' 'Radio set, handheld (Demo)' 'हैंडहेल्ड रेडियो (डेमो)' 'SERIALIZED' $false $false $false
+$binocular = Add-Item $catOptical 'OP-BIN-21' 'Binocular 7x50 (Demo)' 'दूरबीन 7x50 (डेमो)' 'SERIALIZED' $false $false $false
 $torch = Add-Item $catField 'FS-TRC-31' 'Torch, LED (Demo)' 'एलईडी टॉर्च (डेमो)' 'QUANTITY' $false $false $false
 $battery = Add-Item $catBattery 'FS-BAT-32' 'Battery, AA (Demo)' 'बैटरी AA (डेमो)' 'QUANTITY' $true $true $false
 Write-Host '  catalogue: 5 categories, 7 item types'
@@ -158,6 +168,10 @@ Write-Host '  inspections: 2 types, 2 active checklists, 2 schedules (one overdu
 
 # ---------------------------------------------------------------- personnel (fictitious)
 $people = @{}
+# Controlled items: individually serialized (or lot-tracked) and moved only with an authorisation reference.
+$insas = Add-Item $catRifles 'WP-RFL-01' 'Rifle, INSAS (Demo record)' 'राइफ़ल INSAS (डेमो)' 'SERIALIZED' $false $false $true
+$pistol = Add-Item $catShort 'WP-PST-01' 'Pistol (Demo record)' 'पिस्तौल (डेमो)' 'SERIALIZED' $false $false $true
+$grenade = Add-Item $catGrenade 'CS-GRN-01' 'Grenade (Demo record)' 'ग्रेनेड (डेमो)' 'QUANTITY' $true $true $true
 $n = 1
 foreach ($p in @(
         @('Arjun Mehta (Demo)', 'NK', $aCoy), @('Ravi Kumar (Demo)', 'SEP', $aCoy), @('Sanjay Patil (Demo)', 'LNK', $aCoy), @('Imran Shaikh (Demo)', 'HAV', $aCoy),
@@ -167,7 +181,10 @@ foreach ($p in @(
     Invoke-Api POST 'api/personnel/postings' @{ personId = $id; unitId = $p[2]; postingTypeCode = 'POSTED'; fromDate = $today.AddDays(-50).ToString('yyyy-MM-dd') } | Out-Null
     $people[$p[0]] = $id
 }
-Write-Host '  personnel: 8 fictitious people'
+# Brigade > Battalion > Company > Platoon > Soldier: place A Company's soldiers in its platoons.
+Connect-As 'admin' 'Demo-Admin-2026' | Out-Null
+$n = 0; foreach ($name in 'Arjun Mehta (Demo)', 'Ravi Kumar (Demo)', 'Sanjay Patil (Demo)') { Invoke-Api POST "api/soldiers/$($people[$name])/transfer" @{ unitId = $aPlatoons[$n % 3] } | Out-Null; $n++ }
+Write-Host '  personnel: 8 fictitious people, 3 placed in A Company platoons'
 $teamId = (Invoke-Api POST 'api/personnel/teams' @{ unitId = $aCoy; teamCode = 'SIG-DET'; name = 'Signals detachment (Demo)'; leaderPersonId = $people['Imran Shaikh (Demo)'] }).id
 foreach ($member in 'Ravi Kumar (Demo)', 'Sanjay Patil (Demo)') { Invoke-Api POST "api/personnel/teams/$teamId/members" @{ personId = $people[$member]; fromDate = $today.AddDays(-40).ToString('yyyy-MM-dd') } | Out-Null }
 
@@ -250,6 +267,23 @@ $ret = Invoke-Api POST "api/assignments/$($asg2.assignmentId)/returns" @{ effect
 Submit-Doc $ret.documentId | Out-Null
 Approve-Pending 'qm.officer' 'Demo-QM-2026' 'Received back in good condition' | Out-Null
 
+# Controlled items: received and issued with an authorisation reference, each approved by a second person.
+Connect-As 'store.clerk' 'Demo-Clerk-2026' | Out-Null
+$rifles = 1..4 | ForEach-Object { (Invoke-Api POST 'api/catalogue/serialized-items' @{ itemTypeId = $insas; serialNumber = ('DEMO-RFL-{0:D4}' -f $_); receivingUnitId = $root }).id }
+$pistols = 1..2 | ForEach-Object { (Invoke-Api POST 'api/catalogue/serialized-items' @{ itemTypeId = $pistol; serialNumber = ('DEMO-PST-{0:D4}' -f $_); receivingUnitId = $root }).id }
+$grenadeLot = (Invoke-Api POST 'api/catalogue/lots' @{ itemTypeId = $grenade; lotNumber = 'DEMO-LOT-G1'; receivingUnitId = $root }).id
+$armsLines = @($rifles | ForEach-Object { @{ itemTypeId = $insas; quantity = 1; serializedItemId = $_ } }) + @($pistols | ForEach-Object { @{ itemTypeId = $pistol; quantity = 1; serializedItemId = $_ } }) + @(@{ itemTypeId = $grenade; quantity = 20; lotId = $grenadeLot })
+$arms = Invoke-Api POST 'api/documents' @{ documentKindCode = 'RECEIPT'; unitId = $root; effectiveAt = (When 5); lines = $armsLines; toStoreId = $mainStore; ownerUnitId = $root; authorityReference = 'DEMO/AUTH/ARMS/1' }
+Submit-Doc $arms.documentId | Out-Null
+Approve-Pending 'qm.officer' 'Demo-QM-2026' 'Controlled receipt checked (Demo)' | Out-Null
+Connect-As 'store.clerk' 'Demo-Clerk-2026' | Out-Null
+$armsIssue = Invoke-Api POST 'api/assignments' @{ unitId = $root; fromStoreId = $mainStore; personId = $people['Arjun Mehta (Demo)']; effectiveAt = (When 4); startDate = $today.ToString('yyyy-MM-dd')
+    authorizationReference = 'DEMO/AUTH/ISSUE/1'; lines = @(@{ itemTypeId = $insas; quantity = 1; serializedItemId = $rifles[0] }) }
+Submit-Doc $armsIssue.issueDocumentId | Out-Null
+Approve-Pending 'qm.officer' 'Demo-QM-2026' 'Controlled issue authorised (Demo)' | Out-Null
+Connect-As 'store.clerk' 'Demo-Clerk-2026' | Out-Null
+Write-Host '  controlled demo records: 4 rifles, 2 pistols, 20 grenades; 1 rifle issued'
+
 # Work left waiting so the approval and oversight screens have real content
 Connect-As 'store.clerk' 'Demo-Clerk-2026' | Out-Null
 $pendingIssue = Issue-To $people['Deepak Negi (Demo)'] @(@{ itemTypeId = $binocular; quantity = 1; serializedItemId = $binoSerials[2] }, @{ itemTypeId = $bottle; quantity = 2 }) 3 10
@@ -290,7 +324,6 @@ $profiles = @(
     @('armourer', 'Armourer (Demo)', 'ARMOURER', $root),
     @('coy.cdr', 'Company Commander A Coy (Demo)', 'COY_COMMANDER', $aCoy),
     @('coy.nco', 'Company NCO A Coy (Demo)', 'COY_NCO', $aCoy),
-    @('coy.hav', 'Havildar A Coy (Demo)', 'COY_HAVILDAR', $aCoy),
     @('coy.jco', 'Company JCO A Coy (Demo)', 'COY_JCO', $aCoy),
     @('kote.co', 'Battalion CO, Kote (Demo)', 'KOTE_CO', $root),
     @('kote.nco', 'Battalion NCO, Kote (Demo)', 'KOTE_NCO', $root))
@@ -298,21 +331,19 @@ foreach ($p in $profiles) {
     $id = (Invoke-Api POST 'api/users' @{ username = $p[0]; displayName = $p[1]; initialPassword = 'Temp-Portal-2026' }).id
     Invoke-Api POST 'api/role-grants' @{ userId = $id; roleId = $roleIds[$p[2]]; scopeUnitId = $p[3]; includeSubunits = $true; validFrom = $from } | Out-Null
 }
-# The QM officer also holds the Quartermaster portal profile, and the Kote JCO profile, to show profile switching.
+# The QM officer also holds the Quartermaster and Kote JCO appointments.
 Invoke-Api POST 'api/role-grants' @{ userId = $qmUser; roleId = $roleIds['QUARTERMASTER']; scopeUnitId = $root; includeSubunits = $true; validFrom = $from } | Out-Null
 Invoke-Api POST 'api/role-grants' @{ userId = $qmUser; roleId = $roleIds['KOTE_JCO']; scopeUnitId = $root; includeSubunits = $true; validFrom = $from } | Out-Null
-function Use-Profile([string] $RoleCode) {
-    $grant = (Invoke-Api GET 'api/session/me').grants | Where-Object roleCode -eq $RoleCode | Select-Object -First 1
-    Invoke-Api PUT 'api/session/profile' @{ userRoleId = $grant.userRoleId } | Out-Null
-}
 foreach ($p in $profiles) { Connect-As $p[0] 'Temp-Portal-2026' 'Demo-Portal-2026' | Out-Null }
-Connect-As 'coy.hav' 'Demo-Portal-2026' | Out-Null; Use-Profile 'COY_HAVILDAR'
+Connect-As 'coy.nco' 'Demo-Portal-2026' | Out-Null
 $demand = Invoke-Api POST 'api/demands' @{ unitId = $aCoy; purpose = 'Replacement of worn helmets and jackets (Demo)'; requiredBy = $today.AddDays(14).ToString('yyyy-MM-dd')
     lines = @(@{ itemTypeId = $helmet; quantity = 12 }, @{ itemTypeId = $jacket; quantity = 6 }) }
 $sent = Invoke-Api POST "api/demands/$($demand.demandId)/submit"
-Connect-As 'coy.cdr' 'Demo-Portal-2026' | Out-Null; Use-Profile 'COY_COMMANDER'
+# A soldier registered by the Company NCO, waiting for verification (pending unit confirmation of the chain).
+Invoke-Api POST 'api/soldiers' @{ unitId = $aPlatoons[0]; personnelNumber = 'DEMO-0101'; fullName = 'Karan Singh Rathore-Chaudhary (Demo, awaiting verification)' } | Out-Null
+Connect-As 'coy.cdr' 'Demo-Portal-2026' | Out-Null
 Invoke-Api POST "api/approvals/$($sent.approvalRequestId)/decision" @{ approve = $true; decision = 'APPROVED'; remarks = 'Requirement confirmed (Demo)' } | Out-Null
-Connect-As 'coy.hav' 'Demo-Portal-2026' | Out-Null; Use-Profile 'COY_HAVILDAR'
+Connect-As 'coy.nco' 'Demo-Portal-2026' | Out-Null
 $draftDemand = Invoke-Api POST 'api/demands' @{ unitId = $aCoy; purpose = 'Torch batteries for night duty (Demo)'; lines = @(@{ itemTypeId = $torch; quantity = 10 }) }
 Write-Host "  portals: $($profiles.Count) profile accounts (password Demo-Portal-2026); demand $($demand.demandNumber) waiting for QM verification, $($draftDemand.demandNumber) draft"
 

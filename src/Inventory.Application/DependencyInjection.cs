@@ -55,6 +55,8 @@ public static class DependencyInjection
         services.AddScoped<ListQueries>();
         services.AddScoped<DetailQueries>();
         services.AddScoped<DemandService>();
+        services.AddScoped<ItemImageService>();
+        services.AddScoped<Modules.Registration.SoldierService>();
         services.AddScoped<TechnicalAcceptanceGate>();
         services.AddScoped<WorkflowQueries>();
 

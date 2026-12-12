@@ -2,6 +2,7 @@ using Inventory.Application.Common.Abstractions;
 using Inventory.Application.Common.Errors;
 using Inventory.Application.Common.Security;
 using Inventory.Application.Modules.Personnel;
+using Inventory.Domain.Modules.Personnel;
 using Inventory.Application.Modules.Transactions;
 using Inventory.Domain.Modules.Assignments;
 using Inventory.Domain.Modules.Transactions;
@@ -67,7 +68,10 @@ public sealed class AssignmentService(
                 Guard.Period(command.StartDate, command.ExpectedEndDate, "Assignment tenure");
                 if (command.PersonId is { } personId)
                 {
-                    Guard.Found(await personnel.FindPersonAsync(personId, ct).ConfigureAwait(false), "Person", personId);
+                    var person = Guard.Found(await personnel.FindPersonAsync(personId, ct).ConfigureAwait(false), "Person", personId);
+                    Guard.Rule(person.StatusCode == PersonStatuses.Active, "per.person.inactive", $"{person.PersonnelNumber} is not active.");
+                    Guard.Rule(await personnel.GetRegistrationStatusAsync(personId, ct).ConfigureAwait(false) is not ("PENDING" or "REJECTED"),
+                        "per.person.not_verified", $"The record of {person.PersonnelNumber} has not been verified yet.");
                 }
 
                 if (command.TeamId is { } teamId)

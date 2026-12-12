@@ -155,6 +155,10 @@ public sealed class DemandService(
                     "Only a demand that has completed its approval chain can be dispatched against.");
                 Guard.Rule(dispatch.IsDispatch && dispatch.StatusCode == DocumentStatuses.Posted, "dmd.dispatch.not_posted", "Link a posted dispatch.");
                 Guard.Rule((await data.FindByDispatchAsync(dispatch.Id, ct).ConfigureAwait(false)).Count == 0, "dmd.dispatch.linked", "The dispatch already serves a demand.");
+                Guard.Rule(
+                    !await SimulationOnAsync(ct).ConfigureAwait(false) || await data.HasExternalStageAsync(demand.Id, ct).ConfigureAwait(false),
+                    "dmd.dispatch.not_forwarded",
+                    "Brigade has not yet recorded forwarding the demand to the higher formation.");
                 var store = Guard.Found(await organization.FindStoreAsync(dispatch.ToStoreId!.Value, ct).ConfigureAwait(false), "Store", dispatch.ToStoreId.Value);
                 var chain = new List<Guid> { demand.UnitId };
                 chain.AddRange(await organization.GetAncestorIdsAsync(demand.UnitId, ct).ConfigureAwait(false));
@@ -166,6 +170,35 @@ public sealed class DemandService(
                 return true;
             },
             cancellationToken);
+
+    /// <summary>
+    /// Brigade records that it forwarded an approved demand to the higher formation; with Phase 1 simulation on,
+    /// that formation's authorisation is recorded at once and marked SIMULATED. Needs approval rights on the
+    /// demand's top unit (Brigade). Moves no stock and approves nothing real.
+    /// </summary>
+    public Task ForwardExternalAsync(Guid demandId, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteInTransactionAsync(
+            async ct =>
+            {
+                var demand = Guard.Found(await data.FindAsync(demandId, ct).ConfigureAwait(false), "Demand", demandId);
+                if (demand.ApprovalRequestId is not { } requestId || !await approvals.IsFinalAuthorityAsync(requestId, ct).ConfigureAwait(false))
+                {
+                    throw new AccessDeniedException(PermissionCatalog.ApprovalDecide);
+                }
+
+                var actor = await access.GetActiveUserIdAsync(ct).ConfigureAwait(false);
+                Guard.Rule(await SimulationOnAsync(ct).ConfigureAwait(false), "dmd.external.off", "The higher-formation simulation is switched off.");
+                Guard.Rule(demand.StatusCode == DemandStatuses.Approved, "dmd.external.not_approved", "Only a demand that has completed its approval chain can be forwarded.");
+                Guard.Rule(!await data.HasExternalStageAsync(demandId, ct).ConfigureAwait(false), "dmd.external.done", "The demand has already been forwarded.");
+                var now = clock.UtcNow;
+                data.Add(new DemandExternalStage { DemandId = demandId, ForwardedByUserId = actor, ForwardedAt = now, AuthorisedAt = now, Reference = "SIMULATED/" + demand.DemandNumber });
+                await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
+                return true;
+            },
+            cancellationToken);
+
+    private Task<bool> SimulationOnAsync(CancellationToken cancellationToken) =>
+        administration.GetBooleanAsync(SettingKeys.ExternalFormationSimulation, false, cancellationToken);
 
     private async Task<Demand> FindAsMakerAsync(Guid demandId, CancellationToken cancellationToken)
     {

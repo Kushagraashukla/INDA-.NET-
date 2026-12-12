@@ -186,9 +186,6 @@ public sealed class InventoryApi(ApiClient client)
     // ---- Session profile and detail routes ----
     public Task<SessionProfile> MeAsync(CancellationToken ct) => client.GetAsync<SessionProfile>("api/session/me", ct);
 
-    /// <summary>Selects one of the user's own profile grants (or none); the API re-evaluates permissions from the next request.</summary>
-    public Task SwitchProfileAsync(Guid? userRoleId, CancellationToken ct) => client.PutAsync("api/session/profile", new ProfileSwitchRequest(userRoleId), ct);
-
     // ---- Demands, dispatch and workflow guidance ----
     public Task<Page<DemandListItem>> DemandsAsync(Guid unitId, string? status, CancellationToken ct) =>
         client.GetAsync<Page<DemandListItem>>($"api/demands?unitId={Id(unitId)}&take=200" + (status is null ? string.Empty : $"&status={Uri.EscapeDataString(status)}"), ct);
@@ -218,6 +215,26 @@ public sealed class InventoryApi(ApiClient client)
 
     /// <summary>Whether the signed-in user can decide the current step now, under the active profile.</summary>
     public Task<StepEligibility> EligibilityAsync(Guid requestId, CancellationToken ct) => client.GetAsync<StepEligibility>($"api/approvals/{Id(requestId)}/eligibility", ct);
+
+    public Task<PersonProfileView> SoldierAsync(Guid id, CancellationToken ct) => client.GetAsync<PersonProfileView>($"api/soldiers/{Id(id)}", ct);
+
+    public Task<SoldierCreated> CreateSoldierAsync(CreateSoldier command, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<SoldierCreated>("api/soldiers", command, ct, idempotencyKey);
+
+    public Task UpdateSoldierAsync(Guid id, UpdateSoldier command, CancellationToken ct) => client.PutAsync($"api/soldiers/{Id(id)}", command, ct);
+
+    public Task TransferSoldierAsync(Guid id, Guid unitId, CancellationToken ct) => client.PostAsync($"api/soldiers/{Id(id)}/transfer", new { unitId }, ct);
+
+    public Task ResubmitSoldierAsync(Guid id, CancellationToken ct) => client.PostAsync($"api/soldiers/{Id(id)}/resubmit", null, ct);
+
+    public Task SetPersonStatusAsync(Guid id, string statusCode, CancellationToken ct) => client.PutAsync($"api/personnel/{Id(id)}/status", new { statusCode }, ct);
+
+    public Task ForwardDemandExternalAsync(Guid demandId, CancellationToken ct) => client.PostAsync($"api/demands/{Id(demandId)}/forward-external", null, ct);
+
+    public Task<DownloadedFile> ItemImageAsync(Guid itemTypeId, CancellationToken ct) => client.DownloadAsync($"api/catalogue/item-types/{Id(itemTypeId)}/image", ct);
+
+    public Task SetItemImageAsync(Guid itemTypeId, byte[] content, string sourceNote, CancellationToken ct) =>
+        client.PutAsync($"api/catalogue/item-types/{Id(itemTypeId)}/image", new { content, sourceNote }, ct);
 
     public Task<IReadOnlyList<WorkTask>> TasksAsync(CancellationToken ct) => client.GetAsync<IReadOnlyList<WorkTask>>("api/workflow/tasks", ct);
 

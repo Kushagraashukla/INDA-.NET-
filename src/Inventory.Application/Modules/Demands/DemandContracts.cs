@@ -7,6 +7,8 @@ public interface IDemandData
 {
     Task<Demand?> FindAsync(Guid id, CancellationToken cancellationToken);
 
+    Task<bool> HasExternalStageAsync(Guid demandId, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<DemandLine>> GetLinesTrackedAsync(Guid demandId, CancellationToken cancellationToken);
 
     /// <summary>Demands linked to a dispatch document (through a DISPATCHED event), tracked.</summary>
@@ -53,5 +55,9 @@ public sealed record DemandStageView(
     Guid ApprovalRequestId, int StepNo, string StepActionCode, string? RequiredRoleCode, string? RequiredRoleName, string? PortalCode,
     string? DecisionCode, string? DecidedByName, DateTime? DecidedAt, string? Remarks);
 
+/// <summary>The SIMULATED higher-formation record of a demand.</summary>
+public sealed record DemandExternalView(string Reference, DateTime ForwardedAt, string? ForwardedByName, DateTime AuthorisedAt, bool IsSimulated);
+
 public sealed record DemandDetail(
-    DemandListItem Demand, string? Remarks, IReadOnlyList<DemandLineView> Lines, IReadOnlyList<DemandStageView> Stages, IReadOnlyList<DemandEventView> Events);
+    DemandListItem Demand, string? Remarks, IReadOnlyList<DemandLineView> Lines, IReadOnlyList<DemandStageView> Stages, IReadOnlyList<DemandEventView> Events,
+    DemandExternalView? External = null);

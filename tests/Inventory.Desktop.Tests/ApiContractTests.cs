@@ -181,7 +181,7 @@ public sealed class ApiContractTests : IDisposable
         var store = await admin.Api.CreateStoreAsync(new CreateStore("MAIN", "Main Store", unit.Id, location.Id, null, custodian.Id), Ct);
         var category = await admin.Api.CreateCategoryAsync(new CreateItemCategory("OPT", "Optics", null, null, 10), Ct);
         var each = (await admin.Api.LookupsAsync(Ct)).Single(l => l.ListCode == "UNIT_OF_MEASURE").Values.Single(v => v.ValueCode == "EA");
-        var binocular = await admin.Api.CreateItemTypeAsync(new CreateItemType(category.Id, "BIN-1", "Binocular (demo)", null, null, "SERIALIZED", false, false, false, each.Id, true), Ct);
+        var binocular = await admin.Api.CreateItemTypeAsync(new CreateItemType(category.Id, "BIN-1", "Binocular (demo)", null, null, "SERIALIZED", false, false, false, each.Id, false), Ct);
         var inspectionType = await admin.Client.PostAsync<IdResponse>("api/maintenance/inspection-types", new { typeCode = "OPT", name = "Optics check", frequencyMonths = 6 }, Ct);
         var template = await admin.Client.PostAsync<IdResponse>("api/maintenance/templates", new { templateCode = "OPT-1", inspectionTypeId = inspectionType.Id, name = "Optics checklist" }, Ct);
         await admin.Client.PostAsync<IdResponse>($"api/maintenance/templates/{template.Id}/items", new { parameterText = "Lenses clean", responseTypeCode = "PASS_FAIL", isMandatory = true }, Ct);

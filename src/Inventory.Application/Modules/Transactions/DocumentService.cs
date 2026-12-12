@@ -198,9 +198,10 @@ public sealed class DocumentService(
                     "The receiving user must acknowledge the dispatched items before the receipt is sent.");
                 await engine.ValidateAsync(document, ct).ConfigureAwait(false);
 
+                var controlled = await CheckControlledAsync(document, ct).ConfigureAwait(false);
                 var request = await approvals.SubmitAsync(
                     new ApprovalSubmission(DocumentKinds.ActionCode(document.DocumentKindCode), ApprovalSubjects.Document, document.Id,
-                        document.DocumentNumber, document.UnitId, document.MakerUserId),
+                        document.DocumentNumber, document.UnitId, document.MakerUserId, controlled),
                     ct).ConfigureAwait(false);
                 document.SubmittedAt = clock.UtcNow;
                 if (request is null)
@@ -216,6 +217,33 @@ public sealed class DocumentService(
                 return new SubmissionResult(document.StatusCode, request.Id);
             },
             cancellationToken);
+
+    /// <summary>
+    /// Safeguards for controlled items (setting <c>CONTROLLED_ITEM_SAFEGUARDS</c>, on unless switched off; the exact
+    /// rules are pending unit confirmation): the movement needs an authorisation reference and is never posted
+    /// without a second person's approval. Returns whether the document carries controlled items.
+    /// </summary>
+    private async Task<bool> CheckControlledAsync(TransactionDocument document, CancellationToken cancellationToken)
+    {
+        if (!await administration.GetBooleanAsync(SettingKeys.ControlledItemSafeguards, true, cancellationToken).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        var controlled = false;
+        foreach (var line in await data.GetLinesAsync(document.Id, cancellationToken).ConfigureAwait(false))
+        {
+            controlled |= (await inventory.FindItemTypeAsync(line.ItemTypeId, cancellationToken).ConfigureAwait(false))!.IsControlled;
+        }
+
+        // Returns and reversals refer to the authorised record they undo; the rest must name their authority.
+        Guard.Rule(
+            !controlled || document.AuthorityReference is not null
+                || document.DocumentKindCode is DocumentKinds.Return or DocumentKinds.DutyIn or DocumentKinds.MaintenanceIn or DocumentKinds.Reversal,
+            "trx.controlled.authority",
+            "This record moves controlled items: give the authorisation reference (order or voucher).");
+        return controlled;
+    }
 
     /// <summary>REJECTED → DRAFT so the maker can revise and resubmit with a new request.</summary>
     public async Task ReviseAsync(Guid documentId, CancellationToken cancellationToken)

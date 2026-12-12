@@ -165,6 +165,10 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
 
     public DbSet<DemandEvent> DemandEvents => Set<DemandEvent>();
 
+    public DbSet<DemandExternalStage> DemandExternalStages => Set<DemandExternalStage>();
+
+    public DbSet<ItemImage> ItemImages => Set<ItemImage>();
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         IncrementRowVersions();

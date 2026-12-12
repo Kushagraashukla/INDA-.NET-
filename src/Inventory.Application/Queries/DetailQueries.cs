@@ -11,18 +11,14 @@ namespace Inventory.Application.Queries;
 
 // ---- Read models for detail screens (all read-only; no business rule is decided here) ----
 
-/// <summary>
-/// A role grant of the signed-in user with the permission codes the role holds. <see cref="PortalCode"/>
-/// marks a profile role; <see cref="InForce"/> tells whether the API applies the grant right now
-/// (the active profile, or a general role while no profile is active).
-/// </summary>
+/// <summary>A role grant of the signed-in user with the permission codes the role holds; <see cref="PortalCode"/> names the role's workspace.</summary>
 public sealed record ProfileGrant(
     string RoleCode, string RoleName, Guid ScopeUnitId, bool IncludeSubunits, DateOnly ValidFrom, DateOnly? ValidTo, IReadOnlyList<string> Permissions,
-    Guid UserRoleId, string? PortalCode = null, bool InForce = true);
+    Guid UserRoleId, string? PortalCode = null);
 
 /// <summary>The signed-in user: identity and the grants in force today (scope = unit, with or without its sub-units).</summary>
 public sealed record SessionProfile(
-    Guid UserId, string Username, string DisplayName, Guid? PersonId, bool MustChangePassword, IReadOnlyList<ProfileGrant> Grants, Guid? ActiveUserRoleId = null);
+    Guid UserId, string Username, string DisplayName, Guid? PersonId, bool MustChangePassword, IReadOnlyList<ProfileGrant> Grants);
 
 public sealed record TeamListItem(Guid Id, Guid UnitId, string TeamCode, string Name, Guid? LeaderPersonId, bool IsActive);
 
@@ -70,12 +66,26 @@ public sealed record ApprovalStepView(
 
 public sealed record ApprovalRequestDetail(ApprovalRequestListItem Request, IReadOnlyList<ApprovalStepView> Steps);
 
+public sealed record PostingView(Guid UnitId, string UnitName, string PostingTypeCode, DateOnly FromDate, DateOnly? ToDate);
+
+/// <summary>Items the soldier holds now (from the holdings projection).</summary>
+public sealed record HeldItemView(Guid ItemTypeId, string ItemCode, string ItemName, string? SerialNumber, string? LotNumber, string PresenceCode, int Quantity);
+
+/// <summary>An issue or return in the soldier's custody history.</summary>
+public sealed record CustodyEventView(Guid DocumentId, string DocumentNumber, string DocumentKindCode, DateTime EffectiveAt, string ItemName, string? SerialNumber, int Quantity);
+
+public sealed record PersonProfileView(
+    Guid Id, string PersonnelNumber, string FullName, string? FullNameLocal, Guid? RankValueId, string StatusCode, string? Remarks, Guid? UnitId,
+    string? RegistrationStatus, Guid? RegistrationRequestId, IReadOnlyList<PostingView> Postings, IReadOnlyList<HeldItemView> Holdings, IReadOnlyList<CustodyEventView> History);
+
 /// <summary>Read port for the detail queries (AsNoTracking, projected). Unit filters include sub-units.</summary>
 public interface IDetailQueryData
 {
     Task<IReadOnlyList<ProfileGrant>> ActiveGrantsAsync(Guid userId, DateOnly today, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<TeamListItem>> TeamsAsync(Guid unitId, CancellationToken cancellationToken);
+
+    Task<PersonProfileView?> PersonProfileAsync(Guid personId, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<InspectionTypeListItem>> InspectionTypesAsync(CancellationToken cancellationToken);
 
@@ -130,9 +140,26 @@ public sealed class DetailQueries(
 
         var today = await administration.GetLocalTodayAsync(clock, cancellationToken).ConfigureAwait(false);
         var grants = user.MustChangePassword ? [] : await data.ActiveGrantsAsync(userId, today, cancellationToken).ConfigureAwait(false);
-        var active = currentUser.ActiveUserRoleId;
-        grants = [.. grants.Select(g => g with { InForce = active is null ? g.PortalCode is null : g.UserRoleId == active })];
-        return new SessionProfile(user.Id, user.Username, user.DisplayName, user.PersonId, user.MustChangePassword, grants, active);
+        return new SessionProfile(user.Id, user.Username, user.DisplayName, user.PersonId, user.MustChangePassword, grants);
+    }
+
+    /// <summary>
+    /// A soldier''s record with current holdings and custody history, for people who manage or view personnel or
+    /// verify records of the soldier''s unit. A record without a unit needs personnel rights installation-wide.
+    /// </summary>
+    public async Task<PersonProfileView> PersonProfileAsync(Guid personId, CancellationToken cancellationToken)
+    {
+        var profile = Guard.Found(await data.PersonProfileAsync(personId, cancellationToken).ConfigureAwait(false), "Person", personId);
+        if (profile.UnitId is { } unitId)
+        {
+            await DemandAnyAsync(unitId, cancellationToken, PermissionCatalog.PersonnelManage, PermissionCatalog.AssignmentManage, PermissionCatalog.ApprovalDecide).ConfigureAwait(false);
+        }
+        else
+        {
+            await access.DemandInstallationWideAsync(PermissionCatalog.PersonnelManage, cancellationToken).ConfigureAwait(false);
+        }
+
+        return profile;
     }
 
     public async Task<IReadOnlyList<TeamListItem>> TeamsAsync(Guid unitId, CancellationToken cancellationToken)

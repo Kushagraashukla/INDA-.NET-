@@ -38,7 +38,27 @@ public sealed class Loc : INotifyPropertyChanged
 
     public string Language { get; private set; } = English;
 
-    public CultureInfo Culture => Language == Hindi ? CultureInfo.GetCultureInfo("hi-IN") : CultureInfo.GetCultureInfo("en-IN");
+    private static readonly CultureInfo EnglishCulture = WithStandardDates("en-IN");
+    private static readonly CultureInfo HindiCulture = WithStandardDates("hi-IN");
+
+    /// <summary>The one culture of the application: dates are <c>dd MMM yyyy</c> and times 24-hour <c>HH:mm</c> everywhere, date pickers included.</summary>
+    public CultureInfo Culture => Language == Hindi ? HindiCulture : EnglishCulture;
+
+    private static CultureInfo WithStandardDates(string name)
+    {
+        var culture = (CultureInfo)CultureInfo.GetCultureInfo(name).Clone();
+        culture.DateTimeFormat.ShortDatePattern = "dd MMM yyyy";
+        culture.DateTimeFormat.ShortTimePattern = "HH:mm";
+        culture.DateTimeFormat.LongTimePattern = "HH:mm:ss";
+        return CultureInfo.ReadOnly(culture);
+    }
+
+    /// <summary>Makes the application culture the thread culture, which date pickers and default formatting use.</summary>
+    public void ApplyCulture()
+    {
+        CultureInfo.CurrentCulture = Culture;
+        CultureInfo.DefaultThreadCurrentCulture = Culture;
+    }
 
     public string this[string key] =>
         _current.TryGetValue(key, out var text) ? text
@@ -57,6 +77,7 @@ public sealed class Loc : INotifyPropertyChanged
 
         Language = next;
         _current = next == Hindi ? _hindi : _english;
+        ApplyCulture();
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item[]"));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Language)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Culture)));

@@ -82,7 +82,7 @@ public sealed record CreateLocation(string LocationCode, string Name, string? De
 public sealed record CreateStore(string StoreCode, string Name, Guid UnitId, Guid LocationId, Guid? StoreTypeValueId, Guid? CustodianAppointmentId);
 
 // Personnel
-public sealed record PersonListItem(Guid Id, string PersonnelNumber, string FullName, Guid? RankValueId, string StatusCode, Guid? PostedUnitId);
+public sealed record PersonListItem(Guid Id, string PersonnelNumber, string FullName, Guid? RankValueId, string StatusCode, Guid? PostedUnitId, string? RegistrationStatus = null);
 
 public sealed record RegisterPerson(string PersonnelNumber, string FullName, string? FullNameLocal, Guid? RankValueId, Guid? CategoryValueId, string? Remarks);
 
@@ -263,16 +263,13 @@ public sealed record BackupVerification(string FileName, bool IsValid, IReadOnly
 public sealed record RestoreRequest(string FileName, string ConfirmFileName);
 
 // ---- Added with the desktop-support routes ----
-/// <summary>
-/// One of the user's grants. <see cref="PortalCode"/> marks a profile; <see cref="InForce"/> says whether the
-/// API applies it now (the active profile, or a general role while no profile is active).
-/// </summary>
+/// <summary>One of the user's grants.</summary>
 public sealed record ProfileGrant(
     string RoleCode, string RoleName, Guid ScopeUnitId, bool IncludeSubunits, DateOnly ValidFrom, DateOnly? ValidTo, IReadOnlyList<string> Permissions,
-    Guid UserRoleId = default, string? PortalCode = null, bool InForce = true);
+    Guid UserRoleId = default, string? PortalCode = null);
 
 public sealed record SessionProfile(
-    Guid UserId, string Username, string DisplayName, Guid? PersonId, bool MustChangePassword, IReadOnlyList<ProfileGrant> Grants, Guid? ActiveUserRoleId = null);
+    Guid UserId, string Username, string DisplayName, Guid? PersonId, bool MustChangePassword, IReadOnlyList<ProfileGrant> Grants);
 
 public sealed record TeamListItem(Guid Id, Guid UnitId, string TeamCode, string Name, Guid? LeaderPersonId, bool IsActive);
 
@@ -327,8 +324,6 @@ public sealed record CreateItemType(Guid CategoryId, string ItemCode, string Nom
     bool IsLotTracked, bool IsConsumable, bool RequiresCaseReturn, Guid UnitOfMeasureValueId, bool IsControlled);
 
 // ---- Portals, demands, dispatch and workflow guidance ----
-public sealed record ProfileSwitchRequest(Guid? UserRoleId);
-
 public sealed record DemandLineInput(Guid ItemTypeId, int Quantity, string? Remarks = null);
 
 public sealed record CreateDemand(Guid UnitId, string Purpose, IReadOnlyList<DemandLineInput> Lines, DateOnly? RequiredBy = null, string? Remarks = null);
@@ -351,7 +346,11 @@ public sealed record DemandStageView(
     Guid ApprovalRequestId, int StepNo, string StepActionCode, string? RequiredRoleCode, string? RequiredRoleName, string? PortalCode,
     string? DecisionCode, string? DecidedByName, DateTime? DecidedAt, string? Remarks);
 
-public sealed record DemandDetail(DemandListItem Demand, string? Remarks, IReadOnlyList<DemandLineView> Lines, IReadOnlyList<DemandStageView> Stages, IReadOnlyList<DemandEventView> Events);
+public sealed record DemandExternalView(string Reference, DateTime ForwardedAt, string? ForwardedByName, DateTime AuthorisedAt, bool IsSimulated);
+
+public sealed record DemandDetail(
+    DemandListItem Demand, string? Remarks, IReadOnlyList<DemandLineView> Lines, IReadOnlyList<DemandStageView> Stages, IReadOnlyList<DemandEventView> Events,
+    DemandExternalView? External = null);
 
 public sealed record DispatchLinkRequest(Guid DispatchDocumentId);
 
@@ -361,11 +360,34 @@ public sealed record CreateDispatchReceipt(Guid DispatchDocumentId, DateTime Eff
 public sealed record WorkflowGuidance(
     string SubjectType, Guid SubjectId, string Reference, string StatusCode, string NextActionCode,
     int? StepNo, int? StepCount, string? StepActionCode, string? RequiredRoleCode, string? RequiredRoleName, string? PortalCode,
-    bool CanActNow, Guid? SwitchToUserRoleId, bool Blocked, string? ReasonCode,
-    int? LastStepNo, string? LastStepActionCode, string? LastDecisionCode, IReadOnlyList<Guid> RelatedDocumentIds);
+    bool CanActNow, bool Blocked, string? ReasonCode,
+    int? LastStepNo, string? LastStepActionCode, string? LastDecisionCode, IReadOnlyList<Guid> RelatedDocumentIds)
+{
+    public IReadOnlyList<GuidanceStep> Steps { get; init; } = [];
+}
+
+public sealed record GuidanceStep(int No, string Code, string State, string? RoleName, string? PortalCode, string? ByName, DateTime? At);
 
 public sealed record WorkTask(
     string Kind, string SubjectType, Guid SubjectId, string Reference, string ActionCode, string? StepActionCode, string? PortalCode,
-    string? RequiredRoleCode, Guid ScopeUnitId, bool CanActNow, Guid? SwitchToUserRoleId, DateTime Since);
+    string? RequiredRoleCode, Guid ScopeUnitId, bool CanActNow, DateTime Since);
 
-public sealed record StepEligibility(bool CanDecideNow, Guid? SwitchToUserRoleId, string? Reason);
+public sealed record StepEligibility(bool CanDecideNow, string? Reason);
+
+// ---- Soldiers and catalogue pictures ----
+public sealed record CreateSoldier(
+    Guid UnitId, string PersonnelNumber, string FullName, string? FullNameLocal = null, Guid? RankValueId = null, Guid? CategoryValueId = null, string? Remarks = null);
+
+public sealed record UpdateSoldier(string FullName, string? FullNameLocal = null, Guid? RankValueId = null, Guid? CategoryValueId = null, string? Remarks = null);
+
+public sealed record SoldierCreated(Guid PersonId, Guid? ApprovalRequestId);
+
+public sealed record PostingView(Guid UnitId, string UnitName, string PostingTypeCode, DateOnly FromDate, DateOnly? ToDate);
+
+public sealed record HeldItemView(Guid ItemTypeId, string ItemCode, string ItemName, string? SerialNumber, string? LotNumber, string PresenceCode, int Quantity);
+
+public sealed record CustodyEventView(Guid DocumentId, string DocumentNumber, string DocumentKindCode, DateTime EffectiveAt, string ItemName, string? SerialNumber, int Quantity);
+
+public sealed record PersonProfileView(
+    Guid Id, string PersonnelNumber, string FullName, string? FullNameLocal, Guid? RankValueId, string StatusCode, string? Remarks, Guid? UnitId,
+    string? RegistrationStatus, Guid? RegistrationRequestId, IReadOnlyList<PostingView> Postings, IReadOnlyList<HeldItemView> Holdings, IReadOnlyList<CustodyEventView> History);

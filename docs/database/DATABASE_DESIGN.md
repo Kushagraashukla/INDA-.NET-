@@ -1683,3 +1683,17 @@ unchanged; reversal restores IN_TRANSIT). Settings (seeded, **pending unit confi
 (true), `TECHNICAL_ACCEPTANCE_INSPECTION_TYPE` (empty = nothing counts as acceptance; serial/lot onward movement blocked),
 `TECHNICAL_ACCEPTANCE_QUANTITY_POLICY` (UNRESOLVED = quantity-only items received against a dispatch cannot move onward;
 NOT_APPLICABLE = no gate). A per-quantity acceptance record would need a further approved schema change.
+
+## 15. Additive change — external stage and catalogue pictures (2026-12)
+
+Migration `20261211083058_ExternalStageAndItemImage` (two new tables, no table rebuilds; not reversible by design — restore the
+pre-migration backup). The model now has **65 tables**.
+
+| Table | Definition |
+|---|---|
+| `dmd_external_stage` | id, demand_id FK UQ, forwarded_by_user_id FK, forwarded_at, authorised_at, is_simulated CK = 1, reference. Append-only (triggers). The Phase 1 stand-in for formations above Brigade: **simulated, never a real approval**, moves no stock. |
+| `inv_item_image` | id, item_type_id FK UQ, content_type CK (image/png, image/jpeg), content BLOB (1..1 048 576 bytes), source_note (required), uploaded_by_user_id FK, uploaded_at, row_version. Audited by size and hash only. |
+
+No schema change was needed for the rest: soldier registration uses `apr_request` (action `PER.REGISTRATION`, subject
+`per_person`). `aud_security_event` keeps the `PROFILE_SWITCHED` code for earlier records; profile switching has been removed and
+an account now acts with all of its own valid grants.

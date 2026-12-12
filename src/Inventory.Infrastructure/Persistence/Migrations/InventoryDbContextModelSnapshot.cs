@@ -885,6 +885,57 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Inventory.Domain.Modules.Demands.DemandExternalStage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AuthorisedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("authorised_at");
+
+                    b.Property<Guid>("DemandId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("demand_id");
+
+                    b.Property<string>("ForwardedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("forwarded_at");
+
+                    b.Property<Guid>("ForwardedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("forwarded_by_user_id");
+
+                    b.Property<bool>("IsSimulated")
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_simulated");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("reference");
+
+                    b.HasKey("Id")
+                        .HasName("pk_dmd_external_stage");
+
+                    b.HasIndex("DemandId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_dmd_external_stage_demand_id");
+
+                    b.ToTable("dmd_external_stage", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_dmd_external_stage_id_length", "length(id) = 36");
+
+                            t.HasCheckConstraint("ck_dmd_external_stage_is_simulated", "is_simulated IN (0,1)");
+
+                            t.HasCheckConstraint("ck_dmd_external_stage_simulated_only", "is_simulated = 1");
+                        });
+                });
+
             modelBuilder.Entity("Inventory.Domain.Modules.Demands.DemandLine", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1556,6 +1607,65 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                     b.ToTable("inv_item_identifier", null, t =>
                         {
                             t.HasCheckConstraint("ck_inv_item_identifier_id_length", "length(id) = 36");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Inventory.ItemImage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("BLOB")
+                        .HasColumnName("content");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("content_type");
+
+                    b.Property<Guid>("ItemTypeId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("item_type_id");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("SourceNote")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source_note");
+
+                    b.Property<string>("UploadedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("uploaded_at");
+
+                    b.Property<Guid>("UploadedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("uploaded_by_user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_inv_item_image");
+
+                    b.HasIndex("ItemTypeId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_inv_item_image_item_type_id");
+
+                    b.ToTable("inv_item_image", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_inv_item_image_content_size", "length(content) BETWEEN 1 AND 1048576");
+
+                            t.HasCheckConstraint("ck_inv_item_image_content_type", "content_type IN ('image/png','image/jpeg')");
+
+                            t.HasCheckConstraint("ck_inv_item_image_id_length", "length(id) = 36");
+
+                            t.HasCheckConstraint("ck_inv_item_image_source_note", "length(trim(source_note)) > 0");
                         });
                 });
 
@@ -4238,6 +4348,23 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_dmd_demand_event_document_id");
                 });
 
+            modelBuilder.Entity("Inventory.Domain.Modules.Demands.DemandExternalStage", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Demands.Demand", null)
+                        .WithMany()
+                        .HasForeignKey("DemandId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_dmd_external_stage_demand_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("ForwardedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_dmd_external_stage_forwarded_by_user_id");
+                });
+
             modelBuilder.Entity("Inventory.Domain.Modules.Demands.DemandLine", b =>
                 {
                     b.HasOne("Inventory.Domain.Modules.Demands.Demand", null)
@@ -4432,6 +4559,23 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_inv_item_identifier_serialized_item_id");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Inventory.ItemImage", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Inventory.ItemType", null)
+                        .WithMany()
+                        .HasForeignKey("ItemTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_inv_item_image_item_type_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UploadedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_inv_item_image_uploaded_by_user_id");
                 });
 
             modelBuilder.Entity("Inventory.Domain.Modules.Inventory.ItemType", b =>

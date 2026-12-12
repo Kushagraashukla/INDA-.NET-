@@ -340,25 +340,11 @@
               <TextBlock Style="{StaticResource Icon}" Text="&#xE8B7;" Foreground="{DynamicResource Brush.BrassText}" Margin="0,0,10,0" />
               <StackPanel>
                 <TextBlock Text="{l:T Shell.Unit.Label}" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" />
-                <TextBlock Text="{Binding UnitPath}" FontWeight="SemiBold" MaxWidth="240" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding UnitPath}" FontWeight="SemiBold" MaxWidth="560" TextTrimming="CharacterEllipsis" />
               </StackPanel>
               <TextBlock Style="{StaticResource Icon}" Text="&#xE70D;" FontSize="10" Margin="12,0,0,0" Foreground="{DynamicResource Brush.TextSecondary}" />
             </StackPanel>
           </Button>
-          <!-- Portal and profile: only the account's own profile grants; switching is checked and recorded by the API -->
-          <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center"
-                      Visibility="{Binding HasProfiles, Converter={StaticResource BoolToVisible}}">
-            <StackPanel Margin="0,0,8,0">
-              <TextBlock Text="{l:T Profile.Portal}" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" />
-              <ComboBox Width="150" ItemsSource="{Binding Portals}" SelectedItem="{Binding SelectedPortal}" DisplayMemberPath="Name"
-                        AutomationProperties.Name="{l:T Profile.Portal}" ToolTip="{l:T Profile.Portal.Tooltip}" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
-            </StackPanel>
-            <StackPanel>
-              <TextBlock Text="{l:T Profile.Label}" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" />
-              <ComboBox Width="165" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}" DisplayMemberPath="Display"
-                        AutomationProperties.Name="{l:T Profile.Label}" ToolTip="{l:T Profile.Tooltip}" shell:WindowChrome.IsHitTestVisibleInChrome="True" />
-            </StackPanel>
-          </StackPanel>
           <ProgressBar DockPanel.Dock="Left" IsIndeterminate="True" Width="80" Margin="12,0" VerticalAlignment="Center"
                        Visibility="{Binding IsSwitchingUnit, Converter={StaticResource BoolToVisible}}" />
 
@@ -438,7 +424,6 @@
             <StackPanel Margin="18,16">
               <TextBlock Text="{Binding UserDisplayName}" Style="{StaticResource Text.Subtitle}" />
               <TextBlock Text="{Binding Session.Username}" Style="{StaticResource Text.Caption}" />
-              <TextBlock Text="{Binding ActiveProfileText}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" />
               <TextBlock Style="{StaticResource Text.Caption}" Text="{Binding Session.SignedInAt, Converter={StaticResource LocalTime}, StringFormat={}{0}}" />
             </StackPanel>
             <Border Style="{StaticResource Rule}" />

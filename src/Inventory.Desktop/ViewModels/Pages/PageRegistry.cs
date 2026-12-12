@@ -39,6 +39,7 @@ public static class PageRegistry
         [PageKey.Demand] = typeof(DemandViewModel),
         [PageKey.Dispatch] = typeof(DispatchViewModel),
         [PageKey.IncomingDispatches] = typeof(IncomingDispatchesViewModel),
+        [PageKey.Person] = typeof(PersonViewModel),
     };
 
     public static IEnumerable<Type> AllTypes => Types.Values.Distinct();

@@ -56,13 +56,11 @@ public sealed class AccessControl(
 
     public Task<Guid> GetActiveUserIdAsync(CancellationToken cancellationToken) => ActiveUserIdAsync("session", cancellationToken);
 
-    public Guid? ActiveUserRoleId => currentUser.ActiveUserRoleId;
-
     private async Task<IReadOnlyList<GrantScope>> GetScopesAsync(string permissionCode, CancellationToken cancellationToken)
     {
         var userId = await ActiveUserIdAsync(permissionCode, cancellationToken).ConfigureAwait(false);
         var today = await administration.GetLocalTodayAsync(clock, cancellationToken).ConfigureAwait(false);
-        return await identity.GetGrantScopesAsync(userId, permissionCode, today, currentUser.ActiveUserRoleId, cancellationToken).ConfigureAwait(false);
+        return await identity.GetGrantScopesAsync(userId, permissionCode, today, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<Guid> ActiveUserIdAsync(string permissionCode, CancellationToken cancellationToken)
