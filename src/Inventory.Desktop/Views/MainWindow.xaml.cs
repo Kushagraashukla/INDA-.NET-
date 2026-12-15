@@ -1,3 +1,4 @@
+using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -16,6 +17,8 @@ public sealed partial class MainWindow : Window
     public MainWindow(ShellViewModel shell)
     {
         InitializeComponent();
+        FitToScreen();
+        SizeChanged += (_, _) => ApplyScale();
         _shell = shell;
         DataContext = shell;
         shell.SignIn.PasswordCleared += (_, _) => PasswordBox.Clear();
@@ -39,6 +42,32 @@ public sealed partial class MainWindow : Window
         };
         Loaded += async (_, _) => await shell.StartCommand.ExecuteAsync(null);
         StateChanged += (_, _) => Frame.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
+    }
+
+    /// <summary>Opens at most 92% of the usable screen, so the window is never larger than the display it opens on.</summary>
+    private void FitToScreen()
+    {
+        var area = SystemParameters.WorkArea;
+        Width = Math.Min(1440, area.Width * 0.92);
+        Height = Math.Min(900, area.Height * 0.92);
+        MinWidth = Math.Min(MinWidth, Width);
+        MinHeight = Math.Min(MinHeight, Height);
+    }
+
+    /// <summary>
+    /// Keeps the whole interface in proportion to the window: it is designed for 1440 × 900, so a smaller window shrinks it
+    /// (down to 70%) instead of cutting content off, and a larger one enlarges it (up to 135%) instead of leaving it small.
+    /// </summary>
+    private void ApplyScale()
+    {
+        if (ActualWidth <= 0 || ActualHeight <= 0)
+        {
+            return;
+        }
+
+        var scale = Math.Clamp(Math.Min(ActualWidth / 1440d, ActualHeight / 900d), 0.7, 1.35);
+        UiScale.ScaleX = scale;
+        UiScale.ScaleY = scale;
     }
 
     private void OnMinimize(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;

@@ -123,6 +123,21 @@ public sealed partial class ReceiveViewModel(PageContext context) : WorkflowView
             Problems.Add(L["Receive.Problem.Owner"]);
         }
 
+        if (string.IsNullOrWhiteSpace(SourceReference))
+        {
+            Problems.Add(L["Receive.Problem.Source"]);
+        }
+
+        if (string.IsNullOrWhiteSpace(AuthorityReference))
+        {
+            Problems.Add(L["Receive.Problem.Authority"]);
+        }
+
+        if (Custodian is null)
+        {
+            Problems.Add(L["Receive.Problem.Custodian"]);
+        }
+
         EffectiveAtUtc();
         var lineNo = 0;
         foreach (var line in Lines)
@@ -230,7 +245,7 @@ public sealed partial class ReceiveViewModel(PageContext context) : WorkflowView
                 KeyFor("create"));
         }
 
-        await SubmitDraftAsync("Kind.RECEIPT", ct);
+        await SubmitDraftAsync("Kind.RECEIPT", ct, Custodian!.Id);
     }
 
     protected override void ResetForm()

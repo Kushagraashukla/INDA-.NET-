@@ -16,6 +16,13 @@ internal sealed class IdentityData(InventoryDbContext db) : IIdentityData
     public Task<bool> UsernameExistsAsync(string username, CancellationToken cancellationToken) =>
         db.Users.AnyAsync(e => e.Username == username, cancellationToken);
 
+    public Task<User?> FindUserByPersonAsync(Guid personId, CancellationToken cancellationToken) =>
+        db.Users.FirstOrDefaultAsync(e => e.PersonId == personId && !e.IsSystem, cancellationToken);
+
+    public async Task<IReadOnlyList<UserRole>> GetValidGrantsAsync(Guid userId, Guid roleId, Guid scopeUnitId, DateOnly date, CancellationToken cancellationToken) =>
+        await db.UserRoles.Where(e => e.UserId == userId && e.RoleId == roleId && e.ScopeUnitId == scopeUnitId && e.ValidFrom <= date && (e.ValidTo == null || e.ValidTo >= date))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
     public Task<bool> PersonHasUserAsync(Guid personId, CancellationToken cancellationToken) =>
         db.Users.AnyAsync(e => e.PersonId == personId, cancellationToken);
 

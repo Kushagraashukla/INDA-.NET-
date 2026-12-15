@@ -17,6 +17,8 @@ public interface IMaintenanceData
 {
     Task<InspectionType?> FindInspectionTypeAsync(Guid id, CancellationToken cancellationToken);
 
+    Task<InspectionType?> FindInspectionTypeByCodeAsync(string typeCode, CancellationToken cancellationToken);
+
     Task<ChecklistTemplate?> FindTemplateAsync(Guid id, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<ChecklistTemplate>> GetTemplateVersionsAsync(string templateCode, CancellationToken cancellationToken);
@@ -38,6 +40,13 @@ public interface IMaintenanceData
     Task<IReadOnlyList<Defect>> GetCaseDefectsAsync(Guid caseId, CancellationToken cancellationToken);
 
     Task<MaintenanceCase?> FindCaseAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<Condemnation?> FindCondemnationAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<TrainingFiring?> FindFiringAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>The proposal for the item that is awaiting approval or approved (at most one).</summary>
+    Task<Condemnation?> FindLiveCondemnationAsync(Guid serializedItemId, CancellationToken cancellationToken);
 
     void Add(object entity);
 }
@@ -412,7 +421,7 @@ public sealed class MaintenanceService(
             async ct =>
             {
                 var maintenanceCase = Guard.Found(await data.FindCaseAsync(caseId, ct).ConfigureAwait(false), "Maintenance case", caseId);
-                await DemandForItemAsync(maintenanceCase.SerializedItemId, ct).ConfigureAwait(false);
+                await DemandForItemAsync(maintenanceCase.SerializedItemId, ct, PermissionCatalog.MaintenanceCertify).ConfigureAwait(false);
                 var user = await access.GetActiveUserIdAsync(ct).ConfigureAwait(false);
                 Guard.Rule(maintenanceCase.StatusCode is CaseStatuses.Open or CaseStatuses.InProgress, "mnt.case.not_open", "The case is not open.");
                 var unitId = await UnitOfItemAsync(maintenanceCase.SerializedItemId, ct).ConfigureAwait(false);
@@ -432,7 +441,7 @@ public sealed class MaintenanceService(
     public async Task CloseNotRectifiableAsync(Guid caseId, string outcomeRemarks, CancellationToken cancellationToken)
     {
         var maintenanceCase = Guard.Found(await data.FindCaseAsync(caseId, cancellationToken).ConfigureAwait(false), "Maintenance case", caseId);
-        await DemandForItemAsync(maintenanceCase.SerializedItemId, cancellationToken).ConfigureAwait(false);
+        await DemandForItemAsync(maintenanceCase.SerializedItemId, cancellationToken, PermissionCatalog.MaintenanceCertify).ConfigureAwait(false);
         Guard.Rule(maintenanceCase.StatusCode is CaseStatuses.Open or CaseStatuses.InProgress, "mnt.case.not_open", "The case is not open.");
         maintenanceCase.StatusCode = CaseStatuses.ClosedNotRectifiable;
         maintenanceCase.ClosedAt = clock.UtcNow;
@@ -441,19 +450,53 @@ public sealed class MaintenanceService(
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// W-06: proposes condemnation of an unserviceable item. Only a technical authority (<c>mnt.certify</c>) may propose; the
+    /// decision goes through the approval chain (<c>MNT.CONDEMNATION</c>) and cannot be made by the proposer.
+    /// </summary>
+    public Task<Guid> ProposeCondemnationAsync(Guid serializedItemId, string reason, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteInTransactionAsync(
+            async ct =>
+            {
+                await DemandForItemAsync(serializedItemId, ct, PermissionCatalog.MaintenanceCertify).ConfigureAwait(false);
+                var user = await access.GetActiveUserIdAsync(ct).ConfigureAwait(false);
+                var item = Guard.Found(await inventory.FindSerializedItemAsync(serializedItemId, ct).ConfigureAwait(false), "Serialized item", serializedItemId);
+                Guard.Rule(item.ServiceabilityCode == Serviceabilities.Unserviceable, "mnt.condemn.serviceable", "Only an unserviceable item can be proposed for condemnation.");
+                Guard.Rule(await data.FindLiveCondemnationAsync(item.Id, ct).ConfigureAwait(false) is null, "mnt.condemn.exists", "This item already has a condemnation proposal.");
+                var unitId = await UnitOfItemAsync(item.Id, ct).ConfigureAwait(false);
+                var now = clock.UtcNow;
+                var condemnation = new Condemnation
+                {
+                    CondemnationNumber = await numbers.NextAsync(RecordSeries.Condemnation, now.Year, ct).ConfigureAwait(false),
+                    SerializedItemId = item.Id,
+                    Reason = Guard.Required(reason, "Reason"),
+                    ProposedAt = now,
+                    ProposedByUserId = user,
+                };
+                data.Add(condemnation);
+                var request = await approvals.SubmitAsync(
+                    new ApprovalSubmission(ApprovalActions.Condemnation, ApprovalSubjects.Condemnation, condemnation.Id, condemnation.CondemnationNumber, unitId, user),
+                    ct).ConfigureAwait(false);
+                Guard.Rule(request is not null, "mnt.condemn.approval_required", "Condemnation always needs an approval rule that requires approval.");
+                condemnation.ApprovalRequestId = request!.Id;
+                await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
+                return condemnation.Id;
+            },
+            cancellationToken);
+
     /// <summary>Scope of an item for approval: the owner unit of its current holding.</summary>
     /// <summary>Maintenance rights on the unit that owns the item now; installation-wide when the item is held nowhere.</summary>
-    private async Task DemandForItemAsync(Guid serializedItemId, CancellationToken cancellationToken)
+    private async Task DemandForItemAsync(Guid serializedItemId, CancellationToken cancellationToken, string permission = PermissionCatalog.MaintenanceRecord)
     {
         var item = Guard.Found(await inventory.FindSerializedItemAsync(serializedItemId, cancellationToken).ConfigureAwait(false), "Serialized item", serializedItemId);
         var holding = (await transactions.FindHoldingsAsync(new HoldingQuery(item.ItemTypeId, serializedItemId, null), cancellationToken).ConfigureAwait(false)).FirstOrDefault();
         if (holding is null)
         {
-            await access.DemandInstallationWideAsync(PermissionCatalog.MaintenanceRecord, cancellationToken).ConfigureAwait(false);
+            await access.DemandInstallationWideAsync(permission, cancellationToken).ConfigureAwait(false);
             return;
         }
 
-        await access.DemandAsync(PermissionCatalog.MaintenanceRecord, holding.OwnerUnitId, cancellationToken).ConfigureAwait(false);
+        await access.DemandAsync(permission, holding.OwnerUnitId, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<Guid> UnitOfItemAsync(Guid serializedItemId, CancellationToken cancellationToken)
@@ -501,6 +544,24 @@ public sealed class InspectionApprovalHandler(IMaintenanceData data) : IApproval
         {
             schedule.NextDueDate = schedule.NextDueDate.AddMonths(months);
         }
+    }
+}
+
+/// <summary>Approved condemnation → APPROVED (the authority for a write-off); rejected → REJECTED so a new proposal can be made.</summary>
+public sealed class CondemnationApprovalHandler(IMaintenanceData data, IClock clock) : IApprovalOutcomeHandler
+{
+    public string SubjectType => ApprovalSubjects.Condemnation;
+
+    public Task OnApprovedAsync(ApprovalRequest request, CancellationToken cancellationToken) => DecideAsync(request, CondemnationStatuses.Approved, cancellationToken);
+
+    public Task OnRejectedAsync(ApprovalRequest request, CancellationToken cancellationToken) => DecideAsync(request, CondemnationStatuses.Rejected, cancellationToken);
+
+    private async Task DecideAsync(ApprovalRequest request, string status, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var condemnation = Guard.Found(await data.FindCondemnationAsync(request.SubjectId, cancellationToken).ConfigureAwait(false), "Condemnation", request.SubjectId);
+        condemnation.StatusCode = status;
+        condemnation.DecidedAt = clock.UtcNow;
     }
 }
 

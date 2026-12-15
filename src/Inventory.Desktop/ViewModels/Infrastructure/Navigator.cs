@@ -19,6 +19,19 @@ public enum PageKey
     Assignments,
     Maintenance,
     ReportDefect,
+    ReportLoss,
+    RegisterPrivateArm,
+    RecordReviewAction,
+    OrderBoard,
+    RecordObservation,
+    CloseDocument,
+    AppointmentRoles,
+    SopStarter,
+    PrivateArms,
+    Firings,
+    Handovers,
+    StartFiring,
+    ProposeDocument,
     Inspections,
     Inspection,
     StockCount,
@@ -39,6 +52,7 @@ public enum PageKey
     Dispatch,
     IncomingDispatches,
     Person,
+    MyCharge,
 }
 
 /// <summary>One entry of the left navigation. Visible when the account has any of <see cref="RequiresAny"/> (or always when empty).</summary>
@@ -78,13 +92,25 @@ public static class NavigationCatalog
         ]),
         new("Nav.Group.People", Glyphs.People,
         [
-            new(PageKey.Personnel, "Nav.Personnel", Glyphs.People, Capability.PersonnelView),
+            new(PageKey.MyCharge, "Nav.MyCharge", Glyphs.Package, Capability.OwnCharge),
+        new(PageKey.Personnel, "Nav.Personnel", Glyphs.People, Capability.PersonnelView),
             new(PageKey.Assignments, "Nav.Assignments", Glyphs.Contact, Stock, Capability.PersonnelView),
         ]),
         new("Nav.Group.Maintenance", Glyphs.Repair,
         [
             new(PageKey.Maintenance, "Nav.Maintenance", Glyphs.Repair, Capability.MaintenanceView),
             new(PageKey.ReportDefect, "Nav.ReportDefect", Glyphs.Warning, Capability.MaintenanceView),
+            new(PageKey.ReportLoss, "Nav.ReportLoss", Glyphs.Warning, Capability.ReconciliationRecord),
+            new(PageKey.Firings, "Nav.Firings", Glyphs.Checklist, Capability.TrainingRecord),
+            new(PageKey.StartFiring, "Nav.StartFiring", Glyphs.Checklist, Capability.TrainingRecord),
+            new(PageKey.PrivateArms, "Nav.PrivateArms", Glyphs.Package, Capability.PrivateArmsRecord),
+            new(PageKey.Handovers, "Nav.Handovers", Glyphs.Contact, Capability.ReconciliationView),
+            new(PageKey.RecordReviewAction, "Nav.RecordReviewAction", Glyphs.Checklist, Capability.ReconciliationRecord),
+            new(PageKey.RecordObservation, "Nav.RecordObservation", Glyphs.Checklist, Capability.ReconciliationRecord),
+            new(PageKey.OrderBoard, "Nav.OrderBoard", Glyphs.Checklist, Capability.BoardOrder),
+            new(PageKey.CloseDocument, "Nav.CloseDocument", Glyphs.Report, Capability.ReconciliationRecord),
+            new(PageKey.RegisterPrivateArm, "Nav.RegisterPrivateArm", Glyphs.Package, Capability.PrivateArmsRecord),
+            new(PageKey.ProposeDocument, "Nav.ProposeDocument", Glyphs.Report, Capability.SettingsManage),
             new(PageKey.Inspections, "Nav.Inspections", Glyphs.Checklist, Capability.MaintenanceRecord, Capability.MaintenanceView, Capability.StockView),
         ]),
         new("Nav.Group.Approvals", Glyphs.Approve,
@@ -102,6 +128,8 @@ public static class NavigationCatalog
             new(PageKey.Organization, "Nav.Organization", Glyphs.Organization, Capability.OrganizationManage, Capability.UserManage, Capability.RoleManage, Capability.SettingsManage),
             new(PageKey.Users, "Nav.Users", Glyphs.Contact, Capability.UserManage),
             new(PageKey.Roles, "Nav.Roles", Glyphs.Permissions, Capability.RoleManage),
+            new(PageKey.SopStarter, "Nav.SopStarter", Glyphs.Checklist, Capability.MaintenanceManage),
+            new(PageKey.AppointmentRoles, "Nav.AppointmentRoles", Glyphs.Permissions, Capability.RoleManage),
             new(PageKey.Periods, "Nav.Periods", Glyphs.Calendar, Capability.PeriodManage),
             new(PageKey.ApprovalRules, "Nav.ApprovalRules", Glyphs.Approve, Capability.ApprovalRuleManage),
             new(PageKey.Settings, "Nav.Settings", Glyphs.Settings, Capability.SettingsManage),
@@ -158,6 +186,14 @@ public sealed partial class Navigator(Func<PageKey, PageViewModel> createPage, U
     public async Task NavigateAsync(PageKey key, object? parameter = null, bool addToHistory = true)
     {
         var item = NavigationCatalog.Find(key);
+        if (key == PageKey.MyCharge && item is not null && item.IsAvailable(session) && session.Profile?.PersonId is { } self)
+        {
+            // "Items on my charge" is the signed-in person's own soldier record.
+            key = PageKey.Person;
+            parameter = self;
+            item = null;
+        }
+
         if (item is not null && !item.IsAvailable(session))
         {
             key = PageKey.Workspace;

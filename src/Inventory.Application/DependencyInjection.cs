@@ -46,6 +46,7 @@ public static class DependencyInjection
         services.AddScoped<AccountingPeriodService>();
         services.AddScoped<AssignmentService>();
         services.AddScoped<MaintenanceService>();
+        services.AddScoped<SopStarterService>();
         services.AddScoped<ReconciliationService>();
         services.AddScoped<ReportService>();
         services.AddScoped<AdministrationService>();
@@ -58,6 +59,7 @@ public static class DependencyInjection
         services.AddScoped<ItemImageService>();
         services.AddScoped<Modules.Registration.SoldierService>();
         services.AddScoped<TechnicalAcceptanceGate>();
+        services.AddScoped<TrainingService>();
         services.AddScoped<WorkflowQueries>();
 
         // Events up the module stack: approval outcomes and document postings (ADR-02).
@@ -65,6 +67,18 @@ public static class DependencyInjection
         services.AddScoped<IApprovalOutcomeHandler, PeriodReopenApprovalHandler>();
         services.AddScoped<IApprovalOutcomeHandler, InspectionApprovalHandler>();
         services.AddScoped<IApprovalOutcomeHandler, CaseApprovalHandler>();
+        services.AddScoped<IApprovalOutcomeHandler, CondemnationApprovalHandler>();
+        services.AddScoped<IApprovalOutcomeHandler, LossInquiryApprovalHandler>();
+        services.AddScoped<LossReportService>();
+        services.AddScoped<ReviewActionService>();
+        services.AddScoped<DocumentClosureService>();
+        services.AddScoped<BoardService>();
+        services.AddScoped<AppointmentAccessService>();
+        services.AddScoped<HandoverService>();
+        services.AddScoped<PrivateArmsService>();
+        services.AddScoped<DocumentLibraryService>();
+        services.AddScoped<IApprovalOutcomeHandler, SopRevisionApprovalHandler>();
+        services.AddScoped<IApprovalOutcomeHandler, PrivateArmApprovalHandler>();
         services.AddScoped<IApprovalOutcomeHandler, DiscrepancyApprovalHandler>();
         services.AddScoped<IDocumentEventHandler, AssignmentDocumentHandler>();
         services.AddScoped<IDocumentEventHandler, DutyReturnDiscrepancyHandler>();

@@ -10,7 +10,7 @@ namespace Inventory.Desktop.ViewModels.Pages;
 
 public sealed record DemandRow(DemandListItem Demand, string Unit, string Maker)
 {
-    public string Created => Demand.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm", Localization.Loc.Instance.Culture);
+    public string Created => Demand.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HHmm' Hrs'", Localization.Loc.Instance.Culture);
 }
 
 /// <summary>An editable demand line: an active item type and a whole positive quantity.</summary>
@@ -195,14 +195,14 @@ public sealed record DemandStageRow(DemandStageView Stage, bool IsCurrentRequest
 
     public string Decision => Stage.DecisionCode is { } d ? Localization.Loc.Instance["Decision." + d] : IsCurrentRequest ? Localization.Loc.Instance["Decision.PENDING"] : "—";
 
-    public string When => Stage.DecidedAt?.ToLocalTime().ToString("dd MMM yyyy, HH:mm", Localization.Loc.Instance.Culture) ?? string.Empty;
+    public string When => Stage.DecidedAt?.ToLocalTime().ToString("dd MMM yyyy, HHmm' Hrs'", Localization.Loc.Instance.Culture) ?? string.Empty;
 }
 
 public sealed record DemandEventRow(DemandEventView Event)
 {
     public string What => Localization.Loc.Instance["DemandEvent." + Event.EventCode];
 
-    public string When => Event.OccurredAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm", Localization.Loc.Instance.Culture);
+    public string When => Event.OccurredAt.ToLocalTime().ToString("dd MMM yyyy, HHmm' Hrs'", Localization.Loc.Instance.Culture);
 }
 
 /// <summary>
@@ -247,7 +247,7 @@ public sealed partial class DemandViewModel(PageContext context) : DemandEditing
     public bool CanForward => Guide is { CanActNow: true, Guidance.NextActionCode: "FORWARD" };
 
     public string? SimulatedText => Detail?.External is { } x
-        ? L.Format("Demand.External.Done", x.Reference, x.ForwardedByName ?? "—", x.AuthorisedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm", L.Culture))
+        ? L.Format("Demand.External.Done", x.Reference, x.ForwardedByName ?? "—", x.AuthorisedAt.ToLocalTime().ToString("dd MMM yyyy, HHmm' Hrs'", L.Culture))
         : null;
 
     public bool CanReceive => Guide is { CanActNow: true, Guidance.NextActionCode: "RECEIVE" };

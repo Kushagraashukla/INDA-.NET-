@@ -67,6 +67,7 @@ public sealed record WorkRow(WorkTask Task)
         "DEMAND" => L.Format($"Task.Demand.{Task.ActionCode}", Task.Reference),
         "DISPATCH" => L.Format("Task.Dispatch", Task.Reference),
         "ACCEPTANCE" => L.Format("Task.Acceptance", Task.Reference),
+        "SOP_REVIEW" => L.Format("Task.SopReview", Task.Reference),
         _ => Task.Reference,
     };
 
@@ -168,6 +169,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         { SubjectType: "dmd_demand" } t => NavigateAsync(PageKey.Demand, t.SubjectId),
         { Kind: "DISPATCH" } => NavigateAsync(PageKey.IncomingDispatches),
         { Kind: "ACCEPTANCE" } => NavigateAsync(PageKey.Inspections),
+        { Kind: "SOP_REVIEW" } => NavigateAsync(PageKey.Settings),
         { SubjectType: "trx_document", Kind: not "APPROVAL" } t => NavigateAsync(PageKey.DocumentDetail, t.SubjectId),
         _ => NavigateAsync(PageKey.Approvals),
     };

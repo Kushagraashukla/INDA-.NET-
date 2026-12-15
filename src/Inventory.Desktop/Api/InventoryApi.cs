@@ -151,6 +151,9 @@ public sealed class InventoryApi(ApiClient client)
 
     public Task AddCaseEntryAsync(Guid caseId, CaseEntryRequest request, CancellationToken ct) => client.PostAsync($"api/maintenance/cases/{Id(caseId)}/entries", request, ct);
 
+    public Task<IdResponse> ProposeCondemnationAsync(Guid serializedItemId, string reason, CancellationToken ct) =>
+        client.PostAsync<IdResponse>("api/maintenance/condemnations", new ProposeCondemnationRequest(serializedItemId, reason), ct);
+
     public Task<IdResponse> RequestReturnToServiceAsync(Guid caseId, string remarks, CancellationToken ct) =>
         client.PostAsync<IdResponse>($"api/maintenance/cases/{Id(caseId)}/return-to-service", new OutcomeRequest(remarks), ct);
 
@@ -158,6 +161,75 @@ public sealed class InventoryApi(ApiClient client)
         client.PostAsync($"api/maintenance/cases/{Id(caseId)}/close-not-rectifiable", new OutcomeRequest(remarks), ct);
 
     // ---- Reconciliation ----
+    public Task<IdResponse> RegisterPrivateArmAsync(RegisterPrivateArmRequest request, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<IdResponse>("api/reconciliation/private-arms", request, ct, idempotencyKey);
+
+    public Task<IdResponse> StartFiringAsync(StartFiringRequest request, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<IdResponse>("api/maintenance/firings", request, ct, idempotencyKey);
+
+    public Task<IdResponse> ProposeDocumentAsync(ProposeDocumentRequest request, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<IdResponse>("api/reconciliation/documents", request, ct, idempotencyKey);
+
+    public Task<IdResponse> ReportLossAsync(ReportLossRequest request, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<IdResponse>("api/reconciliation/loss-reports", request, ct, idempotencyKey);
+
+    public Task<IdResponse> RecordReviewActionAsync(RecordReviewActionRequest request, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<IdResponse>("api/reconciliation/review-actions", request, ct, idempotencyKey);
+
+    public Task<IdResponse> RecordObservationAsync(RecordObservationRequest request, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<IdResponse>("api/reconciliation/observations", request, ct, idempotencyKey);
+
+    public Task<SopStarterResult> LoadSopStarterAsync(CancellationToken ct) =>
+        client.PostAsync<SopStarterResult>("api/maintenance/sop-starter", null, ct);
+
+    public Task<IdResponse> OrderBoardAsync(OrderBoardRequest request, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<IdResponse>("api/reconciliation/boards", request, ct, idempotencyKey);
+
+    public Task ReconcileDocumentAsync(Guid documentId, ClosureRemarksRequest request, CancellationToken ct) =>
+        client.PostAsync($"api/reconciliation/document-closures/{documentId}/reconcile", request, ct);
+
+    public Task CloseDocumentAsync(Guid documentId, ClosureRemarksRequest request, CancellationToken ct) =>
+        client.PostAsync($"api/reconciliation/document-closures/{documentId}/close", request, ct);
+
+    public Task<Page<FiringListItem>> FiringsAsync(ListQuery q, CancellationToken ct) =>
+        client.GetAsync<Page<FiringListItem>>(ApiClient.WithQuery("api/maintenance/firings", q), ct);
+
+    public Task LinkFiringPreInspectionAsync(Guid id, Guid inspectionId, CancellationToken ct) =>
+        client.PostAsync($"api/maintenance/firings/{id}/pre-inspection", new LinkDocumentRequest(inspectionId), ct);
+
+    public Task LinkFiringIssueAsync(Guid id, Guid documentId, CancellationToken ct) =>
+        client.PostAsync($"api/maintenance/firings/{id}/issue", new LinkDocumentRequest(documentId), ct);
+
+    public Task<CodeResponse> CloseFiringAsync(Guid id, Guid returnDocumentId, Guid postInspectionId, CancellationToken ct) =>
+        client.PostAsync<CodeResponse>($"api/maintenance/firings/{id}/close", new CloseFiringRequest(returnDocumentId, postInspectionId), ct);
+
+    public Task<Page<PrivateArmListItem>> PrivateArmsAsync(ListQuery q, CancellationToken ct) =>
+        client.GetAsync<Page<PrivateArmListItem>>(ApiClient.WithQuery("api/reconciliation/private-arms", q), ct);
+
+    public Task<Page<HandoverListItem>> HandoversAsync(ListQuery q, CancellationToken ct) =>
+        client.GetAsync<Page<HandoverListItem>>(ApiClient.WithQuery("api/reconciliation/handovers", q), ct);
+
+    public Task DepositPrivateArmAsync(Guid id, string? remarks, CancellationToken ct) =>
+        client.PostAsync($"api/reconciliation/private-arms/{id}/deposit", new HandoverDecisionRequest(remarks), ct);
+
+    public Task WithdrawPrivateArmAsync(Guid id, string? remarks, CancellationToken ct) =>
+        client.PostAsync($"api/reconciliation/private-arms/{id}/withdraw", new HandoverDecisionRequest(remarks), ct);
+
+    public Task LinkHandoverVerificationAsync(Guid id, Guid verificationId, CancellationToken ct) =>
+        client.PostAsync($"api/reconciliation/handovers/{id}/verification", new LinkDocumentRequest(verificationId), ct);
+
+    public Task AttachAppointmentRoleAsync(Guid appointmentId, Guid roleId, CancellationToken ct) =>
+        client.PostAsync($"api/reconciliation/appointments/{appointmentId}/roles/{roleId}", null, ct);
+
+    public Task DetachAppointmentRoleAsync(Guid appointmentId, Guid roleId, CancellationToken ct) =>
+        client.DeleteAsync($"api/reconciliation/appointments/{appointmentId}/roles/{roleId}", ct);
+
+    public Task AcceptHandoverAsync(Guid id, string? remarks, CancellationToken ct) =>
+        client.PostAsync($"api/reconciliation/handovers/{id}/accept", new HandoverDecisionRequest(remarks), ct);
+
+    public Task DisputeHandoverAsync(Guid id, string remarks, CancellationToken ct) =>
+        client.PostAsync($"api/reconciliation/handovers/{id}/dispute", new HandoverDecisionRequest(remarks), ct);
+
     public Task<Page<VerificationListItem>> VerificationsAsync(ListQuery q, CancellationToken ct) =>
         client.GetAsync<Page<VerificationListItem>>(ApiClient.WithQuery("api/reconciliation/verifications", q), ct);
 
@@ -209,6 +281,9 @@ public sealed class InventoryApi(ApiClient client)
         client.PostAsync<DocumentCreated>("api/documents/dispatch-receipts", command, ct, idempotencyKey);
 
     public Task AcknowledgeReceiptAsync(Guid documentId, CancellationToken ct) => client.PostAsync($"api/documents/{Id(documentId)}/acknowledge", null, ct);
+
+    /// <summary>The soldier acknowledges an issue or return (Kote SOP #58, #64).</summary>
+    public Task AcknowledgePersonAsync(Guid documentId, Guid? personId, CancellationToken ct, string? idempotencyKey = null) => client.PostAsync($"api/documents/{Id(documentId)}/acknowledge", new { personId }, ct, idempotencyKey);
 
     public Task<WorkflowGuidance> GuidanceAsync(string subjectType, Guid subjectId, CancellationToken ct) =>
         client.GetAsync<WorkflowGuidance>($"api/workflow/guidance?subjectType={Uri.EscapeDataString(subjectType)}&subjectId={Id(subjectId)}", ct);

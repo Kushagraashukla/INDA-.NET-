@@ -150,6 +150,12 @@ public sealed class DetailQueries(
     public async Task<PersonProfileView> PersonProfileAsync(Guid personId, CancellationToken cancellationToken)
     {
         var profile = Guard.Found(await data.PersonProfileAsync(personId, cancellationToken).ConfigureAwait(false), "Person", personId);
+        // A soldier may always read their own record and what is on their charge (Kote SOP soldier self-service, P10).
+        if (currentUser.UserId is { } self && (await identity.FindUserAsync(self, cancellationToken).ConfigureAwait(false))?.PersonId == personId)
+        {
+            return profile;
+        }
+
         if (profile.UnitId is { } unitId)
         {
             await DemandAnyAsync(unitId, cancellationToken, PermissionCatalog.PersonnelManage, PermissionCatalog.AssignmentManage, PermissionCatalog.ApprovalDecide).ConfigureAwait(false);

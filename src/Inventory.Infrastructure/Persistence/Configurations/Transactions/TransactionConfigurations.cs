@@ -92,6 +92,7 @@ internal sealed class TransactionDocumentConfiguration : IEntityTypeConfiguratio
         builder.Property(e => e.ResponsiblePersonId).HasTextColumn("responsible_person_id");
         builder.Property(e => e.AuthorityReference).HasTextColumn("authority_reference");
         builder.Property(e => e.Remarks).HasTextColumn("remarks");
+        builder.Property(e => e.Purpose).HasTextColumn("purpose");
         builder.Property(e => e.DispatchDocumentId).HasTextColumn("dispatch_document_id");
         builder.Property(e => e.AcknowledgedByUserId).HasTextColumn("acknowledged_by_user_id");
         builder.Property(e => e.AcknowledgedAt).HasUtcTimestampColumn("acknowledged_at");
@@ -261,5 +262,45 @@ internal sealed class LedgerEntryConfiguration : IEntityTypeConfiguration<Ledger
         builder.HasIndex(e => new { e.StoreId, e.EffectiveAt }).HasDatabaseName("ix_trx_ledger_entry_store_id_effective_at");
         builder.HasIndex(e => e.DocumentId).HasDatabaseName("ix_trx_ledger_entry_document_id");
         builder.HasIndex(e => e.LotId).HasDatabaseName("ix_trx_ledger_entry_lot_id");
+    }
+}
+
+internal sealed class DocumentAcknowledgementConfiguration : IEntityTypeConfiguration<DocumentAcknowledgement>
+{
+    public void Configure(EntityTypeBuilder<DocumentAcknowledgement> builder)
+    {
+        builder.ToTable("trx_document_acknowledgement");
+        builder.HasGuidPrimaryKey(e => e.Id);
+        builder.Property(e => e.DocumentId).HasTextColumn("document_id");
+        builder.Property(e => e.AcknowledgedByUserId).HasTextColumn("acknowledged_by_user_id");
+        builder.Property(e => e.PersonId).HasTextColumn("person_id");
+        builder.Property(e => e.AcknowledgedAt).HasUtcTimestampColumn("acknowledged_at");
+
+        builder.HasRestrictedReference<DocumentAcknowledgement, TransactionDocument>(e => e.DocumentId, "document_id");
+        builder.HasRestrictedReference<DocumentAcknowledgement, User>(e => e.AcknowledgedByUserId, "acknowledged_by_user_id");
+        builder.HasRestrictedReference<DocumentAcknowledgement, Person>(e => e.PersonId, "person_id");
+        builder.HasIndex(e => e.DocumentId).IsUnique().HasDatabaseName("ux_trx_document_acknowledgement_document_id");
+    }
+}
+
+internal sealed class DocumentClosureConfiguration : IEntityTypeConfiguration<DocumentClosure>
+{
+    public void Configure(EntityTypeBuilder<DocumentClosure> builder)
+    {
+        builder.ToTable("trx_document_closure");
+        builder.HasGuidPrimaryKey(e => e.Id);
+        builder.Property(e => e.DocumentId).HasTextColumn("document_id");
+        builder.Property(e => e.ReconciledAt).HasUtcTimestampColumn("reconciled_at");
+        builder.Property(e => e.ReconciledByUserId).HasTextColumn("reconciled_by_user_id");
+        builder.Property(e => e.ClosedAt).HasUtcTimestampColumn("closed_at");
+        builder.Property(e => e.ClosedByUserId).HasTextColumn("closed_by_user_id");
+        builder.Property(e => e.Remarks).HasTextColumn("remarks");
+        builder.HasRowVersion(e => e.RowVersion);
+
+        builder.HasCheck("closed", "(closed_at IS NULL) = (closed_by_user_id IS NULL)");
+        builder.HasRestrictedReference<DocumentClosure, TransactionDocument>(e => e.DocumentId, "document_id");
+        builder.HasRestrictedReference<DocumentClosure, User>(e => e.ReconciledByUserId, "reconciled_by_user_id");
+        builder.HasRestrictedReference<DocumentClosure, User>(e => e.ClosedByUserId, "closed_by_user_id");
+        builder.HasIndex(e => e.DocumentId).IsUnique().HasDatabaseName("ux_trx_document_closure_document_id");
     }
 }

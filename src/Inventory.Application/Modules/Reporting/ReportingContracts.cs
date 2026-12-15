@@ -35,16 +35,42 @@ public static class ReportCodes
     public const string DispatchRegister = "DISPATCH_REGISTER";
     public const string InTransit = "IN_TRANSIT";
     public const string AcceptancePending = "ACCEPTANCE_PENDING";
+    public const string VoucherRegister = "VOUCHER_REGISTER";
+    public const string CondemnationRegister = "CONDEMNATION_REGISTER";
+    public const string LossRegister = "LOSS_REGISTER";
+    public const string HandoverRegister = "HANDOVER_REGISTER";
+    public const string DailySummary = "DAILY_SUMMARY";
+    public const string DocumentLibrary = "DOCUMENT_LIBRARY";
+    public const string AmmunitionAccount = "AMMUNITION_ACCOUNT";
+    public const string TrainingRegister = "TRAINING_REGISTER";
+    public const string PrivateArmsRegister = "PRIVATE_ARMS_REGISTER";
+    public const string PrivateArmsMovements = "PRIVATE_ARMS_MOVEMENTS";
+    public const string AuditChecks = "AUDIT_CHECKS";
+    public const string AuditPack = "AUDIT_PACK";
+    public const string AccountReconciliation = "ACCOUNT_RECONCILIATION";
+    public const string AnnexA = "ANNEX_A";
+    public const string AnnexF = "ANNEX_F";
+    public const string BoardRegister = "BOARD_REGISTER";
+    public const string RegisterMap = "REGISTER_MAP";
+    public const string AnnexC = "ANNEX_C";
+    public const string AnnexD = "ANNEX_D";
+    public const string AnnexE = "ANNEX_E";
+    public const string PendingTracker = "PENDING_TRACKER";
+    public const string Calendar = "CALENDAR";
+    public const string ControlPoints = "CONTROL_POINTS";
+    public const string MonthlyDashboard = "MONTHLY_DASHBOARD";
+    public const string AuthorisationRegister = "AUTHORISATION_REGISTER";
 
     public static IReadOnlyList<string> All { get; } =
     [
         ParadeState, InOutRegister, Holdings, UnitHoldings, SerialRegister, AssignmentRegister, Maintenance, Inspection,
         Defects, Discrepancy, ApprovalHistory, AuditTrail, SecurityEvents, WeeklyReturn,
-        DemandRegister, DispatchRegister, InTransit, AcceptancePending,
+        DemandRegister, DispatchRegister, InTransit, AcceptancePending, VoucherRegister, CondemnationRegister, LossRegister, HandoverRegister, DailySummary, DocumentLibrary, AmmunitionAccount, TrainingRegister, PrivateArmsRegister, PrivateArmsMovements, AuditChecks, AuditPack,
+        AccountReconciliation, AnnexA, AnnexF, BoardRegister, RegisterMap, AnnexC, AnnexD, AnnexE, PendingTracker, Calendar, ControlPoints, MonthlyDashboard, AuthorisationRegister,
     ];
 
     /// <summary>Reports over the audit trail need the audit permission installation-wide as well.</summary>
-    public static bool IsAuditReport(string code) => code is AuditTrail or SecurityEvents;
+    public static bool IsAuditReport(string code) => code is AuditTrail or SecurityEvents or AuditChecks or AuditPack or ControlPoints;
 }
 
 /// <summary>A demand with its current stage (for the demand register).</summary>
@@ -56,6 +82,49 @@ public sealed record DemandReportRow(
 public sealed record DispatchReportRow(
     Guid Id, string Number, DateTime EffectiveAt, Guid FromStoreId, Guid ToStoreId, int Quantity, string? AuthorityReference,
     string? ReceiptNumber, string? ReceiptStatus, string? AcknowledgedBy, DateTime? AcknowledgedAt, bool Reversed);
+
+/// <summary>A posted document with its authority and voucher references and who acknowledged it (supporting vouchers register).</summary>
+public sealed record VoucherReportRow(
+    Guid Id, string Number, string KindCode, Guid UnitId, DateTime EffectiveAt, DateTime CreatedAt, string? AuthorityReference, string? SourceReference,
+    Guid? FromStoreId, Guid? ToStoreId, int Quantity, string? MakerName, string? AcknowledgedBy, DateTime? AcknowledgedAt, bool Reversed,
+    string? Purpose = null, string? ResponsiblePerson = null, DateTime? ReconciledAt = null, DateTime? ClosedAt = null);
+
+/// <summary>An appointment handover with both holders, the count and the decision (handover register and Annex A).</summary>
+public sealed record HandoverReportRow(
+    Guid Id, string Number, Guid UnitId, string Appointment, string Outgoing, string Incoming, string AuthorityReference, string StatusCode, DateTime InitiatedAt,
+    string? VerificationNumber, DateTime? DecidedAt, string? Remarks);
+
+/// <summary>A training firing with rounds issued, expended and returned (training expenditure register).</summary>
+public sealed record FiringReportRow(
+    string Number, Guid UnitId, DateTime TrainingDate, string Purpose, string AuthorityReference, string StatusCode, string? PreInspection, string? PostInspection,
+    string? IssueDocument, string? ReturnDocument, int? Issued, int? Expended, int? Returned);
+
+/// <summary>A board ordered by the Commanding Officer (Board of Survey file / investigation proceedings file).</summary>
+public sealed record BoardReportRow(string Number, Guid UnitId, string KindCode, string Purpose, string OrderReference, string StatusCode, DateTime OrderedAt, DateTime? ClosedAt, string? Findings);
+
+/// <summary>One version of a controlled document (document library).</summary>
+public sealed record ControlledDocumentRow(
+    string DocumentCode, int VersionNo, string Title, string CategoryCode, string StatusCode, DateTime IssuedOn, DateTime? ReviewDueOn, string Summary, string? ProposedBy = null);
+
+/// <summary>A private arm with its current whereabouts (register 14) and one movement of it (register 15).</summary>
+public sealed record PrivateArmReportRow(
+    Guid Id, string Number, Guid UnitId, string Owner, string Description, string SerialNumber, string LicenceReference, string StatusCode, string? LastMovement);
+
+public sealed record PrivateArmMovementReportRow(string ArmNumber, string Owner, string SerialNumber, string KindCode, DateTime MovedAt, string? RecordedBy, string? Remarks);
+
+/// <summary>A loss or damage report with its inquiry and outcome (loss and damage register).</summary>
+public sealed record LossReportRow(
+    Guid Id, string Number, Guid UnitId, Guid ItemTypeId, Guid? SerializedItemId, int Quantity, string KindCode, DateTime DiscoveredAt, DateTime ReportedAt,
+    string? ReportedBy, string StatusCode, DateTime? InquiryOrderedAt, DateTime? ClosedAt, string Circumstances, string? Findings);
+
+/// <summary>A decision of the monthly review that is being tracked as an action (Annex E).</summary>
+public sealed record ReviewActionRow(
+    Guid Id, string Number, Guid UnitId, string ReviewMonth, string Decision, string Owner, DateOnly TargetDate, string StatusCode, DateTime RecordedAt, DateTime? CompletedAt, string? CompletionRemarks,
+    string KindCode = "REVIEW", string? Observation = null, string? Risk = null, string? InspectionNumber = null, string? ReviewedBy = null, DateTime? ReviewedAt = null);
+
+/// <summary>A condemnation proposal with who proposed and its outcome (condemnation register).</summary>
+public sealed record CondemnationReportRow(
+    Guid Id, string Number, Guid SerializedItemId, DateTime ProposedAt, string? ProposedBy, string StatusCode, DateTime? DecidedAt, string Reason);
 
 /// <summary>A posted receipt against a dispatch (for the acceptance-pending report).</summary>
 public sealed record DispatchReceiptRow(Guid Id, string Number, Guid ToStoreId, DateTime EffectiveAt);
@@ -100,7 +169,7 @@ public sealed record MovementLine(
     Guid? FromStoreId,
     Guid? ToStoreId);
 
-public sealed record ItemTypeInfo(Guid Id, string CategoryName, string ItemCode, string Nomenclature, bool IsSerialized, bool IsLotTracked);
+public sealed record ItemTypeInfo(Guid Id, string CategoryName, string ItemCode, string Nomenclature, bool IsSerialized, bool IsLotTracked, bool IsAmmunition = false);
 
 public sealed record SerialInfo(Guid Id, Guid ItemTypeId, string SerialNumber, string ChargeStatusCode, string ServiceabilityCode);
 
@@ -180,6 +249,38 @@ public interface IReportingData
 
     /// <summary>Posted dispatches (transfers sent in transit) effective in the range, any store; the builder applies the store scope.</summary>
     Task<IReadOnlyList<DispatchReportRow>> GetDispatchRowsAsync(DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken);
+
+    /// <summary>Posted documents of the units effective in the range with references and acknowledgement (supporting vouchers register).</summary>
+    Task<IReadOnlyList<VoucherReportRow>> GetVoucherRowsAsync(IReadOnlyCollection<Guid> unitIds, DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken);
+
+    /// <summary>Training firings of the units held in the range (training expenditure register).</summary>
+    Task<IReadOnlyList<FiringReportRow>> GetFiringRowsAsync(IReadOnlyCollection<Guid> unitIds, DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken);
+
+    /// <summary>All versions of all controlled documents of the units.</summary>
+    Task<IReadOnlyList<ControlledDocumentRow>> GetControlledDocumentRowsAsync(IReadOnlyCollection<Guid> unitIds, CancellationToken cancellationToken);
+
+    /// <summary>Private arms of the units (register 14).</summary>
+    Task<IReadOnlyList<PrivateArmReportRow>> GetPrivateArmRowsAsync(IReadOnlyCollection<Guid> unitIds, CancellationToken cancellationToken);
+
+    /// <summary>Deposits and withdrawals of private arms of the units in the range (register 15).</summary>
+    Task<IReadOnlyList<PrivateArmMovementReportRow>> GetPrivateArmMovementRowsAsync(IReadOnlyCollection<Guid> unitIds, DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken);
+
+    /// <summary>Handovers of the units begun in the range (handover register).</summary>
+    /// <summary>Active appointments of the units that nobody holds today (SOP section 15: no vacant critical appointment).</summary>
+    Task<IReadOnlyList<string>> GetVacantAppointmentsAsync(IReadOnlyCollection<Guid> unitIds, DateOnly today, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<HandoverReportRow>> GetHandoverRowsAsync(IReadOnlyCollection<Guid> unitIds, DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken);
+
+    /// <summary>Loss and damage reports of the units discovered in the range (loss and damage register).</summary>
+    Task<IReadOnlyList<ReviewActionRow>> GetReviewActionRowsAsync(IReadOnlyCollection<Guid> unitIds, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<BoardReportRow>> GetBoardRowsAsync(IReadOnlyCollection<Guid> unitIds, CancellationToken cancellationToken);
+
+    /// <summary>Loss and damage reports with who reported them.</summary>
+    Task<IReadOnlyList<LossReportRow>> GetLossReportRowsAsync(IReadOnlyCollection<Guid> unitIds, DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken);
+
+    /// <summary>Condemnation proposals made in the range (condemnation register).</summary>
+    Task<IReadOnlyList<CondemnationReportRow>> GetCondemnationRowsAsync(DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken);
 
     /// <summary>Posted, unreversed receipts against a dispatch, any store; the builder applies the store scope.</summary>
     Task<IReadOnlyList<DispatchReceiptRow>> GetDispatchReceiptsAsync(CancellationToken cancellationToken);

@@ -206,6 +206,99 @@ public sealed class MaintenanceCase
     public bool IsOpen => CaseStatuses.OpenStates.Contains(StatusCode);
 }
 
+/// <summary>
+/// Condemnation proposal for an unserviceable item (table <c>mnt_condemnation</c>). Proposed by a technical authority,
+/// approved by the approval chain; the approved record is the authority a later write-off cites. Administrative only.
+/// </summary>
+public sealed class Condemnation
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    public required string CondemnationNumber { get; set; }
+
+    public Guid SerializedItemId { get; set; }
+
+    public Guid? CaseId { get; set; }
+
+    public required string Reason { get; set; }
+
+    public DateTime ProposedAt { get; set; }
+
+    public Guid ProposedByUserId { get; set; }
+
+    public string StatusCode { get; set; } = CondemnationStatuses.AwaitingApproval;
+
+    public Guid? ApprovalRequestId { get; set; }
+
+    public DateTime? DecidedAt { get; set; }
+
+    public long RowVersion { get; set; } = 1;
+}
+
+public static class CondemnationStatuses
+{
+    public const string AwaitingApproval = "AWAITING_APPROVAL";
+    public const string Approved = "APPROVED";
+    public const string Rejected = "REJECTED";
+
+    public static IReadOnlyList<string> All { get; } = [AwaitingApproval, Approved, Rejected];
+}
+
+/// <summary>
+/// Training firing record (table <c>mnt_training_firing</c>): the training order, the pre-training inspection, the issue and return
+/// documents, the post-training inspection and the round count reconciliation. Administrative accounting only.
+/// </summary>
+public sealed class TrainingFiring
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    public required string FiringNumber { get; set; }
+
+    public Guid UnitId { get; set; }
+
+    public DateTime TrainingDate { get; set; }
+
+    public required string Purpose { get; set; }
+
+    /// <summary>The order authorising the training (required).</summary>
+    public required string AuthorityReference { get; set; }
+
+    public string StatusCode { get; set; } = FiringStatuses.Planned;
+
+    public Guid? PreInspectionId { get; set; }
+
+    public Guid? IssueDocumentId { get; set; }
+
+    public Guid? ReturnDocumentId { get; set; }
+
+    public Guid? PostInspectionId { get; set; }
+
+    public int? IssuedQuantity { get; set; }
+
+    public int? ExpendedQuantity { get; set; }
+
+    public int? ReturnedQuantity { get; set; }
+
+    public DateTime CreatedAt { get; set; }
+
+    public Guid CreatedByUserId { get; set; }
+
+    public DateTime? ClosedAt { get; set; }
+
+    public long RowVersion { get; set; } = 1;
+}
+
+public static class FiringStatuses
+{
+    public const string Planned = "PLANNED";
+    public const string PreInspected = "PRE_INSPECTED";
+    public const string Issued = "ISSUED";
+    public const string Closed = "CLOSED";
+    public const string Mismatch = "MISMATCH";
+
+    public static IReadOnlyList<string> All { get; } = [Planned, PreInspected, Issued, Closed, Mismatch];
+}
+
 /// <summary>Append-only case history entry (table <c>mnt_case_entry</c>, T51). Administrative text only.</summary>
 public sealed class CaseEntry
 {

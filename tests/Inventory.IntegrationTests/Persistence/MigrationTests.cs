@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Inventory.IntegrationTests.Persistence;
 
 /// <summary>
-/// The migrations build the complete approved schema on a fresh file: 65 tables (60 + the approved demand, external-stage and image tables), every
+/// The migrations build the complete approved schema on a fresh file: 77 tables (60 + the approved demand, external-stage, image, document-acknowledgement and condemnation tables), every
 /// trigger and expression index of <see cref="SchemaSql"/>, a sound file, and a model with no
 /// pending changes. It is identical to the schema generated from the EF model plus SchemaSql.
 /// </summary>
@@ -22,16 +22,16 @@ public sealed class MigrationTests
         [.. (await db.QueryAsync($"SELECT name FROM sqlite_master WHERE type = '{type}' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name;", Ct)).Select(r => (string)r["name"]!)];
 
     [Fact]
-    public async Task Fresh_migration_creates_the_sixty_five_tables_and_records_its_history()
+    public async Task Fresh_migration_creates_the_seventy_seven_tables_and_records_its_history()
     {
         using var db = await MigratedAsync();
 
         var tables = (await NamesAsync(db, "table")).Where(n => !n.StartsWith("__EF", StringComparison.Ordinal)).ToList();
         var history = await db.QueryAsync("SELECT MigrationId FROM __EFMigrationsHistory;", Ct);
 
-        Assert.Equal(65, tables.Count);
+        Assert.Equal(77, tables.Count);
         Assert.Equal(13, tables.Select(t => t[..4]).Distinct().Count());
-        Assert.Equal(["20261209055948_InitialCreate", "20261210163905_PortalsDemandsDispatch", "20261210164325_PortalsDemandsDispatchSchemaObjects", "20261211083058_ExternalStageAndItemImage"], history.Select(h => (string)h["MigrationId"]!).Order(StringComparer.Ordinal));
+        Assert.Equal(["20261209055948_InitialCreate", "20261210163905_PortalsDemandsDispatch", "20261210164325_PortalsDemandsDispatchSchemaObjects", "20261211083058_ExternalStageAndItemImage", "20261212095607_KoteDocumentAcknowledgement", "20261212102550_KotePortalsAndRoles", "20261212103420_KotePortalsAndRolesSchemaObjects", "20261212110233_KoteCondemnation", "20261212111457_KoteTrainingFiring", "20261212113339_KoteLossReport", "20261212114216_KoteHandover", "20261212114445_KotePrivateArms", "20261212115412_KoteDocumentLibrary", "20261212164841_KoteReviewActionAndAppointmentRole", "20261212174117_KoteBoard", "20261212175813_KoteDocumentClosure", "20261212184000_KoteInspectionObservation"], history.Select(h => (string)h["MigrationId"]!).Order(StringComparer.Ordinal));
     }
 
     [Fact]

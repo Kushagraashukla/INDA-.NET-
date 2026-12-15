@@ -20,6 +20,19 @@ public static class PageRegistry
         [PageKey.Assignments] = typeof(AssignmentsViewModel),
         [PageKey.Maintenance] = typeof(MaintenanceViewModel),
         [PageKey.ReportDefect] = typeof(ReportDefectViewModel),
+        [PageKey.ReportLoss] = typeof(ReportLossViewModel),
+        [PageKey.RegisterPrivateArm] = typeof(RegisterPrivateArmViewModel),
+        [PageKey.Firings] = typeof(FiringsViewModel),
+        [PageKey.PrivateArms] = typeof(PrivateArmsViewModel),
+        [PageKey.Handovers] = typeof(HandoversViewModel),
+        [PageKey.RecordReviewAction] = typeof(RecordReviewActionViewModel),
+        [PageKey.OrderBoard] = typeof(OrderBoardViewModel),
+        [PageKey.RecordObservation] = typeof(RecordObservationViewModel),
+        [PageKey.CloseDocument] = typeof(CloseDocumentViewModel),
+        [PageKey.AppointmentRoles] = typeof(AppointmentRolesViewModel),
+        [PageKey.SopStarter] = typeof(SopStarterViewModel),
+        [PageKey.StartFiring] = typeof(StartFiringViewModel),
+        [PageKey.ProposeDocument] = typeof(ProposeDocumentViewModel),
         [PageKey.Inspections] = typeof(InspectionsViewModel),
         [PageKey.Inspection] = typeof(InspectionViewModel),
         [PageKey.StockCount] = typeof(StockCountViewModel),
@@ -40,6 +53,7 @@ public static class PageRegistry
         [PageKey.Dispatch] = typeof(DispatchViewModel),
         [PageKey.IncomingDispatches] = typeof(IncomingDispatchesViewModel),
         [PageKey.Person] = typeof(PersonViewModel),
+        [PageKey.MyCharge] = typeof(PersonViewModel),
     };
 
     public static IEnumerable<Type> AllTypes => Types.Values.Distinct();

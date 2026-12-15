@@ -128,9 +128,23 @@ public sealed class ReportService(
                     Offset = offset,
                     LedgerWatermark = ledgerWatermark,
                     AuditWatermark = auditWatermark,
+                    EscalateAfterDays = await administration.GetIntegerAsync(SettingKeys.EscalateAfterDays, 3, ct).ConfigureAwait(false),
+                    EscalateToCoAfterDays = await administration.GetIntegerAsync(SettingKeys.EscalateToCoAfterDays, 7, ct).ConfigureAwait(false),
+                    SopVersion = await administration.GetTextAsync(SettingKeys.SopVersion, "1.0", ct).ConfigureAwait(false),
+                    SopOwner = await administration.GetTextAsync(SettingKeys.SopOwner, string.Empty, ct).ConfigureAwait(false),
+                    SopApprovedBy = await administration.GetTextAsync(SettingKeys.SopApprovedBy, string.Empty, ct).ConfigureAwait(false),
+                    SopEffectiveDate = await administration.GetTextAsync(SettingKeys.SopEffectiveDate, string.Empty, ct).ConfigureAwait(false),
+                    SopReviewDate = await administration.GetTextAsync(SettingKeys.SopReviewDate, string.Empty, ct).ConfigureAwait(false),
+                    LossInquiryDays = await administration.GetIntegerAsync(SettingKeys.LossInquiryDays, SettingKeys.LossInquiryDaysSeed, ct).ConfigureAwait(false),
                     GeneratedBy = await GeneratedByAsync(ct).ConfigureAwait(false),
                     PendingAcceptance = async (receiptId, token) => (await acceptance.PendingForReceiptAsync(receiptId, token).ConfigureAwait(false)).Count,
                 };
+                // REQ-08-01: an administrator can switch a register off for the installation with the term "report.<CODE>.not_applicable" = "true"
+                // (and rename it with "report.<CODE>.title"); both live in the existing terminology table.
+                Guard.Rule(
+                    !scope.Terms.TryGetValue($"report.{command.ReportCode}.not_applicable", out var notApplicable) || !string.Equals(notApplicable, "true", StringComparison.OrdinalIgnoreCase),
+                    "rpt.not_applicable",
+                    "This register is switched off for this unit.");
                 Guard.Rule(
                     command.StoreId is null || (scope.Names.Stores.TryGetValue(command.StoreId.Value, out var store) && scope.UnitIds.Contains(store.UnitId)),
                     "rpt.store.scope",
@@ -184,7 +198,7 @@ public sealed class ReportService(
         var raw = reportCode == ReportCodes.ParadeState
             ? await administration.GetSettingValueAsync(SettingKeys.ParadeStateAsOnTime, cancellationToken).ConfigureAwait(false)
             : null;
-        if (string.IsNullOrWhiteSpace(raw) || !TimeOnly.TryParseExact(raw.Trim(), "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
+        if (string.IsNullOrWhiteSpace(raw) || !TimeOnly.TryParseExact(raw.Trim(), ["HH:mm", "HHmm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
         {
             return now;
         }
@@ -204,7 +218,7 @@ public sealed class ReportService(
         Guard.Rule(end <= asOfDate, "rpt.range.after_as_of", "The date range cannot end after the as-of date.");
         var start = from ?? code switch
         {
-            ReportCodes.InOutRegister or ReportCodes.AuditTrail or ReportCodes.SecurityEvents => end,
+            ReportCodes.InOutRegister or ReportCodes.AuditTrail or ReportCodes.SecurityEvents or ReportCodes.DailySummary => end,
             ReportCodes.WeeklyReturn => end.AddDays(-6),
             _ => end.AddDays(-30),
         };

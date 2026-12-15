@@ -263,11 +263,11 @@ public sealed partial class DocumentDetailViewModel(PageContext context) : PageV
         Facts.Clear();
         Facts.Add(new(L["Document.Field.Kind"], L[$"Kind.{d.DocumentKindCode}"]));
         Facts.Add(new(L["Document.Field.Unit"], Reference.UnitName(d.UnitId)));
-        Facts.Add(new(L["Workflow.Field.When"], d.EffectiveAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm", L.Culture)));
+        Facts.Add(new(L["Workflow.Field.When"], d.EffectiveAt.ToLocalTime().ToString("dd MMM yyyy, HHmm' Hrs'", L.Culture)));
         Facts.Add(new(L["Document.Field.Maker"], d.MakerUserId == Session.UserId ? L["Common.You"] : d.MakerName ?? Reference.UserLabel(d.MakerUserId, d.MakerName)));
         Facts.Add(new(L["Document.Field.From"], Reference.StoreName(d.FromStoreId)));
         Facts.Add(new(L["Document.Field.To"], Reference.StoreName(d.ToStoreId)));
-        Facts.Add(new(L["Document.Field.Posted"], d.PostedAt?.ToLocalTime().ToString("dd MMM yyyy, HH:mm", L.Culture) ?? "—"));
+        Facts.Add(new(L["Document.Field.Posted"], d.PostedAt?.ToLocalTime().ToString("dd MMM yyyy, HHmm' Hrs'", L.Culture) ?? "—"));
         Facts.Add(new(L["Workflow.Field.Source"], Detail.SourceReference ?? "—"));
         Facts.Add(new(L["Receive.Field.Authority"], Detail.AuthorityReference ?? "—"));
         Facts.Add(new(L["Workflow.Field.Remarks"], Detail.Remarks ?? "—"));
@@ -773,7 +773,7 @@ public sealed partial class AssignmentsViewModel(PageContext context)
 
     internal static AssignmentRow ToRow(AssignmentListItem a, ReferenceData reference) =>
         new(a.Id, a.AssignmentNumber, a.AssignmentTypeCode,
-            a.PersonId is { } p ? reference.PersonName(p) : Localization.Loc.Instance.Format("Stock.Team", ReferenceData.Short(a.TeamId ?? Guid.Empty)),
+            a.PersonId is { } p ? (a.HolderName is { Length: > 0 } holder && reference.PersonName(p) == ReferenceData.Short(p) ? holder : reference.PersonName(p)) : Localization.Loc.Instance.Format("Stock.Team", ReferenceData.Short(a.TeamId ?? Guid.Empty)),
             a.StartDate, a.ExpectedEndDate, a.StatusCode, a.IssueDocumentId,
             a.StatusCode == "ACTIVE" && a.ExpectedEndDate is { } end && end < DateOnly.FromDateTime(DateTime.Today));
 

@@ -85,7 +85,7 @@ public sealed class LocalTimeConverter : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
 
     private static string Format(DateTime local, string? mode, CultureInfo culture) =>
-        mode == "date" ? local.ToString("dd MMM yyyy", culture) : local.ToString("dd MMM yyyy, HH:mm", culture);
+        mode == "date" ? local.ToString("dd MMM yyyy", culture) : local.ToString("dd MMM yyyy, HHmm' Hrs'", culture);
 }
 
 /// <summary>Translates a code (status, kind, presence…) through "{Prefix}.{CODE}" keys; falls back to the code made readable.</summary>

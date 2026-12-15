@@ -18,4 +18,11 @@ public enum RecordSeries
     Verification,
     Discrepancy,
     Demand,
+    Condemnation,
+    TrainingFiring,
+    LossReport,
+    Handover,
+    PrivateArm,
+    ReviewAction,
+    Board,
 }

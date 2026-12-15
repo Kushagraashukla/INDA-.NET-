@@ -9,7 +9,7 @@
         xmlns:i="clr-namespace:Inventory.Desktop.ViewModels.Infrastructure"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         mc:Ignorable="d" d:DataContext="{d:DesignInstance vm:ShellViewModel}"
-        Title="{l:T App.Name}" Width="1440" Height="900" MinWidth="1180" MinHeight="680"
+        Title="{l:T App.Name}" Width="1440" Height="900" MinWidth="760" MinHeight="520"
         WindowStartupLocation="CenterScreen" Background="{DynamicResource Brush.Canvas}"
         FontFamily="{DynamicResource Font.Ui}" FontSize="{DynamicResource FontSize.Body}" Foreground="{DynamicResource Brush.Text}"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" Icon="/Assets/AppIcon.ico"
@@ -118,77 +118,32 @@
   </Window.Resources>
 
   <Grid x:Name="Frame">
+    <Grid.LayoutTransform>
+      <ScaleTransform x:Name="UiScale" ScaleX="1" ScaleY="1" />
+    </Grid.LayoutTransform>
     <!-- ================= Full-window states (before sign-in) ================= -->
-    <Grid Visibility="{Binding Mode, Converter={StaticResource EqualsToCollapsed}, ConverterParameter=Workspace}">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="5*" MaxWidth="620" />
-        <ColumnDefinition Width="7*" />
-      </Grid.ColumnDefinitions>
+    <Grid Background="{DynamicResource Brush.Canvas}" Visibility="{Binding Mode, Converter={StaticResource EqualsToCollapsed}, ConverterParameter=Workspace}">
 
-      <!-- Identity panel -->
-      <Border Background="{DynamicResource Brush.Rail}">
-        <Grid Margin="56,56,56,40">
-          <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
-          </Grid.RowDefinitions>
-          <StackPanel Orientation="Horizontal">
-            <Image Source="/Assets/AppIcon.ico" Width="36" Height="36" RenderOptions.BitmapScalingMode="HighQuality" />
-            <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
-              <TextBlock Text="{l:T App.Name}" FontSize="{DynamicResource FontSize.Subtitle}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.RailText}" />
-              <TextBlock Text="{l:T App.Tagline}" FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.RailTextMuted}" />
-            </StackPanel>
-          </StackPanel>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+        <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" Click="OnMinimize" AutomationProperties.Name="{l:T Window.Minimize}" />
+        <Button Style="{StaticResource CaptionButton}" Content="&#xE922;" Click="OnMaximize" AutomationProperties.Name="{l:T Window.Maximize}" />
+        <Button Style="{StaticResource CaptionClose}" Content="&#xE8BB;" Click="OnClose" AutomationProperties.Name="{l:T Window.Close}" />
+      </StackPanel>
 
-          <StackPanel Grid.Row="1" VerticalAlignment="Center" MaxWidth="440" HorizontalAlignment="Left">
-            <Border Width="48" Height="3" Background="{DynamicResource Brush.RailAccent}" HorizontalAlignment="Left" Margin="0,0,0,22" />
-            <TextBlock Text="{l:T SignIn.Statement}" FontSize="30" FontFamily="{DynamicResource Font.UiSemibold}" Foreground="{DynamicResource Brush.RailText}"
-                       TextWrapping="Wrap" TextOptions.TextFormattingMode="Ideal" LineHeight="40" />
-            <StackPanel Margin="0,32,0,0">
-              <DockPanel Margin="0,0,0,14">
-                <TextBlock Style="{StaticResource Icon}" Text="&#xE81C;" Foreground="{DynamicResource Brush.RailAccent}" Margin="0,2,14,0" VerticalAlignment="Top" />
-                <TextBlock Text="{l:T SignIn.Principle1}" Foreground="{DynamicResource Brush.RailTextMuted}" TextWrapping="Wrap" />
-              </DockPanel>
-              <DockPanel Margin="0,0,0,14">
-                <TextBlock Style="{StaticResource Icon}" Text="&#xE8FB;" Foreground="{DynamicResource Brush.RailAccent}" Margin="0,2,14,0" VerticalAlignment="Top" />
-                <TextBlock Text="{l:T SignIn.Principle2}" Foreground="{DynamicResource Brush.RailTextMuted}" TextWrapping="Wrap" />
-              </DockPanel>
-              <DockPanel>
-                <TextBlock Style="{StaticResource Icon}" Text="&#xE72E;" Foreground="{DynamicResource Brush.RailAccent}" Margin="0,2,14,0" VerticalAlignment="Top" />
-                <TextBlock Text="{l:T SignIn.Principle3}" Foreground="{DynamicResource Brush.RailTextMuted}" TextWrapping="Wrap" />
-              </DockPanel>
-            </StackPanel>
-          </StackPanel>
+      <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,40,0,0" Foreground="{DynamicResource Brush.Text}">
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="24">
+          <Border Width="480" Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="16" Padding="40,32,40,28">
+            <StackPanel>
+              <Border Background="{DynamicResource Brush.Rail}" CornerRadius="18" Padding="22,16" HorizontalAlignment="Center">
+                <Image Source="/Assets/IndianArmyLogo.png" Height="104" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Indian Army" />
+              </Border>
+              <TextBlock HorizontalAlignment="Center" Margin="0,18,0,6" FontSize="30" FontFamily="{DynamicResource Font.UiSemibold}" TextAlignment="Center">
+                <Run Text="{l:T App.Brand.First}" Foreground="{DynamicResource Brush.Text}" /><Run Text=" " /><Run Text="{l:T App.Brand.Second}" Foreground="{DynamicResource Brush.BrassText}" />
+              </TextBlock>
+              <TextBlock Text="{l:T SignIn.Restricted}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,26"
+                         FontSize="{DynamicResource FontSize.Caption}" Foreground="{DynamicResource Brush.TextTertiary}" />
 
-          <StackPanel Grid.Row="2" Orientation="Horizontal">
-            <Ellipse x:Name="ConnDot" Width="8" Height="8" Fill="{DynamicResource Brush.RailAccent}" Margin="0,0,10,0" />
-            <TextBlock Foreground="{DynamicResource Brush.RailTextMuted}" FontSize="{DynamicResource FontSize.Caption}">
-              <TextBlock.Style>
-                <Style TargetType="TextBlock">
-                  <Setter Property="Text" Value="{l:T Shell.Connected}" />
-                  <Style.Triggers>
-                    <DataTrigger Binding="{Binding IsConnected}" Value="False">
-                      <Setter Property="Text" Value="{l:T Shell.NotConnected}" />
-                    </DataTrigger>
-                  </Style.Triggers>
-                </Style>
-              </TextBlock.Style>
-            </TextBlock>
-          </StackPanel>
-        </Grid>
-      </Border>
-
-      <!-- Form side -->
-      <Grid Grid.Column="1" Background="{DynamicResource Brush.Canvas}">
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
-          <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" Click="OnMinimize" AutomationProperties.Name="{l:T Window.Minimize}" />
-          <Button Style="{StaticResource CaptionButton}" Content="&#xE922;" Click="OnMaximize" AutomationProperties.Name="{l:T Window.Maximize}" />
-          <Button Style="{StaticResource CaptionClose}" Content="&#xE8BB;" Click="OnClose" AutomationProperties.Name="{l:T Window.Close}" />
-        </StackPanel>
-
-        <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,40,0,0">
-          <Grid MaxWidth="440" Margin="48,24" VerticalAlignment="Center">
+              <Grid>
             <!-- Connecting -->
             <StackPanel Visibility="{Binding Mode, Converter={StaticResource EqualsToVisible}, ConverterParameter=Connecting}">
               <TextBlock Style="{StaticResource Text.PageTitle}" Text="{l:T Connect.Title}" />
@@ -213,9 +168,6 @@
 
             <!-- Sign in -->
             <StackPanel Visibility="{Binding DataContext.Mode, ElementName=Root, Converter={StaticResource EqualsToVisible}, ConverterParameter=SignIn}" DataContext="{Binding SignIn}" KeyboardNavigation.TabNavigation="Cycle">
-              <TextBlock Style="{StaticResource Text.Overline}" Text="{l:T SignIn.Overline}" Margin="0,0,0,6" />
-              <TextBlock Style="{StaticResource Text.PageTitle}" Text="{l:T SignIn.Title}" Margin="0,0,0,6" />
-              <TextBlock Style="{StaticResource Text.Secondary}" Text="{l:T SignIn.Subtitle}" Margin="0,0,0,24" />
               <c:MessageBar Message="{Binding Notice}" />
               <c:MessageBar Message="{Binding Error}" />
               <c:FormField Label="{l:T SignIn.Username}" IsRequired="True">
@@ -303,9 +255,26 @@
               </UniformGrid>
               <Button Style="{StaticResource Button.Primary.Large}" HorizontalAlignment="Left" Command="{Binding CompleteCommand}" Content="{l:T Setup.Complete}" Margin="0,8,0,0" />
             </StackPanel>
-          </Grid>
-        </ScrollViewer>
-      </Grid>
+              </Grid>
+            </StackPanel>
+          </Border>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,18,0,0">
+            <Ellipse x:Name="ConnDot" Width="8" Height="8" Fill="{DynamicResource Brush.Primary}" Margin="0,0,10,0" />
+            <TextBlock Foreground="{DynamicResource Brush.TextTertiary}" FontSize="{DynamicResource FontSize.Caption}">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                  <Setter Property="Text" Value="{l:T Shell.Connected}" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsConnected}" Value="False">
+                      <Setter Property="Text" Value="{l:T Shell.NotConnected}" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
     </Grid>
 
     <!-- ================= Signed-in application shell ================= -->

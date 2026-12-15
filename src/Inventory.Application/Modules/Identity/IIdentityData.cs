@@ -29,6 +29,11 @@ public interface IIdentityData
 
     Task<UserRole?> FindUserRoleAsync(Guid id, CancellationToken cancellationToken);
 
+    Task<User?> FindUserByPersonAsync(Guid personId, CancellationToken cancellationToken);
+
+    /// <summary>The grants of the role to the user for the unit that are valid on the date.</summary>
+    Task<IReadOnlyList<UserRole>> GetValidGrantsAsync(Guid userId, Guid roleId, Guid scopeUnitId, DateOnly date, CancellationToken cancellationToken);
+
     /// <summary>
     /// Scopes in which <paramref name="userId"/> holds <paramref name="permissionCode"/> on
     /// <paramref name="date"/> through an active role. All of the user's own valid grants count.

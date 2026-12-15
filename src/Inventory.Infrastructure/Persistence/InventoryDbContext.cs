@@ -134,6 +134,8 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     public DbSet<Defect> Defects => Set<Defect>();
 
     public DbSet<MaintenanceCase> MaintenanceCases => Set<MaintenanceCase>();
+    public DbSet<Condemnation> Condemnations => Set<Condemnation>();
+    public DbSet<TrainingFiring> TrainingFirings => Set<TrainingFiring>();
 
     public DbSet<CaseEntry> CaseEntries => Set<CaseEntry>();
 
@@ -145,6 +147,17 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     public DbSet<CountLine> CountLines => Set<CountLine>();
 
     public DbSet<Discrepancy> Discrepancies => Set<Discrepancy>();
+    public DbSet<LossReport> LossReports => Set<LossReport>();
+
+    public DbSet<ReviewAction> ReviewActions => Set<ReviewAction>();
+
+    public DbSet<Board> Boards => Set<Board>();
+
+    public DbSet<AppointmentRole> AppointmentRoles => Set<AppointmentRole>();
+    public DbSet<Handover> Handovers => Set<Handover>();
+    public DbSet<PrivateArm> PrivateArms => Set<PrivateArm>();
+    public DbSet<ControlledDocument> ControlledDocuments => Set<ControlledDocument>();
+    public DbSet<PrivateArmMovement> PrivateArmMovements => Set<PrivateArmMovement>();
 
     public DbSet<DiscrepancyNote> DiscrepancyNotes => Set<DiscrepancyNote>();
 
@@ -168,6 +181,10 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     public DbSet<DemandExternalStage> DemandExternalStages => Set<DemandExternalStage>();
 
     public DbSet<ItemImage> ItemImages => Set<ItemImage>();
+
+    public DbSet<DocumentAcknowledgement> DocumentAcknowledgements => Set<DocumentAcknowledgement>();
+
+    public DbSet<DocumentClosure> DocumentClosures => Set<DocumentClosure>();
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {

@@ -124,8 +124,11 @@ public sealed class AssignmentService(
                 RelatedLineId: issued.Id, ReturnConditionValueId: line.ReturnConditionValueId, LineRemarks: line.Remarks));
         }
 
+        // The return is reconciled against the original issue voucher (Kote SOP #60, #62): it inherits its authority and cites it.
+        var issue = await transactions.FindDocumentAsync(assignment.IssueDocumentId, cancellationToken).ConfigureAwait(false);
         return await documents.CreateAsync(
-            new CreateDocument(DocumentKinds.Return, assignment.UnitId, effectiveAt, inputs, Remarks: $"Return against {assignment.AssignmentNumber}"),
+            new CreateDocument(DocumentKinds.Return, assignment.UnitId, effectiveAt, inputs, SourceReference: issue?.DocumentNumber,
+                AuthorityReference: issue?.AuthorityReference ?? issue?.DocumentNumber, Remarks: $"Return against {assignment.AssignmentNumber}"),
             cancellationToken).ConfigureAwait(false);
     }
 }

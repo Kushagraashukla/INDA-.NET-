@@ -92,6 +92,7 @@ public sealed class ApiContractTests : IDisposable
 
         var maker = await admin.Api.CreateUserAsync(new CreateUser("maker", "Demo Maker", UserPassword, null), Ct);
         var checker = await admin.Api.CreateUserAsync(new CreateUser("checker", "Demo Checker", UserPassword, null), Ct);
+        var receivingId = (await admin.Api.RegisterPersonAsync(new RegisterPerson("DEMO-0001", "Receiving Authority (Demo)", null, null, null, null), Ct)).Id;
         await admin.Api.GrantRoleAsync(new GrantRole(maker.Id, role.Id, unit.Id, true, today.AddDays(-30), null), Ct);
         await admin.Api.GrantRoleAsync(new GrantRole(checker.Id, approverRole.Id, unit.Id, true, today.AddDays(-30), null), Ct);
         await admin.Api.GrantRoleAsync(new GrantRole(checker.Id, viewerRole.Id, unit.Id, true, today.AddDays(-30), null), Ct);
@@ -120,6 +121,8 @@ public sealed class ApiContractTests : IDisposable
             ToStore = makerClient.Reference.Stores.Single(s => s.Id == store.Id),
             OwnerUnit = unit,
             SourceReference = "CRV-DEMO-001",
+            AuthorityReference = "Supply order 12/2026",
+            Custodian = new PersonListItem(receivingId, "DEMO-0001", "Receiving Authority (Demo)", null, "ACTIVE", null),
         };
         receive.Lines[0].Item = makerClient.Reference.ItemTypes.Single(i => i.Id == helmet.Id);
         receive.Lines[0].Quantity = "10";
@@ -200,6 +203,7 @@ public sealed class ApiContractTests : IDisposable
         }
 
         var keeper = await admin.Api.CreateUserAsync(new CreateUser("keeper", "Demo Keeper", UserPassword, null), Ct);
+        var receivingId = (await admin.Api.RegisterPersonAsync(new RegisterPerson("DEMO-0001", "Receiving Authority (Demo)", null, null, null, null), Ct)).Id;
         await admin.Api.GrantRoleAsync(new GrantRole(keeper.Id, role.Id, unit.Id, true, today.AddDays(-30), null), Ct);
 
         // ---- Storekeeper signs in; access comes from /session/me
@@ -220,7 +224,11 @@ public sealed class ApiContractTests : IDisposable
         await client.Reference.LoadAsync(Ct);
 
         // ---- Receive two new serial numbers without catalogue permission
-        var receive = new ReceiveViewModel(client.Context) { ToStore = client.Reference.Stores.Single(), OwnerUnit = unit };
+        var receive = new ReceiveViewModel(client.Context)
+        {
+            ToStore = client.Reference.Stores.Single(), OwnerUnit = unit, SourceReference = "CRV-DEMO-002", AuthorityReference = "Supply order 13/2026",
+            Custodian = new PersonListItem(receivingId, "DEMO-0001", "Receiving Authority (Demo)", null, "ACTIVE", null),
+        };
         receive.Lines[0].Item = client.Reference.ItemTypes.Single(i => i.Id == binocular.Id);
         receive.Lines[0].Serials = "BN-501\nBN-502";
         receive.ReviewCommand.Execute(null);

@@ -23,6 +23,30 @@ public interface IReconciliationData
 
     Task<Discrepancy?> FindDiscrepancyAsync(Guid id, CancellationToken cancellationToken);
 
+    Task<LossReport?> FindLossReportAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<ReviewAction?> FindReviewActionAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<Board?> FindBoardAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Guid>> GetAppointmentRoleIdsAsync(Guid appointmentId, CancellationToken cancellationToken);
+
+    Task<AppointmentRole?> FindAppointmentRoleAsync(Guid appointmentId, Guid roleId, CancellationToken cancellationToken);
+
+    void Remove(object entity);
+
+    Task<Handover?> FindHandoverAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<PrivateArm?> FindPrivateArmAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<ControlledDocument?> FindControlledDocumentAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Versions of a document code, newest first.</summary>
+    Task<IReadOnlyList<ControlledDocument>> GetControlledVersionsAsync(string documentCode, CancellationToken cancellationToken);
+
+    /// <summary>Kind of the latest movement of the arm, or null when it was never deposited.</summary>
+    Task<string?> LastPrivateArmMovementAsync(Guid privateArmId, CancellationToken cancellationToken);
+
     void Add(object entity);
 }
 

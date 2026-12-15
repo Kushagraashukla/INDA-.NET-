@@ -39,7 +39,7 @@ public abstract partial class WorkflowViewModel(PageContext context) : PageViewM
     public partial DateTime? EffectiveDate { get; set; } = DateTime.Today;
 
     [ObservableProperty]
-    public partial string EffectiveTime { get; set; } = DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture);
+    public partial string EffectiveTime { get; set; } = DateTime.Now.ToString("HHmm", CultureInfo.InvariantCulture);
 
     [ObservableProperty]
     public partial string? SourceReference { get; set; }
@@ -89,12 +89,14 @@ public abstract partial class WorkflowViewModel(PageContext context) : PageViewM
     /// <summary>Draft created in this attempt and not yet submitted (reused on retry).</summary>
     protected DocumentCreated? PendingDraft { get; set; }
 
+    private Guid? _acknowledgedDraft;
+
     protected static string NewKey() => Guid.NewGuid().ToString("N");
 
     /// <summary>The effective moment in UTC, or null with a problem recorded.</summary>
     protected DateTime? EffectiveAtUtc()
     {
-        if (EffectiveDate is null || !TimeOnly.TryParseExact(EffectiveTime.Trim(), ["HH:mm", "H:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
+        if (EffectiveDate is null || !TimeOnly.TryParseExact(EffectiveTime.Trim(), ["HHmm", "HH:mm", "H:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
         {
             Problems.Add(L["Workflow.Problem.When"]);
             return null;
@@ -171,7 +173,7 @@ public abstract partial class WorkflowViewModel(PageContext context) : PageViewM
         ResultDocumentId = null;
         ActionMessage = null;
         EffectiveDate = DateTime.Today;
-        EffectiveTime = DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture);
+        EffectiveTime = DateTime.Now.ToString("HHmm", CultureInfo.InvariantCulture);
         Step = WorkflowStep.Enter;
     }
 
@@ -182,9 +184,16 @@ public abstract partial class WorkflowViewModel(PageContext context) : PageViewM
     protected abstract void ResetForm();
 
     /// <summary>Submits the pending draft (created in this attempt) and describes the outcome.</summary>
-    protected async Task SubmitDraftAsync(string kindKey, CancellationToken ct)
+    protected async Task SubmitDraftAsync(string kindKey, CancellationToken ct, Guid? acknowledgedByPersonId = null)
     {
         var draft = PendingDraft!;
+        // The receiving party acknowledges before the record is sent (Kote SOP #52, #58, #64); once per draft, also after a retry.
+        if (_acknowledgedDraft != draft.DocumentId)
+        {
+            await Api.AcknowledgePersonAsync(draft.DocumentId, acknowledgedByPersonId, ct, KeyFor("acknowledge"));
+            _acknowledgedDraft = draft.DocumentId;
+        }
+
         var result = await Api.SubmitDocumentAsync(draft.DocumentId, ct, KeyFor("submit"));
         ResultDocumentId = draft.DocumentId;
         ResultNumber = draft.DocumentNumber;

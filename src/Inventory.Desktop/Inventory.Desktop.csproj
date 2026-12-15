@@ -21,6 +21,7 @@
     <EmbeddedResource Include="Localization\Strings.*.json" WithCulture="false" LogicalName="Inventory.Desktop.Localization.%(Filename)%(Extension)" />
     <Content Include="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
     <Resource Include="Assets\AppIcon.ico" />
+    <Resource Include="Assets\IndianArmyLogo.png" />
   </ItemGroup>
 
   <ItemGroup>

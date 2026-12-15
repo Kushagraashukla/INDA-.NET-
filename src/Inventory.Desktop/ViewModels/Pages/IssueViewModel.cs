@@ -198,6 +198,16 @@ public sealed partial class IssueViewModel(PageContext context) : WorkflowViewMo
             Problems.Add(L["Issue.Problem.Store"]);
         }
 
+        if (string.IsNullOrWhiteSpace(AuthorizationReference))
+        {
+            Problems.Add(L["Issue.Problem.Authority"]);
+        }
+
+        if (string.IsNullOrWhiteSpace(SourceReference))
+        {
+            Problems.Add(L["Issue.Problem.Source"]);
+        }
+
         if (StartDate is null)
         {
             Problems.Add(L["Issue.Problem.Start"]);

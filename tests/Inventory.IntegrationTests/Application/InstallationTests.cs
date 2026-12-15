@@ -106,7 +106,7 @@ public sealed class InstallationTests
         var result = await host.InitializeAsync();
 
         Assert.True(result.Created);
-        Assert.Equal(4, result.AppliedMigrations.Count);
+        Assert.Equal(17, result.AppliedMigrations.Count);
         Assert.True(result.SetupPending);
         Assert.True(File.Exists(host.Location.SetupTokenFile));
         Assert.True(await host.QueryAsync(db => db.SecurityEvents.AnyAsync(e => e.EventTypeCode == SecurityEventTypes.MigrationApplied, Ct)));
@@ -119,8 +119,29 @@ public sealed class InstallationTests
 
         // Provisional portal profiles (pending unit confirmation) and the demand chain of the brief, one step per profile.
         var profiles = await host.QueryAsync(db => db.Roles.Where(r => r.PortalCode != null).ToListAsync(Ct));
-        Assert.Equal(13, profiles.Count);
+        Assert.Equal(25, profiles.Count); // 13 portal profiles + 12 Kote SOP appointments
         Assert.DoesNotContain(profiles, r => r.RoleCode == "COY_HAVILDAR");
+
+        // Kote SOP §2: each appointment is its own role; the supervisory duty roles can view and report but never post or account (REQ-03-07).
+        foreach (var code in new[] { "TECH_AUTHORITY", "BOARD_OFFICER", "COY_2IC", "ORDERLY_OFFICER", "TRAINING_OFFICER", "DUTY_JCO", "DUTY_NCO", "AMMO_CUSTODIAN",
+            "PRIVATE_ARMS_CUSTODIAN", "STOREMAN", "SUBUNIT_HAVILDAR", "SOLDIER" })
+        {
+            Assert.Contains(profiles, r => r.RoleCode == code);
+        }
+
+        var supervisory = new[] { "ORDERLY_OFFICER", "DUTY_JCO", "DUTY_NCO", "BOARD_OFFICER" };
+        var supervisoryPermissions = await host.QueryAsync(db => (from r in db.Roles
+                                                                 join rp in db.RolePermissions on r.Id equals rp.RoleId
+                                                                 join p in db.Permissions on rp.PermissionId equals p.Id
+                                                                 where supervisory.Contains(r.RoleCode)
+                                                                 select p.PermissionCode).ToListAsync(Ct));
+        Assert.DoesNotContain(supervisoryPermissions, c => c is PermissionCatalog.DocumentCreate or PermissionCatalog.DocumentPost or PermissionCatalog.AssignmentManage
+            or PermissionCatalog.MaintenanceCertify or PermissionCatalog.CatalogueManage);
+        Assert.Equal(["TECH_AUTHORITY", "ARMOURER"], (await host.QueryAsync(db => (from r in db.Roles
+                                                                                join rp in db.RolePermissions on r.Id equals rp.RoleId
+                                                                                join p in db.Permissions on rp.PermissionId equals p.Id
+                                                                                where p.PermissionCode == PermissionCatalog.MaintenanceCertify
+                                                                                select r.RoleCode).ToListAsync(Ct))).Order(StringComparer.Ordinal).Reverse());
         Assert.Equal(PortalCodes.All.Order(StringComparer.Ordinal), profiles.Select(r => r.PortalCode!).Distinct().Order(StringComparer.Ordinal));
         Assert.All(profiles, r => Assert.Contains("pending unit confirmation", r.Description, StringComparison.Ordinal));
         var chain = await host.QueryAsync(db => db.ApprovalRules.Where(r => r.ActionCode == ApprovalActions.Demand)
@@ -243,7 +264,7 @@ public sealed class BackupRestoreTests
         Assert.True(verification.IsValid, string.Join("; ", verification.Problems));
         Assert.Equal(manifest.FileName, Assert.Single(list).FileName);
         Assert.Equal(BackupKinds.Manual, manifest.Kind);
-        Assert.Equal("20261211083058_ExternalStageAndItemImage", manifest.SchemaVersion);
+        Assert.Equal("20261212184000_KoteInspectionObservation", manifest.SchemaVersion);
         Assert.Equal(await SettingAsync(host, SettingKeys.InstallationId), manifest.InstallationId);
         Assert.True(File.Exists(Path.Combine(host.Location.DefaultBackupDirectory, manifest.FileName)));
         Assert.Empty(Directory.GetFiles(host.Location.DefaultBackupDirectory, "*.partial"));

@@ -1171,7 +1171,7 @@ namespace Inventory.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_idn_role_is_system", "is_system IN (0,1)");
 
-                            t.HasCheckConstraint("ck_idn_role_portal_code", "portal_code IS NULL OR portal_code IN ('BRIGADE','BATTALION_COMMAND','QUARTERMASTER','KOTE_OPERATIONS','ARMOURER','COMPANY')");
+                            t.HasCheckConstraint("ck_idn_role_portal_code", "portal_code IS NULL OR portal_code IN ('BRIGADE','BATTALION_COMMAND','QUARTERMASTER','KOTE_OPERATIONS','ARMOURER','COMPANY','ADJUTANT','INSPECTION_AUDIT','AMMUNITION','PRIVATE_ARMS','SOLDIER')");
                         });
                 });
 
@@ -2054,6 +2054,82 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Inventory.Domain.Modules.Maintenance.Condemnation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ApprovalRequestId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("approval_request_id");
+
+                    b.Property<Guid?>("CaseId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("case_id");
+
+                    b.Property<string>("CondemnationNumber")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("condemnation_number");
+
+                    b.Property<string>("DecidedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("decided_at");
+
+                    b.Property<string>("ProposedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("proposed_at");
+
+                    b.Property<Guid>("ProposedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("proposed_by_user_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("reason");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("row_version");
+
+                    b.Property<Guid>("SerializedItemId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("serialized_item_id");
+
+                    b.Property<string>("StatusCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("AWAITING_APPROVAL")
+                        .HasColumnName("status_code");
+
+                    b.HasKey("Id")
+                        .HasName("pk_mnt_condemnation");
+
+                    b.HasIndex("CondemnationNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_mnt_condemnation_condemnation_number");
+
+                    b.HasIndex("SerializedItemId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_mnt_condemnation_serialized_item_id_live")
+                        .HasFilter("status_code IN ('AWAITING_APPROVAL','APPROVED')");
+
+                    b.HasIndex("StatusCode")
+                        .HasDatabaseName("ix_mnt_condemnation_status_code");
+
+                    b.ToTable("mnt_condemnation", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_mnt_condemnation_id_length", "length(id) = 36");
+
+                            t.HasCheckConstraint("ck_mnt_condemnation_status_code", "status_code IN ('AWAITING_APPROVAL','APPROVED','REJECTED')");
+                        });
+                });
+
             modelBuilder.Entity("Inventory.Domain.Modules.Maintenance.Defect", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2528,6 +2604,112 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_mnt_case_id_length", "length(id) = 36");
 
                             t.HasCheckConstraint("ck_mnt_case_status_code", "status_code IN ('OPEN','IN_PROGRESS','AWAITING_APPROVAL','CLOSED_SERVICEABLE','CLOSED_NOT_RECTIFIABLE','CANCELLED')");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Maintenance.TrainingFiring", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AuthorityReference")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("authority_reference");
+
+                    b.Property<string>("ClosedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("closed_at");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<int?>("ExpendedQuantity")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("expended_quantity");
+
+                    b.Property<string>("FiringNumber")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("firing_number");
+
+                    b.Property<Guid?>("IssueDocumentId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("issue_document_id");
+
+                    b.Property<int?>("IssuedQuantity")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("issued_quantity");
+
+                    b.Property<Guid?>("PostInspectionId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("post_inspection_id");
+
+                    b.Property<Guid?>("PreInspectionId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("pre_inspection_id");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("purpose");
+
+                    b.Property<Guid?>("ReturnDocumentId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("return_document_id");
+
+                    b.Property<int?>("ReturnedQuantity")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("returned_quantity");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("StatusCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("PLANNED")
+                        .HasColumnName("status_code");
+
+                    b.Property<string>("TrainingDate")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("training_date");
+
+                    b.Property<Guid>("UnitId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("unit_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_mnt_training_firing");
+
+                    b.HasIndex("FiringNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_mnt_training_firing_firing_number");
+
+                    b.HasIndex("StatusCode")
+                        .HasDatabaseName("ix_mnt_training_firing_status_code");
+
+                    b.HasIndex("UnitId")
+                        .HasDatabaseName("ix_mnt_training_firing_unit_id");
+
+                    b.ToTable("mnt_training_firing", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_mnt_training_firing_id_length", "length(id) = 36");
+
+                            t.HasCheckConstraint("ck_mnt_training_firing_quantities", "(issued_quantity IS NULL OR issued_quantity >= 0) AND (expended_quantity IS NULL OR expended_quantity >= 0) AND (returned_quantity IS NULL OR returned_quantity >= 0)");
+
+                            t.HasCheckConstraint("ck_mnt_training_firing_status_code", "status_code IN ('PLANNED','PRE_INSPECTED','ISSUED','CLOSED','MISMATCH')");
                         });
                 });
 
@@ -3157,6 +3339,229 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Inventory.Domain.Modules.Reconciliation.AppointmentRole", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AppointmentId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("appointment_id");
+
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("role_id");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("row_version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rec_appointment_role");
+
+                    b.HasIndex("AppointmentId", "RoleId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_rec_appointment_role_appointment_id_role_id");
+
+                    b.ToTable("rec_appointment_role", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_rec_appointment_role_id_length", "length(id) = 36");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Reconciliation.Board", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<string>("BoardNumber")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("board_number");
+
+                    b.Property<string>("ClosedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("closed_at");
+
+                    b.Property<string>("Findings")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("findings");
+
+                    b.Property<string>("KindCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("kind_code");
+
+                    b.Property<string>("OrderReference")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("order_reference");
+
+                    b.Property<string>("OrderedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("ordered_at");
+
+                    b.Property<Guid>("OrderedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("ordered_by_user_id");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("purpose");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("StatusCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("OPEN")
+                        .HasColumnName("status_code");
+
+                    b.Property<Guid?>("SubjectId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("subject_id");
+
+                    b.Property<string>("SubjectType")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("subject_type");
+
+                    b.Property<Guid>("UnitId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("unit_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rec_board");
+
+                    b.HasIndex("BoardNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_rec_board_board_number");
+
+                    b.HasIndex("StatusCode")
+                        .HasDatabaseName("ix_rec_board_status_code");
+
+                    b.HasIndex("UnitId")
+                        .HasDatabaseName("ix_rec_board_unit_id");
+
+                    b.ToTable("rec_board", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_rec_board_closed", "status_code <> 'CLOSED' OR (closed_at IS NOT NULL AND findings IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_rec_board_id_length", "length(id) = 36");
+
+                            t.HasCheckConstraint("ck_rec_board_kind_code", "kind_code IN ('INQUIRY','SURVEY','VERIFICATION')");
+
+                            t.HasCheckConstraint("ck_rec_board_order_reference", "length(trim(order_reference)) > 0");
+
+                            t.HasCheckConstraint("ck_rec_board_status_code", "status_code IN ('OPEN','CLOSED')");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Reconciliation.ControlledDocument", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ApprovalRequestId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("approval_request_id");
+
+                    b.Property<string>("CategoryCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("category_code");
+
+                    b.Property<string>("DocumentCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("document_code");
+
+                    b.Property<string>("IssuedOn")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("issued_on");
+
+                    b.Property<string>("ProposedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("proposed_at");
+
+                    b.Property<Guid>("ProposedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("proposed_by_user_id");
+
+                    b.Property<string>("ReviewDueOn")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("review_due_on");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("StatusCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("AWAITING_APPROVAL")
+                        .HasColumnName("status_code");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("summary");
+
+                    b.Property<Guid?>("SupersedesId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("supersedes_id");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("title");
+
+                    b.Property<Guid>("UnitId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("unit_id");
+
+                    b.Property<int>("VersionNo")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("version_no");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rec_controlled_document");
+
+                    b.HasIndex("DocumentCode")
+                        .IsUnique()
+                        .HasDatabaseName("ux_rec_controlled_document_code_awaiting")
+                        .HasFilter("status_code = 'AWAITING_APPROVAL'");
+
+                    b.HasIndex("DocumentCode", "VersionNo")
+                        .IsUnique()
+                        .HasDatabaseName("ux_rec_controlled_document_code_version");
+
+                    b.ToTable("rec_controlled_document", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_rec_controlled_document_category_code", "category_code IN ('SOP','ORDER','ANNEXURE','OTHER')");
+
+                            t.HasCheckConstraint("ck_rec_controlled_document_id_length", "length(id) = 36");
+
+                            t.HasCheckConstraint("ck_rec_controlled_document_status_code", "status_code IN ('AWAITING_APPROVAL','CURRENT','SUPERSEDED','REJECTED')");
+
+                            t.HasCheckConstraint("ck_rec_controlled_document_version_no", "version_no >= 1");
+                        });
+                });
+
             modelBuilder.Entity("Inventory.Domain.Modules.Reconciliation.CountLine", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3385,6 +3790,444 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                     b.ToTable("rec_discrepancy_note", null, t =>
                         {
                             t.HasCheckConstraint("ck_rec_discrepancy_note_id_length", "length(id) = 36");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Reconciliation.Handover", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AppointmentId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("appointment_id");
+
+                    b.Property<string>("AuthorityReference")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("authority_reference");
+
+                    b.Property<string>("DecidedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("decided_at");
+
+                    b.Property<Guid?>("DecidedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("decided_by_user_id");
+
+                    b.Property<string>("HandoverNumber")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("handover_number");
+
+                    b.Property<Guid>("IncomingPersonId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("incoming_person_id");
+
+                    b.Property<string>("InitiatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("initiated_at");
+
+                    b.Property<Guid>("InitiatedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("initiated_by_user_id");
+
+                    b.Property<Guid>("OutgoingPersonId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("outgoing_person_id");
+
+                    b.Property<string>("Remarks")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("remarks");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("StatusCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("INITIATED")
+                        .HasColumnName("status_code");
+
+                    b.Property<Guid>("UnitId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("unit_id");
+
+                    b.Property<Guid?>("VerificationId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("verification_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rec_handover");
+
+                    b.HasIndex("AppointmentId")
+                        .HasDatabaseName("ix_rec_handover_appointment_id");
+
+                    b.HasIndex("HandoverNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_rec_handover_handover_number");
+
+                    b.HasIndex("StatusCode")
+                        .HasDatabaseName("ix_rec_handover_status_code");
+
+                    b.ToTable("rec_handover", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_rec_handover_id_length", "length(id) = 36");
+
+                            t.HasCheckConstraint("ck_rec_handover_persons", "outgoing_person_id <> incoming_person_id");
+
+                            t.HasCheckConstraint("ck_rec_handover_status_code", "status_code IN ('INITIATED','COUNTED','ACCEPTED','DISPUTED')");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Reconciliation.LossReport", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Circumstances")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("circumstances");
+
+                    b.Property<string>("ClosedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("closed_at");
+
+                    b.Property<string>("DiscoveredAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("discovered_at");
+
+                    b.Property<string>("Findings")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("findings");
+
+                    b.Property<string>("InquiryOrderedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("inquiry_ordered_at");
+
+                    b.Property<Guid?>("InquiryRequestId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("inquiry_request_id");
+
+                    b.Property<Guid>("ItemTypeId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("item_type_id");
+
+                    b.Property<string>("KindCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("kind_code");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("quantity");
+
+                    b.Property<string>("ReportNumber")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("report_number");
+
+                    b.Property<string>("ReportedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("reported_at");
+
+                    b.Property<Guid>("ReportedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("reported_by_user_id");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("row_version");
+
+                    b.Property<Guid?>("SerializedItemId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("serialized_item_id");
+
+                    b.Property<string>("StatusCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("REPORTED")
+                        .HasColumnName("status_code");
+
+                    b.Property<Guid>("UnitId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("unit_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rec_loss_report");
+
+                    b.HasIndex("ReportNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_rec_loss_report_report_number");
+
+                    b.HasIndex("StatusCode")
+                        .HasDatabaseName("ix_rec_loss_report_status_code");
+
+                    b.HasIndex("UnitId")
+                        .HasDatabaseName("ix_rec_loss_report_unit_id");
+
+                    b.ToTable("rec_loss_report", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_rec_loss_report_closed", "status_code <> 'CLOSED' OR (closed_at IS NOT NULL AND findings IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_rec_loss_report_id_length", "length(id) = 36");
+
+                            t.HasCheckConstraint("ck_rec_loss_report_kind_code", "kind_code IN ('LOSS','DAMAGE')");
+
+                            t.HasCheckConstraint("ck_rec_loss_report_quantity", "quantity > 0");
+
+                            t.HasCheckConstraint("ck_rec_loss_report_status_code", "status_code IN ('REPORTED','ORDER_PENDING','INQUIRY_ORDERED','CLOSED')");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Reconciliation.PrivateArm", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ApprovalRequestId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("approval_request_id");
+
+                    b.Property<string>("ArmNumber")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("arm_number");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("description");
+
+                    b.Property<string>("LicenceReference")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("licence_reference");
+
+                    b.Property<Guid>("OwnerPersonId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("owner_person_id");
+
+                    b.Property<string>("RegisteredAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("registered_at");
+
+                    b.Property<Guid>("RegisteredByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("registered_by_user_id");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("SerialNumber")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("serial_number");
+
+                    b.Property<string>("StatusCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("AWAITING_APPROVAL")
+                        .HasColumnName("status_code");
+
+                    b.Property<Guid>("UnitId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("unit_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rec_private_arm");
+
+                    b.HasIndex("ArmNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_rec_private_arm_arm_number");
+
+                    b.HasIndex("OwnerPersonId")
+                        .HasDatabaseName("ix_rec_private_arm_owner_person_id");
+
+                    b.HasIndex("SerialNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_rec_private_arm_serial_number");
+
+                    b.ToTable("rec_private_arm", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_rec_private_arm_id_length", "length(id) = 36");
+
+                            t.HasCheckConstraint("ck_rec_private_arm_status_code", "status_code IN ('AWAITING_APPROVAL','AUTHORISED','REJECTED')");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Reconciliation.PrivateArmMovement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<string>("KindCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("kind_code");
+
+                    b.Property<string>("MovedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("moved_at");
+
+                    b.Property<Guid>("PrivateArmId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("private_arm_id");
+
+                    b.Property<Guid>("RecordedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("recorded_by_user_id");
+
+                    b.Property<string>("Remarks")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("remarks");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rec_private_arm_movement");
+
+                    b.HasIndex("PrivateArmId")
+                        .HasDatabaseName("ix_rec_private_arm_movement_private_arm_id");
+
+                    b.ToTable("rec_private_arm_movement", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_rec_private_arm_movement_id_length", "length(id) = 36");
+
+                            t.HasCheckConstraint("ck_rec_private_arm_movement_kind_code", "kind_code IN ('DEPOSIT','WITHDRAW')");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Reconciliation.ReviewAction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ActionNumber")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("action_number");
+
+                    b.Property<string>("CompletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("completed_at");
+
+                    b.Property<string>("CompletionRemarks")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("completion_remarks");
+
+                    b.Property<string>("Decision")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("decision");
+
+                    b.Property<Guid?>("InspectionId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("inspection_id");
+
+                    b.Property<string>("KindCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("REVIEW")
+                        .HasColumnName("kind_code");
+
+                    b.Property<string>("Observation")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("observation");
+
+                    b.Property<Guid>("OwnerPersonId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("owner_person_id");
+
+                    b.Property<string>("RecordedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<Guid>("RecordedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("recorded_by_user_id");
+
+                    b.Property<string>("ReviewMonth")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("review_month");
+
+                    b.Property<string>("ReviewedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("reviewed_at");
+
+                    b.Property<Guid?>("ReviewedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("reviewed_by_user_id");
+
+                    b.Property<string>("Risk")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("risk");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("StatusCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("OPEN")
+                        .HasColumnName("status_code");
+
+                    b.Property<DateOnly>("TargetDate")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("target_date");
+
+                    b.Property<Guid>("UnitId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("unit_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rec_review_action");
+
+                    b.HasIndex("ActionNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_rec_review_action_action_number");
+
+                    b.HasIndex("StatusCode")
+                        .HasDatabaseName("ix_rec_review_action_status_code");
+
+                    b.HasIndex("UnitId")
+                        .HasDatabaseName("ix_rec_review_action_unit_id");
+
+                    b.ToTable("rec_review_action", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_rec_review_action_done", "status_code <> 'DONE' OR (completed_at IS NOT NULL AND completion_remarks IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_rec_review_action_id_length", "length(id) = 36");
+
+                            t.HasCheckConstraint("ck_rec_review_action_kind_code", "kind_code IN ('REVIEW','OBSERVATION')");
+
+                            t.HasCheckConstraint("ck_rec_review_action_observation", "kind_code <> 'OBSERVATION' OR (observation IS NOT NULL AND risk IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_rec_review_action_reviewed", "(reviewed_at IS NULL) = (reviewed_by_user_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_rec_review_action_status_code", "status_code IN ('OPEN','DONE')");
                         });
                 });
 
@@ -3653,6 +4496,94 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_trx_accounting_period_id_length", "length(id) = 36");
 
                             t.HasCheckConstraint("ck_trx_accounting_period_status_code", "status_code IN ('OPEN','CLOSED')");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Transactions.DocumentAcknowledgement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AcknowledgedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("acknowledged_at");
+
+                    b.Property<Guid>("AcknowledgedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("acknowledged_by_user_id");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("document_id");
+
+                    b.Property<Guid?>("PersonId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("person_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_trx_document_acknowledgement");
+
+                    b.HasIndex("DocumentId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_trx_document_acknowledgement_document_id");
+
+                    b.ToTable("trx_document_acknowledgement", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_trx_document_acknowledgement_id_length", "length(id) = 36");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Transactions.DocumentClosure", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ClosedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("closed_at");
+
+                    b.Property<Guid?>("ClosedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("closed_by_user_id");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("document_id");
+
+                    b.Property<string>("ReconciledAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("reconciled_at");
+
+                    b.Property<Guid>("ReconciledByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("reconciled_by_user_id");
+
+                    b.Property<string>("Remarks")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("remarks");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("row_version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_trx_document_closure");
+
+                    b.HasIndex("DocumentId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_trx_document_closure_document_id");
+
+                    b.ToTable("trx_document_closure", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_trx_document_closure_closed", "(closed_at IS NULL) = (closed_by_user_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_trx_document_closure_id_length", "length(id) = 36");
                         });
                 });
 
@@ -4039,6 +4970,10 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                     b.Property<string>("PresenceCode")
                         .HasColumnType("TEXT")
                         .HasColumnName("presence_code");
+
+                    b.Property<string>("Purpose")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("purpose");
 
                     b.Property<string>("Remarks")
                         .HasColumnType("TEXT")
@@ -4664,6 +5599,35 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_mnt_checklist_template_item_category_id");
                 });
 
+            modelBuilder.Entity("Inventory.Domain.Modules.Maintenance.Condemnation", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Approvals.ApprovalRequest", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovalRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_mnt_condemnation_approval_request_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Maintenance.MaintenanceCase", null)
+                        .WithMany()
+                        .HasForeignKey("CaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_mnt_condemnation_case_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("ProposedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_mnt_condemnation_proposed_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Inventory.SerializedItem", null)
+                        .WithMany()
+                        .HasForeignKey("SerializedItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_mnt_condemnation_serialized_item_id");
+                });
+
             modelBuilder.Entity("Inventory.Domain.Modules.Maintenance.Defect", b =>
                 {
                     b.HasOne("Inventory.Domain.Modules.Maintenance.MaintenanceCase", null)
@@ -4853,6 +5817,47 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_mnt_case_serialized_item_id");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Maintenance.TrainingFiring", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_mnt_training_firing_created_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Transactions.TransactionDocument", null)
+                        .WithMany()
+                        .HasForeignKey("IssueDocumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_mnt_training_firing_issue_document_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Maintenance.Inspection", null)
+                        .WithMany()
+                        .HasForeignKey("PostInspectionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_mnt_training_firing_post_inspection_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Maintenance.Inspection", null)
+                        .WithMany()
+                        .HasForeignKey("PreInspectionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_mnt_training_firing_pre_inspection_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Transactions.TransactionDocument", null)
+                        .WithMany()
+                        .HasForeignKey("ReturnDocumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_mnt_training_firing_return_document_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Organization.Unit", null)
+                        .WithMany()
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_mnt_training_firing_unit_id");
                 });
 
             modelBuilder.Entity("Inventory.Domain.Modules.Organization.Appointment", b =>
@@ -5055,6 +6060,69 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_per_team_member_team_id");
                 });
 
+            modelBuilder.Entity("Inventory.Domain.Modules.Reconciliation.AppointmentRole", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Organization.Appointment", null)
+                        .WithMany()
+                        .HasForeignKey("AppointmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rec_appointment_role_appointment_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.Role", null)
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rec_appointment_role_role_id");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Reconciliation.Board", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("OrderedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rec_board_ordered_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Organization.Unit", null)
+                        .WithMany()
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rec_board_unit_id");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Reconciliation.ControlledDocument", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Approvals.ApprovalRequest", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovalRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_rec_controlled_document_approval_request_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("ProposedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rec_controlled_document_proposed_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Reconciliation.ControlledDocument", null)
+                        .WithMany()
+                        .HasForeignKey("SupersedesId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_rec_controlled_document_supersedes_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Organization.Unit", null)
+                        .WithMany()
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rec_controlled_document_unit_id");
+                });
+
             modelBuilder.Entity("Inventory.Domain.Modules.Reconciliation.CountLine", b =>
                 {
                     b.HasOne("Inventory.Domain.Modules.Inventory.ItemType", null)
@@ -5179,6 +6247,175 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_rec_discrepancy_note_recorded_by_user_id");
                 });
 
+            modelBuilder.Entity("Inventory.Domain.Modules.Reconciliation.Handover", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Organization.Appointment", null)
+                        .WithMany()
+                        .HasForeignKey("AppointmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rec_handover_appointment_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("DecidedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_rec_handover_decided_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Personnel.Person", null)
+                        .WithMany()
+                        .HasForeignKey("IncomingPersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rec_handover_incoming_person_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("InitiatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rec_handover_initiated_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Personnel.Person", null)
+                        .WithMany()
+                        .HasForeignKey("OutgoingPersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rec_handover_outgoing_person_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Organization.Unit", null)
+                        .WithMany()
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rec_handover_unit_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Reconciliation.Verification", null)
+                        .WithMany()
+                        .HasForeignKey("VerificationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_rec_handover_verification_id");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Reconciliation.LossReport", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Approvals.ApprovalRequest", null)
+                        .WithMany()
+                        .HasForeignKey("InquiryRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_rec_loss_report_inquiry_request_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Inventory.ItemType", null)
+                        .WithMany()
+                        .HasForeignKey("ItemTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rec_loss_report_item_type_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("ReportedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rec_loss_report_reported_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Inventory.SerializedItem", null)
+                        .WithMany()
+                        .HasForeignKey("SerializedItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_rec_loss_report_serialized_item_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Organization.Unit", null)
+                        .WithMany()
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rec_loss_report_unit_id");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Reconciliation.PrivateArm", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Approvals.ApprovalRequest", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovalRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_rec_private_arm_approval_request_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Personnel.Person", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerPersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rec_private_arm_owner_person_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("RegisteredByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rec_private_arm_registered_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Organization.Unit", null)
+                        .WithMany()
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rec_private_arm_unit_id");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Reconciliation.PrivateArmMovement", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Reconciliation.PrivateArm", null)
+                        .WithMany()
+                        .HasForeignKey("PrivateArmId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rec_private_arm_movement_private_arm_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("RecordedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rec_private_arm_movement_recorded_by_user_id");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Reconciliation.ReviewAction", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Maintenance.Inspection", null)
+                        .WithMany()
+                        .HasForeignKey("InspectionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_rec_review_action_inspection_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Personnel.Person", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerPersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rec_review_action_owner_person_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("RecordedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rec_review_action_recorded_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("ReviewedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_rec_review_action_reviewed_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Organization.Unit", null)
+                        .WithMany()
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rec_review_action_unit_id");
+                });
+
             modelBuilder.Entity("Inventory.Domain.Modules.Reconciliation.Verification", b =>
                 {
                     b.HasOne("Inventory.Domain.Modules.Identity.User", null)
@@ -5278,6 +6515,52 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_trx_accounting_period_unit_id");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Transactions.DocumentAcknowledgement", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("AcknowledgedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_trx_document_acknowledgement_acknowledged_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Transactions.TransactionDocument", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_trx_document_acknowledgement_document_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Personnel.Person", null)
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_trx_document_acknowledgement_person_id");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Transactions.DocumentClosure", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("ClosedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_trx_document_closure_closed_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Transactions.TransactionDocument", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_trx_document_closure_document_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("ReconciledByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_trx_document_closure_reconciled_by_user_id");
                 });
 
             modelBuilder.Entity("Inventory.Domain.Modules.Transactions.DocumentLine", b =>

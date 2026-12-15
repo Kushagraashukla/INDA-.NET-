@@ -272,6 +272,77 @@ internal sealed class MaintenanceCaseConfiguration : IEntityTypeConfiguration<Ma
     }
 }
 
+/// <summary><c>mnt_condemnation</c>: one live (awaiting or approved) proposal per item.</summary>
+internal sealed class CondemnationConfiguration : IEntityTypeConfiguration<Condemnation>
+{
+    public void Configure(EntityTypeBuilder<Condemnation> builder)
+    {
+        builder.ToTable("mnt_condemnation");
+        builder.HasGuidPrimaryKey(e => e.Id);
+        builder.Property(e => e.CondemnationNumber).HasTextColumn("condemnation_number");
+        builder.Property(e => e.SerializedItemId).HasTextColumn("serialized_item_id");
+        builder.Property(e => e.CaseId).HasTextColumn("case_id");
+        builder.Property(e => e.Reason).HasTextColumn("reason");
+        builder.Property(e => e.ProposedAt).HasUtcTimestampColumn("proposed_at");
+        builder.Property(e => e.ProposedByUserId).HasTextColumn("proposed_by_user_id");
+        builder.Property(e => e.StatusCode).HasTextColumn("status_code").HasDefaultValue(CondemnationStatuses.AwaitingApproval).ValueGeneratedNever();
+        builder.Property(e => e.ApprovalRequestId).HasTextColumn("approval_request_id");
+        builder.Property(e => e.DecidedAt).HasUtcTimestampColumn("decided_at");
+        builder.HasRowVersion(e => e.RowVersion);
+
+        builder.HasCodeCheck("status_code", CondemnationStatuses.All);
+        builder.HasRestrictedReference<Condemnation, SerializedItem>(e => e.SerializedItemId, "serialized_item_id");
+        builder.HasRestrictedReference<Condemnation, MaintenanceCase>(e => e.CaseId, "case_id");
+        builder.HasRestrictedReference<Condemnation, User>(e => e.ProposedByUserId, "proposed_by_user_id");
+        builder.HasRestrictedReference<Condemnation, ApprovalRequest>(e => e.ApprovalRequestId, "approval_request_id");
+
+        builder.HasIndex(e => e.CondemnationNumber).IsUnique().HasDatabaseName("ux_mnt_condemnation_condemnation_number");
+        builder.HasIndex(e => e.SerializedItemId).IsUnique().HasFilter("status_code IN ('AWAITING_APPROVAL','APPROVED')")
+            .HasDatabaseName("ux_mnt_condemnation_serialized_item_id_live");
+        builder.HasIndex(e => e.StatusCode).HasDatabaseName("ix_mnt_condemnation_status_code");
+    }
+}
+
+/// <summary><c>mnt_training_firing</c>: a training firing with its inspections, documents and round reconciliation.</summary>
+internal sealed class TrainingFiringConfiguration : IEntityTypeConfiguration<TrainingFiring>
+{
+    public void Configure(EntityTypeBuilder<TrainingFiring> builder)
+    {
+        builder.ToTable("mnt_training_firing");
+        builder.HasGuidPrimaryKey(e => e.Id);
+        builder.Property(e => e.FiringNumber).HasTextColumn("firing_number");
+        builder.Property(e => e.UnitId).HasTextColumn("unit_id");
+        builder.Property(e => e.TrainingDate).HasUtcTimestampColumn("training_date");
+        builder.Property(e => e.Purpose).HasTextColumn("purpose");
+        builder.Property(e => e.AuthorityReference).HasTextColumn("authority_reference");
+        builder.Property(e => e.StatusCode).HasTextColumn("status_code").HasDefaultValue(FiringStatuses.Planned).ValueGeneratedNever();
+        builder.Property(e => e.PreInspectionId).HasTextColumn("pre_inspection_id");
+        builder.Property(e => e.IssueDocumentId).HasTextColumn("issue_document_id");
+        builder.Property(e => e.ReturnDocumentId).HasTextColumn("return_document_id");
+        builder.Property(e => e.PostInspectionId).HasTextColumn("post_inspection_id");
+        builder.Property(e => e.IssuedQuantity).HasColumnName("issued_quantity");
+        builder.Property(e => e.ExpendedQuantity).HasColumnName("expended_quantity");
+        builder.Property(e => e.ReturnedQuantity).HasColumnName("returned_quantity");
+        builder.Property(e => e.CreatedAt).HasUtcTimestampColumn("created_at");
+        builder.Property(e => e.CreatedByUserId).HasTextColumn("created_by_user_id");
+        builder.Property(e => e.ClosedAt).HasUtcTimestampColumn("closed_at");
+        builder.HasRowVersion(e => e.RowVersion);
+
+        builder.HasCodeCheck("status_code", FiringStatuses.All);
+        builder.HasCheck("quantities", "(issued_quantity IS NULL OR issued_quantity >= 0) AND (expended_quantity IS NULL OR expended_quantity >= 0) AND (returned_quantity IS NULL OR returned_quantity >= 0)");
+        builder.HasRestrictedReference<TrainingFiring, Unit>(e => e.UnitId, "unit_id");
+        builder.HasRestrictedReference<TrainingFiring, Inspection>(e => e.PreInspectionId, "pre_inspection_id");
+        builder.HasRestrictedReference<TrainingFiring, Inspection>(e => e.PostInspectionId, "post_inspection_id");
+        builder.HasRestrictedReference<TrainingFiring, TransactionDocument>(e => e.IssueDocumentId, "issue_document_id");
+        builder.HasRestrictedReference<TrainingFiring, TransactionDocument>(e => e.ReturnDocumentId, "return_document_id");
+        builder.HasRestrictedReference<TrainingFiring, User>(e => e.CreatedByUserId, "created_by_user_id");
+
+        builder.HasIndex(e => e.FiringNumber).IsUnique().HasDatabaseName("ux_mnt_training_firing_firing_number");
+        builder.HasIndex(e => e.UnitId).HasDatabaseName("ix_mnt_training_firing_unit_id");
+        builder.HasIndex(e => e.StatusCode).HasDatabaseName("ix_mnt_training_firing_status_code");
+    }
+}
+
 /// <summary>T51 <c>mnt_case_entry</c>: append-only (triggers).</summary>
 internal sealed class CaseEntryConfiguration : IEntityTypeConfiguration<CaseEntry>
 {

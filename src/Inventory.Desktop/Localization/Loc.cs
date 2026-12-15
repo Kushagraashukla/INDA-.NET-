@@ -41,15 +41,15 @@ public sealed class Loc : INotifyPropertyChanged
     private static readonly CultureInfo EnglishCulture = WithStandardDates("en-IN");
     private static readonly CultureInfo HindiCulture = WithStandardDates("hi-IN");
 
-    /// <summary>The one culture of the application: dates are <c>dd MMM yyyy</c> and times 24-hour <c>HH:mm</c> everywhere, date pickers included.</summary>
+    /// <summary>The one culture of the application: dates are <c>dd MMM yyyy</c> and times in army style (<c>1500 Hrs</c>) everywhere, date pickers included.</summary>
     public CultureInfo Culture => Language == Hindi ? HindiCulture : EnglishCulture;
 
     private static CultureInfo WithStandardDates(string name)
     {
         var culture = (CultureInfo)CultureInfo.GetCultureInfo(name).Clone();
         culture.DateTimeFormat.ShortDatePattern = "dd MMM yyyy";
-        culture.DateTimeFormat.ShortTimePattern = "HH:mm";
-        culture.DateTimeFormat.LongTimePattern = "HH:mm:ss";
+        culture.DateTimeFormat.ShortTimePattern = "HHmm' Hrs'";
+        culture.DateTimeFormat.LongTimePattern = "HHmm' Hrs'";
         return CultureInfo.ReadOnly(culture);
     }
 

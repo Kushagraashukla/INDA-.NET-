@@ -1687,7 +1687,7 @@ NOT_APPLICABLE = no gate). A per-quantity acceptance record would need a further
 ## 15. Additive change — external stage and catalogue pictures (2026-12)
 
 Migration `20261211083058_ExternalStageAndItemImage` (two new tables, no table rebuilds; not reversible by design — restore the
-pre-migration backup). The model now has **65 tables**.
+pre-migration backup). The model now has **77 tables** (`trx_document_acknowledgement` added for the Kote SOP: the receiving party's append-only acknowledgement of a receipt, issue or return).
 
 | Table | Definition |
 |---|---|

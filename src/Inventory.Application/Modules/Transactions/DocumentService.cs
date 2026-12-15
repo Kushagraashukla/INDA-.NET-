@@ -60,6 +60,8 @@ public sealed class DocumentService(
                     original.DocumentKindCode is not (DocumentKinds.Reversal or DocumentKinds.IdentifierCorrection),
                     "trx.reversal.kind",
                     "Reversals and identifier corrections are corrected by a new document, not reversed.");
+                Guard.Rule(!await data.IsUnderReviewAsync(original.Id, ct).ConfigureAwait(false), "trx.under_review",
+                    "This record is preserved while a discrepancy raised from it is open. It can only be corrected through the discrepancy.");
                 Guard.Rule(!await data.IsReversedAsync(original.Id, ct).ConfigureAwait(false), "trx.reversal.exists", "The document has already been reversed.");
                 Guard.Rule(command.EffectiveAt >= original.EffectiveAt, "trx.reversal.before_original", "A reversal cannot take effect before the original document.");
                 var reason = Guard.Required(command.Reason, "Reason");
@@ -121,7 +123,7 @@ public sealed class DocumentService(
                 document.ToCustodianAppointmentId = command.ToCustodianAppointmentId;
                 document.ToCustodianPersonId = command.ToCustodianPersonId;
                 document.AuthorityReference = dispatch.AuthorityReference;
-                document.SourceReference = Guard.Optional(command.SourceReference);
+                document.SourceReference = Guard.Optional(command.SourceReference) ?? dispatch.DocumentNumber;
                 document.Remarks = Guard.Optional(command.Remarks);
                 foreach (var line in await data.GetLinesAsync(dispatch.Id, ct).ConfigureAwait(false))
                 {
@@ -144,19 +146,65 @@ public sealed class DocumentService(
     }
 
     /// <summary>
-    /// The receiving user acknowledges that the dispatched items listed on a draft receipt arrived.
-    /// Required before such a receipt can be submitted; recorded with who and when.
+    /// The receiving party acknowledges a draft receipt, issue or return before it is sent (Kote SOP #52, #58, #64).
+    /// A receipt against a dispatch is acknowledged by the receiving user. A plain receipt is acknowledged by the named
+    /// receiving authority (a person record). An issue is acknowledged by the person it
+    /// is issued to; a return by the person returning the items (the recording user is the second party). Recorded with who and when.
     /// </summary>
-    public async Task AcknowledgeReceiptAsync(Guid documentId, CancellationToken cancellationToken)
+    public async Task AcknowledgeAsync(Guid documentId, Guid? personId, CancellationToken cancellationToken)
     {
         var document = Guard.Found(await data.FindDocumentAsync(documentId, cancellationToken).ConfigureAwait(false), "Document", documentId);
-        Guard.Rule(document.DispatchDocumentId is not null, "trx.acknowledge.not_dispatch", "Only a receipt against a dispatch is acknowledged.");
+        Guard.Rule(DocumentKinds.RequiresAcknowledgement(document.DocumentKindCode), "trx.acknowledge.not_applicable", "This kind of record is not acknowledged.");
         var user = await DemandMakerAsync(document.UnitId, null, cancellationToken).ConfigureAwait(false);
-        Guard.Rule(document.IsEditable, "trx.document.not_draft", "Only a draft receipt can be acknowledged.");
-        Guard.Rule(document.AcknowledgedAt is null, "trx.acknowledge.done", "The receipt has already been acknowledged.");
-        document.AcknowledgedByUserId = user;
-        document.AcknowledgedAt = clock.UtcNow;
+        Guard.Rule(document.IsEditable, "trx.document.not_draft", "Only a draft record can be acknowledged.");
+        Guard.Rule(document.AcknowledgedAt is null && await data.FindAcknowledgementAsync(document.Id, cancellationToken).ConfigureAwait(false) is null, "trx.acknowledge.done", "The record has already been acknowledged.");
+        switch (document.DocumentKindCode)
+        {
+            case DocumentKinds.Receipt when document.DispatchDocumentId is null:
+                Guard.Rule(personId is not null, "trx.acknowledge.person", "Name the receiving authority who acknowledges the items.");
+                break;
+            case DocumentKinds.Issue or DocumentKinds.Return:
+                // The soldier who holds (or held) the items acknowledges; when not named, the person of the issue is used.
+                var expected = await HolderOfIssueAsync(document, cancellationToken).ConfigureAwait(false);
+                personId ??= expected;
+                Guard.Rule(personId is not null, "trx.acknowledge.person", "Name the person who acknowledges the items.");
+                Guard.Rule(expected is null || expected == personId, "trx.acknowledge.wrong_person", "Only the person the items are issued to can acknowledge them.");
+                break;
+            default:
+                break;
+        }
+
+        if (document.DispatchDocumentId is not null)
+        {
+            document.AcknowledgedByUserId = user;
+            document.AcknowledgedAt = clock.UtcNow;
+        }
+        else
+        {
+            data.Add(new DocumentAcknowledgement { DocumentId = document.Id, AcknowledgedByUserId = user, PersonId = personId, AcknowledgedAt = clock.UtcNow });
+        }
+
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+    /// <summary>The person an issue is made to (or a return comes from): the responsible person of a team issue, else the line's person.</summary>
+    private async Task<Guid?> HolderOfIssueAsync(TransactionDocument document, CancellationToken cancellationToken)
+    {
+        var issue = document;
+        var lines = await data.GetLinesAsync(document.Id, cancellationToken).ConfigureAwait(false);
+        if (document.DocumentKindCode == DocumentKinds.Return)
+        {
+            var related = lines.Select(l => l.RelatedLineId).FirstOrDefault(r => r is not null);
+            var issueLine = related is null ? null : await data.FindLineAsync(related.Value, cancellationToken).ConfigureAwait(false);
+            issue = issueLine is null ? null : await data.FindDocumentAsync(issueLine.DocumentId, cancellationToken).ConfigureAwait(false);
+            if (issue is null)
+            {
+                return null;
+            }
+
+            lines = await data.GetLinesAsync(issue.Id, cancellationToken).ConfigureAwait(false);
+        }
+
+        return issue.ResponsiblePersonId ?? lines.Select(l => l.PersonId).FirstOrDefault(p => p is not null);
     }
 
     /// <summary>Replaces all lines of a draft (lines are editable only while DRAFT, also enforced by trigger).</summary>
@@ -192,10 +240,34 @@ public sealed class DocumentService(
                 var document = Guard.Found(await data.FindDocumentAsync(documentId, ct).ConfigureAwait(false), "Document", documentId);
                 var user = await DemandMakerAsync(document.UnitId, document.FromStoreId, ct).ConfigureAwait(false);
                 Guard.Rule(document.StatusCode == DocumentStatuses.Draft, "trx.document.not_draft", "Only a draft document can be submitted.");
+                var kind = document.DocumentKindCode;
                 Guard.Rule(
                     document.DispatchDocumentId is null || document.AcknowledgedAt is not null,
                     "trx.acknowledge.required",
                     "The receiving user must acknowledge the dispatched items before the receipt is sent.");
+                Guard.Rule(
+                    !DocumentKinds.RequiresReferences(kind) || !await administration.GetBooleanAsync(SettingKeys.RequireReferences, true, ct).ConfigureAwait(false)
+                        || (!string.IsNullOrWhiteSpace(document.AuthorityReference) && !string.IsNullOrWhiteSpace(document.SourceReference)),
+                    "trx.references.required",
+                    "Give the authority (order or sanction) and the voucher or document reference before sending this record.");
+                Guard.Rule(
+                    !DocumentKinds.RequiresAcknowledgement(kind) || document.AcknowledgedAt is not null
+                        || await data.FindAcknowledgementAsync(document.Id, ct).ConfigureAwait(false) is not null
+                        || !await administration.GetBooleanAsync(SettingKeys.RequireAcknowledgement, true, ct).ConfigureAwait(false),
+                    "trx.acknowledge.required",
+                    "The receiving party must acknowledge this record before it is sent.");
+                await CheckAmmunitionAccountAsync(document, ct).ConfigureAwait(false);
+                if (kind == DocumentKinds.WriteOff && await administration.GetBooleanAsync(SettingKeys.RequireWriteOffBasis, true, ct).ConfigureAwait(false))
+                {
+                    foreach (var line in await data.GetLinesAsync(document.Id, ct).ConfigureAwait(false))
+                    {
+                        Guard.Rule(
+                            await data.HasWriteOffBasisAsync(line.ItemTypeId, line.SerializedItemId, document.UnitId, ct).ConfigureAwait(false),
+                            "trx.writeoff.basis",
+                            "A write-off needs an approved condemnation or a closed loss report for the item first.");
+                    }
+                }
+
                 await engine.ValidateAsync(document, ct).ConfigureAwait(false);
 
                 var controlled = await CheckControlledAsync(document, ct).ConfigureAwait(false);
@@ -217,6 +289,39 @@ public sealed class DocumentService(
                 return new SubmissionResult(document.StatusCode, request.Id);
             },
             cancellationToken);
+
+    /// <summary>
+    /// REQ-05-06 / REQ-03-03: ammunition has its own account. A document carries ammunition or arms, never both, and a document of
+    /// ammunition is sent only by the ammunition custodian (permission <c>amm.account</c>). Setting <c>SEPARATE_AMMUNITION_ACCOUNT</c>.
+    /// </summary>
+    private async Task CheckAmmunitionAccountAsync(TransactionDocument document, CancellationToken cancellationToken)
+    {
+        if (!await administration.GetBooleanAsync(SettingKeys.SeparateAmmunitionAccount, true, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        var ammunition = 0;
+        var other = 0;
+        var lines = await data.GetLinesAsync(document.Id, cancellationToken).ConfigureAwait(false);
+        foreach (var line in lines)
+        {
+            if ((await inventory.FindItemTypeAsync(line.ItemTypeId, cancellationToken).ConfigureAwait(false))?.IsAmmunition == true)
+            {
+                ammunition++;
+            }
+            else
+            {
+                other++;
+            }
+        }
+
+        Guard.Rule(ammunition == 0 || other == 0, "trx.account.mixed", "Ammunition is kept in its own account. Put the ammunition on a separate document from the arms and other stores.");
+        if (ammunition > 0)
+        {
+            await access.DemandAsync(PermissionCatalog.AmmunitionAccount, document.UnitId, cancellationToken).ConfigureAwait(false);
+        }
+    }
 
     /// <summary>
     /// Safeguards for controlled items (setting <c>CONTROLLED_ITEM_SAFEGUARDS</c>, on unless switched off; the exact
@@ -308,6 +413,7 @@ public sealed class DocumentService(
         document.ResponsiblePersonId = command.ResponsiblePersonId;
         document.AuthorityReference = Guard.Optional(command.AuthorityReference);
         document.Remarks = Guard.Optional(command.Remarks);
+        document.Purpose = Guard.Optional(command.Purpose);
 
         if (kind == DocumentKinds.IdentifierCorrection)
         {

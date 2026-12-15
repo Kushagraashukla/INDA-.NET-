@@ -247,7 +247,7 @@
                         <Ellipse Width="8" Height="8" Fill="{DynamicResource Brush.Brass}" VerticalAlignment="Top" Margin="0,6,0,0" HorizontalAlignment="Left" />
                         <StackPanel Grid.Column="1">
                           <TextBlock Text="{Binding Text}" Style="{StaticResource Text.Body}" />
-                          <TextBlock Style="{StaticResource Text.Caption}" Text="{Binding At, StringFormat={}{0:HH:mm}}" />
+                          <TextBlock Style="{StaticResource Text.Caption}" Text="{Binding At, StringFormat={}{0:HHmm} Hrs}" />
                         </StackPanel>
                       </Grid>
                     </DataTemplate>

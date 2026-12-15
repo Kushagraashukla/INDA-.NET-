@@ -29,6 +29,11 @@ public static class PermissionCatalog
     public const string ReconciliationRecord = "rec.record";
     public const string AuditView = "aud.view";
     public const string DemandRaise = "dmd.raise";
+    public const string MaintenanceCertify = "mnt.certify";
+    public const string TrainingRecord = "trn.record";
+    public const string PrivateArmsRecord = "pvt.record";
+    public const string AmmunitionAccount = "amm.account";
+    public const string BoardOrder = "rec.board.order";
 
     /// <summary>Every permission: code, owning module code (T19 check list) and description.</summary>
     public static IReadOnlyList<(string Code, string Module, string Description)> All { get; } =
@@ -55,5 +60,10 @@ public static class PermissionCatalog
         (ReconciliationRecord, "REC", "Record stock verifications and work on discrepancies"),
         (AuditView, "AUD", "View the audit trail and security events"),
         (DemandRaise, "DMD", "Raise, correct, submit and cancel demands of a unit"),
+        (PrivateArmsRecord, "REC", "Register privately owned arms and record their deposit and withdrawal (Kote SOP W-20)"),
+        (BoardOrder, "REC", "Order a board or investigation: only the commanding officer's order opens one (Kote SOP REQ-03-06)"),
+        (AmmunitionAccount, "TRX", "Post receipts, issues, returns and transfers of ammunition: the ammunition account is kept by the ammunition custodian only (Kote SOP #68, REQ-03-03)"),
+        (TrainingRecord, "MNT", "Record training firings: orders, pre/post-training inspections, issue and return of rounds, reconciliation"),
+        (MaintenanceCertify, "MNT", "Certify serviceability: ask for return to service or close a case as not rectifiable (armourer / technical authority only; Kote SOP #137)"),
     ];
 }

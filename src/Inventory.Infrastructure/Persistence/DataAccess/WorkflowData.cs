@@ -67,6 +67,9 @@ internal sealed class MaintenanceData(InventoryDbContext db) : IMaintenanceData
     public Task<InspectionType?> FindInspectionTypeAsync(Guid id, CancellationToken cancellationToken) =>
         db.InspectionTypes.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
 
+    public Task<InspectionType?> FindInspectionTypeByCodeAsync(string typeCode, CancellationToken cancellationToken) =>
+        db.InspectionTypes.FirstOrDefaultAsync(e => e.TypeCode == typeCode, cancellationToken);
+
     public Task<ChecklistTemplate?> FindTemplateAsync(Guid id, CancellationToken cancellationToken) =>
         db.ChecklistTemplates.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
 
@@ -100,6 +103,16 @@ internal sealed class MaintenanceData(InventoryDbContext db) : IMaintenanceData
     public Task<MaintenanceCase?> FindCaseAsync(Guid id, CancellationToken cancellationToken) =>
         db.MaintenanceCases.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
 
+    public Task<Condemnation?> FindCondemnationAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Condemnations.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
+
+    public Task<TrainingFiring?> FindFiringAsync(Guid id, CancellationToken cancellationToken) =>
+        db.TrainingFirings.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
+
+    public Task<Condemnation?> FindLiveCondemnationAsync(Guid serializedItemId, CancellationToken cancellationToken) =>
+        db.Condemnations.FirstOrDefaultAsync(
+            e => e.SerializedItemId == serializedItemId && e.StatusCode != CondemnationStatuses.Rejected, cancellationToken);
+
     public void Add(object entity) => db.Add(entity);
 }
 
@@ -113,6 +126,39 @@ internal sealed class ReconciliationData(InventoryDbContext db) : IReconciliatio
 
     public Task<bool> MemberExistsAsync(Guid verificationId, Guid personId, CancellationToken cancellationToken) =>
         db.VerificationMembers.AnyAsync(e => e.VerificationId == verificationId && e.PersonId == personId, cancellationToken);
+
+    public Task<ControlledDocument?> FindControlledDocumentAsync(Guid id, CancellationToken cancellationToken) =>
+        db.ControlledDocuments.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<ControlledDocument>> GetControlledVersionsAsync(string documentCode, CancellationToken cancellationToken) =>
+        await db.ControlledDocuments.Where(e => e.DocumentCode == documentCode).OrderByDescending(e => e.VersionNo).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public Task<PrivateArm?> FindPrivateArmAsync(Guid id, CancellationToken cancellationToken) =>
+        db.PrivateArms.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
+
+    public async Task<string?> LastPrivateArmMovementAsync(Guid privateArmId, CancellationToken cancellationToken) =>
+        (await db.PrivateArmMovements.Where(m => m.PrivateArmId == privateArmId).OrderByDescending(m => m.MovedAt).ThenByDescending(m => m.Id)
+            .Select(m => m.KindCode).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false));
+
+    public Task<Handover?> FindHandoverAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Handovers.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
+
+    public Task<Board?> FindBoardAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Boards.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
+
+    public Task<ReviewAction?> FindReviewActionAsync(Guid id, CancellationToken cancellationToken) =>
+        db.ReviewActions.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<Guid>> GetAppointmentRoleIdsAsync(Guid appointmentId, CancellationToken cancellationToken) =>
+        await db.AppointmentRoles.AsNoTracking().Where(e => e.AppointmentId == appointmentId).Select(e => e.RoleId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public Task<AppointmentRole?> FindAppointmentRoleAsync(Guid appointmentId, Guid roleId, CancellationToken cancellationToken) =>
+        db.AppointmentRoles.FirstOrDefaultAsync(e => e.AppointmentId == appointmentId && e.RoleId == roleId, cancellationToken);
+
+    public void Remove(object entity) => db.Remove(entity);
+
+    public Task<LossReport?> FindLossReportAsync(Guid id, CancellationToken cancellationToken) =>
+        db.LossReports.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
 
     public Task<Discrepancy?> FindDiscrepancyAsync(Guid id, CancellationToken cancellationToken) =>
         db.Discrepancies.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
@@ -135,6 +181,13 @@ internal sealed class RecordNumbers(InventoryDbContext db) : IRecordNumbers
             RecordSeries.MaintenanceCase => "CASE",
             RecordSeries.Verification => "VER",
             RecordSeries.Demand => "DMD",
+            RecordSeries.Condemnation => "CND",
+            RecordSeries.LossReport => "LSS",
+            RecordSeries.Handover => "HND",
+            RecordSeries.PrivateArm => "PRV",
+            RecordSeries.ReviewAction => "ACT",
+            RecordSeries.Board => "BRD",
+            RecordSeries.TrainingFiring => "TRN",
             _ => "DSC",
         };
         var start = $"{prefix}/{year}/";
@@ -148,6 +201,20 @@ internal sealed class RecordNumbers(InventoryDbContext db) : IRecordNumbers
                 + Pending<MaintenanceCase>(e => e.CaseNumber, start),
             RecordSeries.Verification => await db.Verifications.CountAsync(e => e.VerificationNumber.StartsWith(start), cancellationToken).ConfigureAwait(false)
                 + Pending<Verification>(e => e.VerificationNumber, start),
+            RecordSeries.TrainingFiring => await db.TrainingFirings.CountAsync(e => e.FiringNumber.StartsWith(start), cancellationToken).ConfigureAwait(false)
+                + Pending<TrainingFiring>(e => e.FiringNumber, start),
+            RecordSeries.PrivateArm => await db.PrivateArms.CountAsync(e => e.ArmNumber.StartsWith(start), cancellationToken).ConfigureAwait(false)
+                + Pending<PrivateArm>(e => e.ArmNumber, start),
+            RecordSeries.Handover => await db.Handovers.CountAsync(e => e.HandoverNumber.StartsWith(start), cancellationToken).ConfigureAwait(false)
+                + Pending<Handover>(e => e.HandoverNumber, start),
+            RecordSeries.Board => await db.Boards.CountAsync(e => e.BoardNumber.StartsWith(start), cancellationToken).ConfigureAwait(false)
+                + Pending<Board>(e => e.BoardNumber, start),
+            RecordSeries.ReviewAction => await db.ReviewActions.CountAsync(e => e.ActionNumber.StartsWith(start), cancellationToken).ConfigureAwait(false)
+                + Pending<ReviewAction>(e => e.ActionNumber, start),
+            RecordSeries.LossReport => await db.LossReports.CountAsync(e => e.ReportNumber.StartsWith(start), cancellationToken).ConfigureAwait(false)
+                + Pending<LossReport>(e => e.ReportNumber, start),
+            RecordSeries.Condemnation => await db.Condemnations.CountAsync(e => e.CondemnationNumber.StartsWith(start), cancellationToken).ConfigureAwait(false)
+                + Pending<Condemnation>(e => e.CondemnationNumber, start),
             RecordSeries.Demand => await db.Demands.CountAsync(e => e.DemandNumber.StartsWith(start), cancellationToken).ConfigureAwait(false)
                 + Pending<Domain.Modules.Demands.Demand>(e => e.DemandNumber, start),
             _ => await db.Discrepancies.CountAsync(e => e.DiscrepancyNumber.StartsWith(start), cancellationToken).ConfigureAwait(false)

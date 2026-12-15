@@ -749,7 +749,7 @@ public sealed partial class BackupsViewModel(PageContext context) : PageViewMode
         }
 
         var typed = await Dialogs.PromptAsync(new PromptRequest(
-            L["Backups.Restore.Title"], L.Format("Backups.Restore.Message", b.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm", L.Culture)),
+            L["Backups.Restore.Title"], L.Format("Backups.Restore.Message", b.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HHmm' Hrs'", L.Culture)),
             L.Format("Backups.Restore.Label", b.FileName), L["Backups.Restore.Confirm"], TypeToConfirm: b.FileName, IsDestructive: true));
         if (typed is null)
         {

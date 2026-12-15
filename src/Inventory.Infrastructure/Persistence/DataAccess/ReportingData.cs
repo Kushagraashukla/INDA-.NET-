@@ -73,7 +73,7 @@ internal sealed class ReportingData(InventoryDbContext db) : IReportingData
             Users = await db.Users.AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.Username, cancellationToken).ConfigureAwait(false),
             ItemTypes = (await db.ItemTypes.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false)).ToDictionary(
                 t => t.Id,
-                t => new ItemTypeInfo(t.Id, categories.GetValueOrDefault(t.CategoryId, string.Empty), t.ItemCode, t.Nomenclature, t.IsSerialized, t.IsLotTracked)),
+                t => new ItemTypeInfo(t.Id, categories.GetValueOrDefault(t.CategoryId, string.Empty), t.ItemCode, t.Nomenclature, t.IsSerialized, t.IsLotTracked, t.IsAmmunition)),
             Serials = await db.SerializedItems.AsNoTracking()
                 .ToDictionaryAsync(s => s.Id, s => new SerialInfo(s.Id, s.ItemTypeId, s.SerialNumber, s.ChargeStatusCode, s.ServiceabilityCode), cancellationToken).ConfigureAwait(false),
             Lots = await db.Lots.AsNoTracking().ToDictionaryAsync(l => l.Id, l => new LotInfo(l.Id, l.LotNumber, l.ExpiryDate), cancellationToken).ConfigureAwait(false),
@@ -190,6 +190,126 @@ internal sealed class ReportingData(InventoryDbContext db) : IReportingData
                     .Select(r => db.Users.Where(u => u.Id == r.AcknowledgedByUserId).Select(u => u.DisplayName).FirstOrDefault()).FirstOrDefault(),
                 db.Documents.Where(r => r.DispatchDocumentId == d.Id && r.StatusCode != DocumentStatuses.Cancelled).Select(r => r.AcknowledgedAt).FirstOrDefault(),
                 db.Documents.Any(r => r.ReversesDocumentId == d.Id && r.StatusCode == DocumentStatuses.Posted)))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<VoucherReportRow>> GetVoucherRowsAsync(IReadOnlyCollection<Guid> unitIds, DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken) =>
+        await db.Documents.AsNoTracking()
+            .Where(d => d.StatusCode == DocumentStatuses.Posted && unitIds.Contains(d.UnitId) && d.EffectiveAt >= fromUtc && d.EffectiveAt < toUtc)
+            .OrderBy(d => d.EffectiveAt).ThenBy(d => d.DocumentNumber)
+            .Select(d => new VoucherReportRow(
+                d.Id, d.DocumentNumber, d.DocumentKindCode, d.UnitId, d.EffectiveAt, d.CreatedAt, d.AuthorityReference, d.SourceReference,
+                d.FromStoreId, d.ToStoreId, db.DocumentLines.Where(l => l.DocumentId == d.Id).Sum(l => (int?)l.Quantity) ?? 0,
+                db.Users.Where(u => u.Id == d.MakerUserId).Select(u => u.DisplayName + (
+                    db.AppointmentHoldings.Where(h => h.PersonId == u.PersonId && h.FromDate <= DateOnly.FromDateTime(d.CreatedAt) && (h.ToDate == null || h.ToDate >= DateOnly.FromDateTime(d.CreatedAt)))
+                        .Join(db.Appointments, h => h.AppointmentId, ap => ap.Id, (h, ap) => " — " + ap.Title).FirstOrDefault() ?? string.Empty)).FirstOrDefault(),
+                db.Users.Where(u => u.Id == (d.AcknowledgedByUserId ?? db.DocumentAcknowledgements.Where(a => a.DocumentId == d.Id).Select(a => (Guid?)a.AcknowledgedByUserId).FirstOrDefault()))
+                    .Select(u => u.DisplayName).FirstOrDefault(),
+                d.AcknowledgedAt ?? db.DocumentAcknowledgements.Where(a => a.DocumentId == d.Id).Select(a => (DateTime?)a.AcknowledgedAt).FirstOrDefault(),
+                db.Documents.Any(r => r.ReversesDocumentId == d.Id && r.StatusCode == DocumentStatuses.Posted),
+                d.Purpose,
+                db.Persons.Where(p => p.Id == d.ResponsiblePersonId).Select(p =>
+                    ((db.LookupValues.Where(v => v.Id == p.RankValueId).Select(v => v.Name).FirstOrDefault() ?? string.Empty) + " " + p.FullName + " — "
+                     + (db.AppointmentHoldings.Where(h => h.PersonId == p.Id && h.ToDate == null)
+                         .Join(db.Appointments, h => h.AppointmentId, ap => ap.Id, (h, ap) => ap.Title).FirstOrDefault() ?? string.Empty)).Trim()).FirstOrDefault(),
+                db.DocumentClosures.Where(c => c.DocumentId == d.Id).Select(c => (DateTime?)c.ReconciledAt).FirstOrDefault(),
+                db.DocumentClosures.Where(c => c.DocumentId == d.Id).Select(c => c.ClosedAt).FirstOrDefault()))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<FiringReportRow>> GetFiringRowsAsync(IReadOnlyCollection<Guid> unitIds, DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken) =>
+        await db.TrainingFirings.AsNoTracking()
+            .Where(f => unitIds.Contains(f.UnitId) && f.TrainingDate >= fromUtc && f.TrainingDate < toUtc)
+            .OrderBy(f => f.TrainingDate)
+            .Select(f => new FiringReportRow(
+                f.FiringNumber, f.UnitId, f.TrainingDate, f.Purpose, f.AuthorityReference, f.StatusCode,
+                db.Inspections.Where(i => i.Id == f.PreInspectionId).Select(i => i.InspectionNumber).FirstOrDefault(),
+                db.Inspections.Where(i => i.Id == f.PostInspectionId).Select(i => i.InspectionNumber).FirstOrDefault(),
+                db.Documents.Where(d => d.Id == f.IssueDocumentId).Select(d => d.DocumentNumber).FirstOrDefault(),
+                db.Documents.Where(d => d.Id == f.ReturnDocumentId).Select(d => d.DocumentNumber).FirstOrDefault(),
+                f.IssuedQuantity, f.ExpendedQuantity, f.ReturnedQuantity))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<ControlledDocumentRow>> GetControlledDocumentRowsAsync(IReadOnlyCollection<Guid> unitIds, CancellationToken cancellationToken) =>
+        await db.ControlledDocuments.AsNoTracking()
+            .Where(d => unitIds.Contains(d.UnitId))
+            .OrderBy(d => d.DocumentCode).ThenByDescending(d => d.VersionNo)
+            .Select(d => new ControlledDocumentRow(d.DocumentCode, d.VersionNo, d.Title, d.CategoryCode, d.StatusCode, d.IssuedOn, d.ReviewDueOn, d.Summary,
+                db.Users.Where(u => u.Id == d.ProposedByUserId).Select(u => u.DisplayName).FirstOrDefault()))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<PrivateArmReportRow>> GetPrivateArmRowsAsync(IReadOnlyCollection<Guid> unitIds, CancellationToken cancellationToken) =>
+        await db.PrivateArms.AsNoTracking()
+            .Where(a => unitIds.Contains(a.UnitId))
+            .OrderBy(a => a.ArmNumber)
+            .Select(a => new PrivateArmReportRow(
+                a.Id, a.ArmNumber, a.UnitId, db.Persons.Where(p => p.Id == a.OwnerPersonId).Select(p => p.FullName).FirstOrDefault() ?? string.Empty,
+                a.Description, a.SerialNumber, a.LicenceReference, a.StatusCode,
+                db.PrivateArmMovements.Where(m => m.PrivateArmId == a.Id).OrderByDescending(m => m.MovedAt).ThenByDescending(m => m.Id).Select(m => m.KindCode).FirstOrDefault()))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<PrivateArmMovementReportRow>> GetPrivateArmMovementRowsAsync(IReadOnlyCollection<Guid> unitIds, DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken) =>
+        await db.PrivateArmMovements.AsNoTracking()
+            .Join(db.PrivateArms, m => m.PrivateArmId, a => a.Id, (m, a) => new { m, a })
+            .Where(x => unitIds.Contains(x.a.UnitId) && x.m.MovedAt >= fromUtc && x.m.MovedAt < toUtc)
+            .OrderBy(x => x.m.MovedAt)
+            .Select(x => new PrivateArmMovementReportRow(
+                x.a.ArmNumber, db.Persons.Where(p => p.Id == x.a.OwnerPersonId).Select(p => p.FullName).FirstOrDefault() ?? string.Empty, x.a.SerialNumber, x.m.KindCode, x.m.MovedAt,
+                db.Users.Where(u => u.Id == x.m.RecordedByUserId).Select(u => u.DisplayName).FirstOrDefault(), x.m.Remarks))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<HandoverReportRow>> GetHandoverRowsAsync(IReadOnlyCollection<Guid> unitIds, DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken) =>
+        await db.Handovers.AsNoTracking()
+            .Where(h => unitIds.Contains(h.UnitId) && h.InitiatedAt >= fromUtc && h.InitiatedAt < toUtc)
+            .OrderBy(h => h.InitiatedAt)
+            .Select(h => new HandoverReportRow(
+                h.Id, h.HandoverNumber, h.UnitId,
+                db.Appointments.Where(a => a.Id == h.AppointmentId).Select(a => a.Title).FirstOrDefault() ?? string.Empty,
+                db.Persons.Where(p => p.Id == h.OutgoingPersonId).Select(p => p.FullName).FirstOrDefault() ?? string.Empty,
+                db.Persons.Where(p => p.Id == h.IncomingPersonId).Select(p => p.FullName).FirstOrDefault() ?? string.Empty,
+                h.AuthorityReference, h.StatusCode, h.InitiatedAt,
+                db.Verifications.Where(v => v.Id == h.VerificationId).Select(v => v.VerificationNumber).FirstOrDefault(), h.DecidedAt, h.Remarks))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<ReviewActionRow>> GetReviewActionRowsAsync(IReadOnlyCollection<Guid> unitIds, CancellationToken cancellationToken) =>
+        await db.ReviewActions.AsNoTracking()
+            .Where(a => unitIds.Contains(a.UnitId))
+            .OrderBy(a => a.TargetDate)
+            .Select(a => new ReviewActionRow(
+                a.Id, a.ActionNumber, a.UnitId, a.ReviewMonth, a.Decision, db.Persons.Where(p => p.Id == a.OwnerPersonId).Select(p => p.FullName).FirstOrDefault() ?? string.Empty,
+                a.TargetDate, a.StatusCode, a.RecordedAt, a.CompletedAt, a.CompletionRemarks,
+                a.KindCode, a.Observation, a.Risk, db.Inspections.Where(i => i.Id == a.InspectionId).Select(i => i.InspectionNumber).FirstOrDefault(),
+                db.Users.Where(u => u.Id == a.ReviewedByUserId).Select(u => u.DisplayName).FirstOrDefault(), a.ReviewedAt))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<string>> GetVacantAppointmentsAsync(IReadOnlyCollection<Guid> unitIds, DateOnly today, CancellationToken cancellationToken) =>
+        await db.Appointments.AsNoTracking()
+            .Where(a => a.IsActive && unitIds.Contains(a.UnitId)
+                        && !db.AppointmentHoldings.Any(h => h.AppointmentId == a.Id && h.FromDate <= today && (h.ToDate == null || h.ToDate >= today)))
+            .OrderBy(a => a.Title).Select(a => a.Title)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<BoardReportRow>> GetBoardRowsAsync(IReadOnlyCollection<Guid> unitIds, CancellationToken cancellationToken) =>
+        await db.Boards.AsNoTracking()
+            .Where(b => unitIds.Contains(b.UnitId))
+            .OrderBy(b => b.OrderedAt)
+            .Select(b => new BoardReportRow(b.BoardNumber, b.UnitId, b.KindCode, b.Purpose, b.OrderReference, b.StatusCode, b.OrderedAt, b.ClosedAt, b.Findings))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<LossReportRow>> GetLossReportRowsAsync(IReadOnlyCollection<Guid> unitIds, DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken) =>
+        await db.LossReports.AsNoTracking()
+            .Where(l => unitIds.Contains(l.UnitId) && l.DiscoveredAt >= fromUtc && l.DiscoveredAt < toUtc)
+            .OrderBy(l => l.DiscoveredAt)
+            .Select(l => new LossReportRow(
+                l.Id, l.ReportNumber, l.UnitId, l.ItemTypeId, l.SerializedItemId, l.Quantity, l.KindCode, l.DiscoveredAt, l.ReportedAt,
+                db.Users.Where(u => u.Id == l.ReportedByUserId).Select(u => u.DisplayName).FirstOrDefault(), l.StatusCode, l.InquiryOrderedAt, l.ClosedAt, l.Circumstances, l.Findings))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<CondemnationReportRow>> GetCondemnationRowsAsync(DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken) =>
+        await db.Condemnations.AsNoTracking()
+            .Where(c => c.ProposedAt >= fromUtc && c.ProposedAt < toUtc)
+            .OrderBy(c => c.ProposedAt)
+            .Select(c => new CondemnationReportRow(
+                c.Id, c.CondemnationNumber, c.SerializedItemId, c.ProposedAt,
+                db.Users.Where(u => u.Id == c.ProposedByUserId).Select(u => u.DisplayName).FirstOrDefault(), c.StatusCode, c.DecidedAt, c.Reason))
             .ToListAsync(cancellationToken).ConfigureAwait(false);
 
     public async Task<IReadOnlyList<DispatchReceiptRow>> GetDispatchReceiptsAsync(CancellationToken cancellationToken) =>

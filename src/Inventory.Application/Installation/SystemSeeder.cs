@@ -32,8 +32,20 @@ public sealed class SystemSeeder(
         (SettingKeys.BackdateMaxDays, "7", SettingValueTypes.Integer, "Maximum days an entry may be back-dated (PD-11)"),
         (SettingKeys.PeriodLength, SettingKeys.PeriodLengthSeed, SettingValueTypes.Enum, "Length of accounting periods (PD-14)"),
         (SettingKeys.TimezoneOffset, SettingKeys.TimezoneOffsetSeed, SettingValueTypes.String, "Fixed offset for local dates (no daylight saving)"),
-        (SettingKeys.ParadeStateAsOnTime, string.Empty, SettingValueTypes.Time, "Parade state as-of time HH:mm; empty = time of generation (PD-05)"),
+        (SettingKeys.ParadeStateAsOnTime, string.Empty, SettingValueTypes.Time, "Parade state as-of time, 24-hour HHmm (for example 0600) or HH:mm; empty = time of generation (PD-05)"),
         (SettingKeys.BlockIssueToFlagged, "false", SettingValueTypes.Boolean, "Block issues to persons with an open flag (PD-07)"),
+        (SettingKeys.RequireReferences, "true", SettingValueTypes.Boolean, "Receipts, issues, returns, transfers and adjustments need an authority and a voucher reference (Kote SOP §4.2)"),
+        (SettingKeys.RequireAcknowledgement, "true", SettingValueTypes.Boolean, "Receipts, issues and returns need the receiving party's acknowledgement before they are sent (Kote SOP #52, #58, #64)"),
+        (SettingKeys.SeparateAmmunitionAccount, "true", SettingValueTypes.Boolean, "Ammunition is kept in its own account: never on the same document as arms, and posted only by the ammunition custodian (Kote SOP #68)"),
+        (SettingKeys.SopOwner, "", SettingValueTypes.String, "Owner of the unit SOP (document control, Kote SOP front matter)"),
+        (SettingKeys.SopApprovedBy, "", SettingValueTypes.String, "Who approved the unit SOP"),
+        (SettingKeys.SopEffectiveDate, "", SettingValueTypes.String, "Date the SOP takes effect, yyyy-MM-dd (empty = not set)"),
+        (SettingKeys.SopReviewDate, "", SettingValueTypes.String, "Date the SOP is next reviewed, yyyy-MM-dd; the owner is reminded when it is reached (empty = not set)"),
+        (SettingKeys.SopVersion, "1.0", SettingValueTypes.String, "Version of the unit SOP"),
+        (SettingKeys.EscalateAfterDays, "3", SettingValueTypes.Integer, "Days a pending item waits before it is escalated to the quartermaster"),
+        (SettingKeys.EscalateToCoAfterDays, "7", SettingValueTypes.Integer, "Days a pending item waits before it is escalated to the commanding officer"),
+        (SettingKeys.LossInquiryDays, "3", SettingValueTypes.Integer, "Days a reported loss may wait before an inquiry is requested (flagged by the audit checks)"),
+        (SettingKeys.RequireWriteOffBasis, "true", SettingValueTypes.Boolean, "A write-off needs an approved condemnation or a closed loss report for each item (Kote SOP)"),
         (SettingKeys.ApprovalDefaultWhenNoRule, SettingKeys.ApprovalDefaultWhenNoRuleSeed, SettingValueTypes.Enum, "Approval when no rule applies (PD-02)"),
         (SettingKeys.ApprovalDefaultRoleCode, SettingKeys.ApprovalDefaultRoleCodeSeed, SettingValueTypes.String, "Approver role when no rule applies (V-18)"),
         (SettingKeys.BackupIntervalHours, "24", SettingValueTypes.Integer, "Hours between automatic backups (PD-24)"),
@@ -88,9 +100,21 @@ public sealed class SystemSeeder(
     /// <summary>Seeds everything missing; returns the number of records added.</summary>
     public async Task<int> SeedAsync(CancellationToken cancellationToken)
     {
+        // mnt.certify is new: an installation that predates it gets it on its Armourer profile once (never re-added if an administrator removes it).
+        _newPermissions.Clear();
+        foreach (var code in new[] { PermissionCatalog.MaintenanceCertify, PermissionCatalog.TrainingRecord, PermissionCatalog.PrivateArmsRecord, PermissionCatalog.AmmunitionAccount, PermissionCatalog.BoardOrder })
+        {
+            if (await identity.FindPermissionAsync(code, cancellationToken).ConfigureAwait(false) is null)
+            {
+                _newPermissions.Add(code);
+            }
+        }
+
         var added = await permissions.SeedAsync(cancellationToken).ConfigureAwait(false);
         return added + await unitOfWork.ExecuteInTransactionAsync(SeedDataAsync, cancellationToken).ConfigureAwait(false);
     }
+
+    private readonly HashSet<string> _newPermissions = new(StringComparer.Ordinal);
 
     private async Task<int> SeedDataAsync(CancellationToken ct)
     {
@@ -179,7 +203,7 @@ public sealed class SystemSeeder(
             added += 2;
         }
 
-        var actions = DocumentKinds.All.Select(DocumentKinds.ActionCode).Concat([ApprovalActions.PeriodReopen, ApprovalActions.Inspection, ApprovalActions.ReturnToService, ApprovalActions.Resolution]);
+        var actions = DocumentKinds.All.Select(DocumentKinds.ActionCode).Concat([ApprovalActions.PeriodReopen, ApprovalActions.Inspection, ApprovalActions.ReturnToService, ApprovalActions.Resolution, ApprovalActions.Condemnation, ApprovalActions.LossInquiry, ApprovalActions.PrivateArm, ApprovalActions.SopRevision]);
         foreach (var action in actions)
         {
             if (await data.ApprovalRuleExistsAsync(action, ct).ConfigureAwait(false))
@@ -214,9 +238,9 @@ public sealed class SystemSeeder(
     [
         ("BDE_AUTHORITY", "Brigade authorising officer", PortalCodes.Brigade,
             [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.DocumentPost, PermissionCatalog.ReportGenerate]),
-        ("BN_CO", "Commanding Officer", PortalCodes.BattalionCommand, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.ReportGenerate]),
+        ("BN_CO", "Commanding Officer", PortalCodes.BattalionCommand, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.ReportGenerate, PermissionCatalog.BoardOrder]),
         ("BN_2IC", "Second-in-Command", PortalCodes.BattalionCommand, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.ReportGenerate]),
-        ("BN_ADJUTANT", "Adjutant", PortalCodes.BattalionCommand, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView]),
+        ("BN_ADJUTANT", "Adjutant", PortalCodes.Adjutant, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView]),
         ("BN_SUB_MAJOR", "Subedar Major", PortalCodes.BattalionCommand, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView]),
         ("QUARTERMASTER", "Quartermaster", PortalCodes.Quartermaster,
             [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.DocumentPost, PermissionCatalog.AssignmentManage,
@@ -225,11 +249,28 @@ public sealed class SystemSeeder(
         ("KOTE_JCO", "Battalion JCO (Kote)", PortalCodes.KoteOperations, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.ReconciliationRecord]),
         ("KOTE_NCO", "Battalion NCO (Kote)", PortalCodes.KoteOperations,
             [PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.AssignmentManage, PermissionCatalog.PersonnelManage]),
-        ("ARMOURER", "Armourer", PortalCodes.Armourer, [PermissionCatalog.StockView, PermissionCatalog.MaintenanceRecord]),
+        ("ARMOURER", "Armourer", PortalCodes.Armourer, [PermissionCatalog.StockView, PermissionCatalog.MaintenanceRecord, PermissionCatalog.MaintenanceCertify, PermissionCatalog.TrainingRecord]),
         ("COY_COMMANDER", "Company Commander", PortalCodes.Company, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView]),
         ("COY_JCO", "Company JCO", PortalCodes.Company, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView]),
         ("COY_NCO", "Company NCO", PortalCodes.Company,
             [PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.AssignmentManage, PermissionCatalog.DemandRaise, PermissionCatalog.PersonnelManage]),
+
+        // Kote SOP appointments added by the SOP gap-fill (§2). Each is its own role; the supervisory duty roles can view and report but
+        // never hold a posting or accounting permission (REQ-03-07). Permissions grow with the portals built for them.
+        ("TECH_AUTHORITY", "Technical authority / repair agency", PortalCodes.Armourer, [PermissionCatalog.StockView, PermissionCatalog.MaintenanceRecord, PermissionCatalog.MaintenanceCertify]),
+        ("BOARD_OFFICER", "Board / inspecting officer", PortalCodes.InspectionAudit,
+            [PermissionCatalog.StockView, PermissionCatalog.ReconciliationRecord, PermissionCatalog.AuditView, PermissionCatalog.ReportGenerate]),
+        ("COY_2IC", "Company Second-in-Command", PortalCodes.Company, [PermissionCatalog.StockView, PermissionCatalog.ReconciliationRecord]),
+        ("ORDERLY_OFFICER", "Orderly Officer", PortalCodes.InspectionAudit, [PermissionCatalog.StockView, PermissionCatalog.AuditView]),
+        ("TRAINING_OFFICER", "Training officer", PortalCodes.Ammunition, [PermissionCatalog.StockView, PermissionCatalog.DemandRaise, PermissionCatalog.ReportGenerate, PermissionCatalog.TrainingRecord]),
+        ("DUTY_JCO", "Duty JCO", PortalCodes.InspectionAudit, [PermissionCatalog.StockView, PermissionCatalog.AuditView]),
+        ("DUTY_NCO", "Duty NCO", PortalCodes.InspectionAudit, [PermissionCatalog.StockView]),
+        ("AMMO_CUSTODIAN", "Ammunition custodian", PortalCodes.Ammunition,
+            [PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.ReconciliationRecord, PermissionCatalog.TrainingRecord, PermissionCatalog.AmmunitionAccount]),
+        ("PRIVATE_ARMS_CUSTODIAN", "Private arms custodian", PortalCodes.PrivateArms, [PermissionCatalog.StockView, PermissionCatalog.PrivateArmsRecord]),
+        ("STOREMAN", "Storeman / QM staff", PortalCodes.Quartermaster, [PermissionCatalog.StockView, PermissionCatalog.DocumentCreate]),
+        ("SUBUNIT_HAVILDAR", "Sub-unit Havildar", PortalCodes.Company, [PermissionCatalog.StockView, PermissionCatalog.DemandRaise]),
+        ("SOLDIER", "Individual soldier", PortalCodes.Soldier, []),
     ];
 
     /// <summary>Provisional demand chain from the client brief (pending unit confirmation: Brigade position, Adjutant document).</summary>
@@ -253,6 +294,13 @@ public sealed class SystemSeeder(
             if (await data.FindRoleByCodeAsync(code, ct).ConfigureAwait(false) is { } existing)
             {
                 roleIds[code] = existing.Id;
+                foreach (var fresh in codes.Where(_newPermissions.Contains))
+                {
+                    var granted = await identity.FindPermissionAsync(fresh, ct).ConfigureAwait(false);
+                    identity.Add(new RolePermission { RoleId = existing.Id, PermissionId = granted!.Id });
+                    added++;
+                }
+
                 continue;
             }
 

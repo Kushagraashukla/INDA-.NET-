@@ -146,6 +146,10 @@ public static class ApprovalActions
     public const string Inspection = "MNT.INSPECTION";
     public const string ReturnToService = "MNT.RETURN_TO_SERVICE";
     public const string Resolution = "REC.RESOLUTION";
+    public const string Condemnation = "MNT.CONDEMNATION";
+    public const string LossInquiry = "REC.LOSS_INQUIRY";
+    public const string PrivateArm = "REC.PRIVATE_ARM";
+    public const string SopRevision = "REC.SOP_REVISION";
     public const string Demand = "DMD.DEMAND";
     public const string Registration = "PER.REGISTRATION";
 }
@@ -156,6 +160,10 @@ public static class ApprovalSubjects
     public const string Document = "trx_document";
     public const string Inspection = "mnt_inspection";
     public const string MaintenanceCase = "mnt_case";
+    public const string Condemnation = "mnt_condemnation";
+    public const string LossReport = "rec_loss_report";
+    public const string PrivateArm = "rec_private_arm";
+    public const string ControlledDocument = "rec_controlled_document";
     public const string Discrepancy = "rec_discrepancy";
     public const string Demand = "dmd_demand";
     public const string Person = "per_person";

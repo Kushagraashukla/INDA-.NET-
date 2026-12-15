@@ -186,6 +186,27 @@ public sealed partial class MaintenanceViewModel(PageContext context) : PageView
     }
 
     [RelayCommand]
+    private async Task ProposeCondemnationAsync(CancellationToken ct)
+    {
+        if (SelectedCase is not { Status: "CLOSED_NOT_RECTIFIABLE" } c)
+        {
+            return;
+        }
+
+        var reason = await Dialogs.PromptAsync(new PromptRequest(L["Maintenance.Condemn.Title"], L.Format("Maintenance.Condemn.Message", c.Equipment), L["Maintenance.Condemn.Label"],
+            L["Maintenance.Condemn.Confirm"], IsDestructive: true));
+        if (reason is null)
+        {
+            return;
+        }
+
+        if (await RunActionAsync(() => Api.ProposeCondemnationAsync(c.SerializedItemId, reason, ct)))
+        {
+            Announce(UserMessage.Success(L.Format("Maintenance.Condemn.Done", c.Equipment), L["Workflow.Done.Waiting.Detail"]), L.Format("Maintenance.Condemn.Done", c.Equipment), c.Number);
+        }
+    }
+
+    [RelayCommand]
     private async Task CloseNotRepairableAsync(CancellationToken ct)
     {
         if (SelectedCase is not { IsOpen: true } c)

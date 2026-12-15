@@ -13,6 +13,7 @@ internal sealed class ItemTypeConfiguration : IEntityTypeConfiguration<ItemType>
         builder.ToTable("inv_item_type");
         builder.HasGuidPrimaryKey(e => e.Id);
         builder.Ignore(e => e.IsSerialized);
+        builder.Ignore(e => e.IsAmmunition);
 
         builder.Property(e => e.CategoryId).HasTextColumn("category_id");
         builder.Property(e => e.ItemCode).HasTextColumn("item_code").UseCollation(SchemaConventions.CaseInsensitiveCollation);

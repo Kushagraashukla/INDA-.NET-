@@ -50,7 +50,7 @@ public sealed class ReferenceData(InventoryApi api, UserSession session)
             ? LoadAllAsync((q, c) => api.StoresAsync(q, c), new ListQuery(Take: 200, UnitId: u, Sort: "storeCode"), ct)
             : Task.FromResult<IReadOnlyList<StoreListItem>>([]);
         var peopleTask = unitId is { } p && session.Can(Capability.PersonnelView)
-            ? LoadAllAsync((q, c) => api.PersonnelAsync(q, c), new ListQuery(Take: 200, UnitId: p, Sort: "fullName"), ct)
+            ? LoadPeopleAsync(p, ct)
             : Task.FromResult<IReadOnlyList<PersonListItem>>([]);
         var appointmentsTask = unitId is { } a && session.Can(Capability.PersonnelView)
             ? LoadAllAsync((q, c) => api.AppointmentsAsync(q, c), new ListQuery(Take: 200, UnitId: a, Sort: "title"), ct)
@@ -162,6 +162,19 @@ public sealed class ReferenceData(InventoryApi api, UserSession session)
 
     /// <summary>Short, recognizable form of an identifier when no name can be read.</summary>
     public static string Short(Guid id) => "#" + id.ToString("N")[..8].ToUpperInvariant();
+
+    /// <summary>People of the working unit and of the units below it, so a soldier of a company is named (not shown as a reference) when the battalion is open.</summary>
+    private async Task<IReadOnlyList<PersonListItem>> LoadPeopleAsync(Guid unitId, CancellationToken ct)
+    {
+        var scope = new List<Guid> { unitId };
+        for (var i = 0; i < scope.Count; i++)
+        {
+            scope.AddRange(session.Units.Where(u => u.ParentUnitId == scope[i] && !scope.Contains(u.Id)).Select(u => u.Id));
+        }
+
+        var lists = await Task.WhenAll(scope.Select(u => LoadAllAsync((q, c) => api.PersonnelAsync(q, c), new ListQuery(Take: 200, UnitId: u, Sort: "fullName"), ct)));
+        return lists.SelectMany(l => l).GroupBy(x => x.Id).Select(g => g.First()).ToList();
+    }
 
     private static async Task<IReadOnlyList<T>> LoadAllAsync<T>(Func<ListQuery, CancellationToken, Task<Page<T>>> fetch, ListQuery first, CancellationToken ct)
     {

@@ -46,6 +46,9 @@ public sealed class ItemType
 
     public bool IsSerialized => TrackingModeCode == TrackingModes.Serialized;
 
+    /// <summary>Ammunition (administrative accounting only): lot-tracked, consumable, counted by quantity. It has its own account and is never mixed with arms (Kote SOP #68, #178).</summary>
+    public bool IsAmmunition => IsLotTracked && IsConsumable && !IsSerialized;
+
     /// <summary>
     /// Violations of the T25 checks: serialized items are neither lot-tracked nor consumable,
     /// and case return applies only to consumables.

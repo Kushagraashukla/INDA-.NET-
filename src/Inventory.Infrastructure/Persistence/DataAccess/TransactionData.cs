@@ -10,6 +10,30 @@ internal sealed class TransactionData(InventoryDbContext db) : ITransactionData
     public Task<TransactionDocument?> FindDocumentAsync(Guid id, CancellationToken cancellationToken) =>
         db.Documents.FirstOrDefaultAsync(d => d.Id == id, cancellationToken);
 
+    public Task<DocumentAcknowledgement?> FindAcknowledgementAsync(Guid documentId, CancellationToken cancellationToken) =>
+        db.DocumentAcknowledgements.AsNoTracking().FirstOrDefaultAsync(a => a.DocumentId == documentId, cancellationToken);
+
+    public Task<DocumentClosure?> FindClosureAsync(Guid documentId, CancellationToken cancellationToken) =>
+        db.DocumentClosures.FirstOrDefaultAsync(c => c.DocumentId == documentId, cancellationToken);
+
+    public Task<bool> IsUnderReviewAsync(Guid documentId, CancellationToken cancellationToken) =>
+        (from d in db.Discrepancies.AsNoTracking()
+         join l in db.DocumentLines.AsNoTracking() on d.SourceDocumentLineId equals l.Id
+         where l.DocumentId == documentId
+               && d.StatusCode != Domain.Modules.Reconciliation.DiscrepancyStatuses.Resolved && d.StatusCode != Domain.Modules.Reconciliation.DiscrepancyStatuses.Cancelled
+         select d.Id).AnyAsync(cancellationToken);
+
+    public async Task<bool> HasWriteOffBasisAsync(Guid itemTypeId, Guid? serializedItemId, Guid unitId, CancellationToken cancellationToken)
+    {
+        if (serializedItemId is { } serial)
+        {
+            return await db.Condemnations.AsNoTracking().AnyAsync(c => c.SerializedItemId == serial && c.StatusCode == Domain.Modules.Maintenance.CondemnationStatuses.Approved, cancellationToken).ConfigureAwait(false)
+                || await db.LossReports.AsNoTracking().AnyAsync(l => l.SerializedItemId == serial && l.StatusCode == Domain.Modules.Reconciliation.LossStatuses.Closed, cancellationToken).ConfigureAwait(false);
+        }
+
+        return await db.LossReports.AsNoTracking().AnyAsync(l => l.ItemTypeId == itemTypeId && l.UnitId == unitId && l.StatusCode == Domain.Modules.Reconciliation.LossStatuses.Closed, cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task<IReadOnlyList<DocumentLine>> GetLinesAsync(Guid documentId, CancellationToken cancellationToken) =>
         await db.DocumentLines.Where(l => l.DocumentId == documentId).OrderBy(l => l.LineNo).ToListAsync(cancellationToken).ConfigureAwait(false);
 

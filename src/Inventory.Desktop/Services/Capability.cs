@@ -34,6 +34,18 @@ public enum Capability
     /// <summary><c>rec.record</c> on the working unit (stock checks, notes, resolutions).</summary>
     ReconciliationRecord,
 
+    /// <summary><c>pvt.record</c> on the working unit (register private arms, record deposits and withdrawals).</summary>
+    PrivateArmsRecord,
+
+    /// <summary><c>mnt.manage</c> installation-wide (inspection types and checklists).</summary>
+    MaintenanceManage,
+
+    /// <summary><c>rec.board.order</c> on the working unit (the Commanding Officer orders boards).</summary>
+    BoardOrder,
+
+    /// <summary><c>trn.record</c> on the working unit (training firings).</summary>
+    TrainingRecord,
+
     /// <summary><c>rpt.generate</c> on the working unit.</summary>
     Reports,
 
@@ -66,4 +78,7 @@ public enum Capability
 
     /// <summary><c>dmd.raise</c> on the working unit (raise and correct demands).</summary>
     DemandRaise,
+
+    /// <summary>The account is linked to a person record (a soldier sees their own items on charge).</summary>
+    OwnCharge,
 }

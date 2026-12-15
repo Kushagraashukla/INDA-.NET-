@@ -39,6 +39,10 @@ public sealed class CapabilityProbe(InventoryApi api)
         Add(Capability.MaintenanceRecord, On("mnt.record"));
         Add(Capability.ReconciliationView, On("rec.record") || On("inv.stock.view"));
         Add(Capability.ReconciliationRecord, On("rec.record"));
+        Add(Capability.PrivateArmsRecord, On("pvt.record"));
+        Add(Capability.MaintenanceManage, Wide("mnt.manage"));
+        Add(Capability.BoardOrder, On("rec.board.order"));
+        Add(Capability.TrainingRecord, On("trn.record"));
         Add(Capability.Reports, On("rpt.generate"));
         Add(Capability.PeriodManage, On("trx.period.manage"));
         Add(Capability.CatalogueManage, Wide("inv.catalogue.manage"));
@@ -50,6 +54,7 @@ public sealed class CapabilityProbe(InventoryApi api)
         Add(Capability.AuditView, Wide("aud.view"));
         Add(Capability.BackupRestore, Wide("adm.backup.restore"));
         Add(Capability.DemandRaise, On("dmd.raise"));
+        Add(Capability.OwnCharge, profile.PersonId is not null);
         return result;
     }
 

@@ -301,6 +301,7 @@
               <ComboBox DockPanel.Dock="Left" Width="220" ItemsSource="{Binding CaseStatuses}" SelectedValue="{Binding CaseStatus}" DisplayMemberPath="Label" SelectedValuePath="Code"
                         AutomationProperties.Name="{l:T Filter.Status}" />
               <TextBlock DockPanel.Dock="Left" Text="{Binding CaseSummary}" Style="{StaticResource Text.Secondary}" VerticalAlignment="Center" Margin="12,0,0,0" />
+              <Button DockPanel.Dock="Right" Style="{StaticResource Button.DangerOutline}" Command="{Binding ProposeCondemnationCommand}" Content="{l:T Maintenance.Condemn}" Margin="8,0,0,0" />
               <Button DockPanel.Dock="Right" Style="{StaticResource Button.DangerOutline}" Command="{Binding CloseNotRepairableCommand}" Content="{l:T Maintenance.NotRepairable}" Margin="8,0,0,0" />
               <Button DockPanel.Dock="Right" Style="{StaticResource Button.Primary}" Command="{Binding ReturnToServiceCommand}" Content="{l:T Maintenance.BackInService}" Margin="8,0,0,0" />
               <Button DockPanel.Dock="Right" Style="{StaticResource Button.Secondary}" Command="{Binding AddCaseNoteCommand}" Content="{l:T Maintenance.AddNote}" />
@@ -404,5 +405,454 @@
         </StackPanel>
       </StackPanel>
     </ScrollViewer>
+  </DataTemplate>
+
+  <!-- ============================== Report loss or damage ============================== -->
+  <DataTemplate DataType="{x:Type p:ReportLossViewModel}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+      <StackPanel MaxWidth="980" HorizontalAlignment="Left" Margin="0,0,8,8">
+        <c:MessageBar Message="{Binding ActionMessage}" />
+        <StackPanel Visibility="{Binding IsDone, Converter={StaticResource BoolToCollapsed}}">
+          <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
+            <StackPanel>
+              <TextBlock Text="{l:T Loss.Section.Which}" Style="{StaticResource Text.Overline}" Margin="0,0,0,12" />
+              <c:FormField Label="{l:T Loss.Field.Equipment}" Hint="{l:T Loss.Field.Equipment.Hint}" IsRequired="True" Error="{Binding EquipmentError}">
+                <StackPanel>
+                  <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Tag="{l:T Loss.Search}" Margin="0,0,0,8" AutomationProperties.Name="{l:T Loss.Search}" />
+                  <Border BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="4">
+                    <c:StatePanel State="{Binding State}" Error="{Binding LoadError}" RetryCommand="{Binding RefreshCommand}">
+                      <ListBox Style="{StaticResource List.Plain}" ItemsSource="{Binding Equipment}" SelectedItem="{Binding SelectedEquipment}" MaxHeight="240"
+                               AutomationProperties.Name="{l:T Loss.Field.Equipment}">
+                        <ListBox.ItemTemplate>
+                          <DataTemplate>
+                            <DockPanel Margin="13,8,16,8">
+                              <c:StatusBadge DockPanel.Dock="Right" Status="{Binding Presence}" />
+                              <StackPanel>
+                                <TextBlock Text="{Binding Display}" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding Store}" Style="{StaticResource Text.Caption}" />
+                              </StackPanel>
+                            </DockPanel>
+                          </DataTemplate>
+                        </ListBox.ItemTemplate>
+                      </ListBox>
+                    </c:StatePanel>
+                  </Border>
+                </StackPanel>
+              </c:FormField>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
+            <StackPanel>
+              <TextBlock Text="{l:T Loss.Section.What}" Style="{StaticResource Text.Overline}" Margin="0,0,0,12" />
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <c:FormField Label="{l:T Loss.Field.Kind}" IsRequired="True" Margin="0,0,16,0">
+                  <ComboBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}" DisplayMemberPath="Label" AutomationProperties.Name="{l:T Loss.Field.Kind}" />
+                </c:FormField>
+                <c:FormField Grid.Column="1" Label="{l:T Loss.Field.When}" IsRequired="True" Margin="0">
+                  <DatePicker SelectedDate="{Binding DiscoveredDate}" AutomationProperties.Name="{l:T Loss.Field.When}" />
+                </c:FormField>
+              </Grid>
+              <c:FormField Label="{l:T Loss.Field.Circumstances}" Hint="{l:T Loss.Field.Circumstances.Hint}" IsRequired="True" Error="{Binding CircumstancesError}">
+                <TextBox Style="{StaticResource TextBox.Multiline}" Text="{Binding Circumstances, UpdateSourceTrigger=PropertyChanged}" MaxLength="1000"
+                         AutomationProperties.Name="{l:T Loss.Field.Circumstances}" />
+              </c:FormField>
+            </StackPanel>
+          </Border>
+          <Button Style="{StaticResource Button.Primary.Large}" HorizontalAlignment="Left" Command="{Binding SubmitCommand}" Content="{l:T Loss.Submit}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Visibility="{Binding IsDone, Converter={StaticResource BoolToVisible}}">
+          <Button Style="{StaticResource Button.Primary}" Command="{Binding ReportAnotherCommand}" Content="{l:T Loss.Another}" />
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </DataTemplate>
+
+  <!-- ============================== Register a private arm ============================== -->
+  <DataTemplate DataType="{x:Type p:RegisterPrivateArmViewModel}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+      <StackPanel MaxWidth="980" HorizontalAlignment="Left" Margin="0,0,8,8">
+        <c:MessageBar Message="{Binding ActionMessage}" />
+        <StackPanel Visibility="{Binding IsDone, Converter={StaticResource BoolToCollapsed}}">
+          <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
+            <StackPanel>
+              <c:FormField Label="{l:T PrivateArm.Field.Owner}" IsRequired="True" Error="{Binding OwnerError}">
+                <ComboBox ItemsSource="{Binding People}" SelectedItem="{Binding Owner}" DisplayMemberPath="FullName" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T PrivateArm.Field.Owner}" />
+              </c:FormField>
+              <c:FormField Label="{l:T PrivateArm.Field.Description}" Hint="{l:T PrivateArm.Field.Description.Hint}" IsRequired="True" Error="{Binding DescriptionError}">
+                <TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" MaxLength="300" AutomationProperties.Name="{l:T PrivateArm.Field.Description}" />
+              </c:FormField>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <c:FormField Label="{l:T PrivateArm.Field.Serial}" IsRequired="True" Error="{Binding SerialError}" Margin="0,0,16,0">
+                  <TextBox Text="{Binding SerialNumber, UpdateSourceTrigger=PropertyChanged}" MaxLength="80" AutomationProperties.Name="{l:T PrivateArm.Field.Serial}" />
+                </c:FormField>
+                <c:FormField Grid.Column="1" Label="{l:T PrivateArm.Field.Licence}" IsRequired="True" Error="{Binding LicenceError}" Margin="0">
+                  <TextBox Text="{Binding LicenceReference, UpdateSourceTrigger=PropertyChanged}" MaxLength="120" AutomationProperties.Name="{l:T PrivateArm.Field.Licence}" />
+                </c:FormField>
+              </Grid>
+            </StackPanel>
+          </Border>
+          <Button Style="{StaticResource Button.Primary.Large}" HorizontalAlignment="Left" Command="{Binding SubmitCommand}" Content="{l:T PrivateArm.Submit}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Visibility="{Binding IsDone, Converter={StaticResource BoolToVisible}}">
+          <Button Style="{StaticResource Button.Primary}" Command="{Binding RegisterAnotherCommand}" Content="{l:T PrivateArm.Another}" />
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </DataTemplate>
+
+  <!-- ============================== Plan a training firing ============================== -->
+  <DataTemplate DataType="{x:Type p:StartFiringViewModel}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+      <StackPanel MaxWidth="980" HorizontalAlignment="Left" Margin="0,0,8,8">
+        <c:MessageBar Message="{Binding ActionMessage}" />
+        <StackPanel Visibility="{Binding IsDone, Converter={StaticResource BoolToCollapsed}}">
+          <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
+            <StackPanel>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <c:FormField Label="{l:T Firing.Field.Date}" IsRequired="True" Margin="0,0,16,0">
+                  <DatePicker SelectedDate="{Binding TrainingDate}" AutomationProperties.Name="{l:T Firing.Field.Date}" />
+                </c:FormField>
+                <c:FormField Grid.Column="1" Label="{l:T Firing.Field.Order}" Hint="{l:T Firing.Field.Order.Hint}" IsRequired="True" Error="{Binding OrderError}" Margin="0">
+                  <TextBox Text="{Binding OrderReference, UpdateSourceTrigger=PropertyChanged}" MaxLength="120" AutomationProperties.Name="{l:T Firing.Field.Order}" />
+                </c:FormField>
+              </Grid>
+              <c:FormField Label="{l:T Firing.Field.Purpose}" IsRequired="True" Error="{Binding PurposeError}">
+                <TextBox Style="{StaticResource TextBox.Multiline}" Text="{Binding Purpose, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Firing.Field.Purpose}" />
+              </c:FormField>
+            </StackPanel>
+          </Border>
+          <Button Style="{StaticResource Button.Primary.Large}" HorizontalAlignment="Left" Command="{Binding SubmitCommand}" Content="{l:T Firing.Submit}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Visibility="{Binding IsDone, Converter={StaticResource BoolToVisible}}">
+          <Button Style="{StaticResource Button.Primary}" Command="{Binding StartAnotherCommand}" Content="{l:T Firing.Another}" />
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </DataTemplate>
+
+  <!-- ============================== Propose a document or revision ============================== -->
+  <DataTemplate DataType="{x:Type p:ProposeDocumentViewModel}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+      <StackPanel MaxWidth="980" HorizontalAlignment="Left" Margin="0,0,8,8">
+        <c:MessageBar Message="{Binding ActionMessage}" />
+        <StackPanel Visibility="{Binding IsDone, Converter={StaticResource BoolToCollapsed}}">
+          <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
+            <StackPanel>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <c:FormField Label="{l:T Document.Field.Code}" Hint="{l:T Document.Field.Code.Hint}" IsRequired="True" Error="{Binding CodeError}" Margin="0,0,16,0">
+                  <TextBox Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}" MaxLength="60" AutomationProperties.Name="{l:T Document.Field.Code}" />
+                </c:FormField>
+                <c:FormField Grid.Column="1" Label="{l:T Document.Field.Category}" IsRequired="True" Margin="0">
+                  <ComboBox ItemsSource="{Binding Categories}" SelectedItem="{Binding Category}" DisplayMemberPath="Label" AutomationProperties.Name="{l:T Document.Field.Category}" />
+                </c:FormField>
+              </Grid>
+              <c:FormField Label="{l:T Document.Field.Title}" IsRequired="True" Error="{Binding TitleError}">
+                <TextBox Text="{Binding DocumentTitle, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" AutomationProperties.Name="{l:T Document.Field.Title}" />
+              </c:FormField>
+              <c:FormField Label="{l:T Document.Field.Summary}" IsRequired="True" Error="{Binding SummaryError}">
+                <TextBox Style="{StaticResource TextBox.Multiline}" Text="{Binding Summary, UpdateSourceTrigger=PropertyChanged}" MaxLength="1000" AutomationProperties.Name="{l:T Document.Field.Summary}" />
+              </c:FormField>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <c:FormField Label="{l:T Document.Field.Issued}" IsRequired="True" Margin="0,0,16,0">
+                  <DatePicker SelectedDate="{Binding IssuedOn}" AutomationProperties.Name="{l:T Document.Field.Issued}" />
+                </c:FormField>
+                <c:FormField Grid.Column="1" Label="{l:T Document.Field.Review}" Margin="0">
+                  <DatePicker SelectedDate="{Binding ReviewDueOn}" AutomationProperties.Name="{l:T Document.Field.Review}" />
+                </c:FormField>
+              </Grid>
+            </StackPanel>
+          </Border>
+          <Button Style="{StaticResource Button.Primary.Large}" HorizontalAlignment="Left" Command="{Binding SubmitCommand}" Content="{l:T Document.Submit}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Visibility="{Binding IsDone, Converter={StaticResource BoolToVisible}}">
+          <Button Style="{StaticResource Button.Primary}" Command="{Binding ProposeAnotherCommand}" Content="{l:T Document.Another}" />
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </DataTemplate>
+
+  <!-- ============================== Private arms and handovers ============================== -->
+  <DataTemplate DataType="{x:Type p:PrivateArmsViewModel}">
+    <DockPanel>
+      <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="0,0,0,10">
+        <Button DockPanel.Dock="Right" Style="{StaticResource Button.Primary}" Command="{Binding RegisterCommand}" Content="{l:T Nav.RegisterPrivateArm}" Margin="8,0,0,0" />
+        <Button DockPanel.Dock="Right" Style="{StaticResource Button.Secondary}" Command="{Binding WithdrawCommand}" Content="{l:T PrivateArm.Withdraw}" Margin="8,0,0,0" />
+        <Button DockPanel.Dock="Right" Style="{StaticResource Button.Secondary}" Command="{Binding DepositCommand}" Content="{l:T PrivateArm.Deposit}" />
+      </DockPanel>
+      <c:MessageBar DockPanel.Dock="Top" Message="{Binding ActionMessage}" />
+      <c:StatePanel State="{Binding State}" Error="{Binding LoadError}" RetryCommand="{Binding RefreshCommand}">
+        <Border Style="{StaticResource Panel.Flush}">
+          <DataGrid ItemsSource="{Binding Arms}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{l:T Nav.PrivateArms}">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Number}" Width="150" FontFamily="{DynamicResource Font.Mono}" />
+              <DataGridTextColumn Header="{l:T Column.Owner}" Binding="{Binding Owner}" Width="2*" />
+              <DataGridTextColumn Header="{l:T Column.Description}" Binding="{Binding Description}" Width="2*" />
+              <DataGridTextColumn Header="{l:T Column.Serial}" Binding="{Binding Serial}" Width="*" FontFamily="{DynamicResource Font.Mono}" />
+              <DataGridTemplateColumn Header="{l:T Column.Status}" Width="160" CellTemplate="{StaticResource StatusCell2}" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </Border>
+      </c:StatePanel>
+    </DockPanel>
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type p:HandoversViewModel}">
+    <DockPanel>
+      <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="0,0,0,10">
+        <Button DockPanel.Dock="Right" Style="{StaticResource Button.Secondary}" Command="{Binding DisputeCommand}" Content="{l:T Handover.Dispute}" Margin="8,0,0,0" />
+        <Button DockPanel.Dock="Right" Style="{StaticResource Button.Primary}" Command="{Binding AcceptCommand}" Content="{l:T Handover.Accept}" />
+      </DockPanel>
+      <c:MessageBar DockPanel.Dock="Top" Message="{Binding ActionMessage}" />
+      <Border DockPanel.Dock="Bottom" Style="{StaticResource Panel}" Margin="0,10,0,0">
+        <DockPanel LastChildFill="True">
+          <Button DockPanel.Dock="Right" Style="{StaticResource Button.Secondary}" Margin="12,0,0,0" VerticalAlignment="Bottom" Command="{Binding LinkCountCommand}" Content="{l:T Handover.Link}" />
+          <c:FormField Label="{l:T Handover.Pick.Count}" Margin="0">
+            <ComboBox ItemsSource="{Binding Verifications}" SelectedItem="{Binding Verification}" DisplayMemberPath="Label" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Handover.Pick.Count}" />
+          </c:FormField>
+        </DockPanel>
+      </Border>
+      <c:StatePanel State="{Binding State}" Error="{Binding LoadError}" RetryCommand="{Binding RefreshCommand}">
+        <Border Style="{StaticResource Panel.Flush}">
+          <DataGrid ItemsSource="{Binding Handovers}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{l:T Nav.Handovers}">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Number}" Width="150" FontFamily="{DynamicResource Font.Mono}" />
+              <DataGridTextColumn Header="{l:T Column.Appointment}" Binding="{Binding Appointment}" Width="2*" />
+              <DataGridTextColumn Header="{l:T Column.Outgoing}" Binding="{Binding Outgoing}" Width="*" />
+              <DataGridTextColumn Header="{l:T Column.Incoming}" Binding="{Binding Incoming}" Width="*" />
+              <DataGridTextColumn Header="{l:T Column.Started}" Binding="{Binding InitiatedAt, Converter={StaticResource LocalTime}, ConverterParameter=date}" Width="110" />
+              <DataGridTemplateColumn Header="{l:T Column.Status}" Width="160" CellTemplate="{StaticResource StatusCell2}" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </Border>
+      </c:StatePanel>
+    </DockPanel>
+  </DataTemplate>
+
+  <!-- ============================== Monthly review action ============================== -->
+  <DataTemplate DataType="{x:Type p:RecordReviewActionViewModel}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+      <StackPanel MaxWidth="980" HorizontalAlignment="Left" Margin="0,0,8,8">
+        <c:MessageBar Message="{Binding ActionMessage}" />
+        <StackPanel Visibility="{Binding IsDone, Converter={StaticResource BoolToCollapsed}}">
+          <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
+            <StackPanel>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <c:FormField Label="{l:T Review.Field.Month}" Hint="{l:T Review.Field.Month.Hint}" IsRequired="True" Error="{Binding MonthError}" Margin="0,0,16,0">
+                  <TextBox Text="{Binding ReviewMonth, UpdateSourceTrigger=PropertyChanged}" MaxLength="7" AutomationProperties.Name="{l:T Review.Field.Month}" />
+                </c:FormField>
+                <c:FormField Grid.Column="1" Label="{l:T Review.Field.Target}" IsRequired="True" Error="{Binding TargetError}" Margin="0">
+                  <DatePicker SelectedDate="{Binding TargetDate}" AutomationProperties.Name="{l:T Review.Field.Target}" />
+                </c:FormField>
+              </Grid>
+              <c:FormField Label="{l:T Review.Field.Decision}" IsRequired="True" Error="{Binding DecisionError}">
+                <TextBox Style="{StaticResource TextBox.Multiline}" Text="{Binding Decision, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Review.Field.Decision}" />
+              </c:FormField>
+              <c:FormField Label="{l:T Review.Field.Owner}" IsRequired="True" Error="{Binding OwnerError}">
+                <ComboBox ItemsSource="{Binding People}" SelectedItem="{Binding Owner}" DisplayMemberPath="FullName" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Review.Field.Owner}" />
+              </c:FormField>
+            </StackPanel>
+          </Border>
+          <Button Style="{StaticResource Button.Primary.Large}" HorizontalAlignment="Left" Command="{Binding SubmitCommand}" Content="{l:T Review.Submit}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Visibility="{Binding IsDone, Converter={StaticResource BoolToVisible}}">
+          <Button Style="{StaticResource Button.Primary}" Command="{Binding RecordAnotherCommand}" Content="{l:T Review.Another}" />
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </DataTemplate>
+
+  <!-- ============================== Inspection observation (Annex C) ============================== -->
+  <DataTemplate DataType="{x:Type p:RecordObservationViewModel}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+      <StackPanel MaxWidth="980" HorizontalAlignment="Left" Margin="0,0,8,8">
+        <c:MessageBar Message="{Binding ActionMessage}" />
+        <StackPanel Visibility="{Binding IsDone, Converter={StaticResource BoolToCollapsed}}">
+          <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
+            <StackPanel>
+              <c:FormField Label="{l:T Observation.Field.Observation}" IsRequired="True" Error="{Binding ObservationError}">
+                <TextBox Style="{StaticResource TextBox.Multiline}" Text="{Binding Observation, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Observation.Field.Observation}" />
+              </c:FormField>
+              <c:FormField Label="{l:T Observation.Field.Risk}" IsRequired="True" Error="{Binding RiskError}">
+                <TextBox Style="{StaticResource TextBox.Multiline}" Text="{Binding Risk, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Observation.Field.Risk}" />
+              </c:FormField>
+              <c:FormField Label="{l:T Observation.Field.Action}" IsRequired="True" Error="{Binding ActionError}">
+                <TextBox Style="{StaticResource TextBox.Multiline}" Text="{Binding CorrectiveAction, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Observation.Field.Action}" />
+              </c:FormField>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <c:FormField Label="{l:T Observation.Field.Owner}" IsRequired="True" Error="{Binding OwnerError}" Margin="0,0,16,0">
+                  <ComboBox ItemsSource="{Binding People}" SelectedItem="{Binding Owner}" DisplayMemberPath="FullName" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Observation.Field.Owner}" />
+                </c:FormField>
+                <c:FormField Grid.Column="1" Label="{l:T Observation.Field.Due}" IsRequired="True" Error="{Binding DueError}" Margin="0">
+                  <DatePicker SelectedDate="{Binding DueDate}" AutomationProperties.Name="{l:T Observation.Field.Due}" />
+                </c:FormField>
+              </Grid>
+            </StackPanel>
+          </Border>
+          <Button Style="{StaticResource Button.Primary.Large}" HorizontalAlignment="Left" Command="{Binding SubmitCommand}" Content="{l:T Observation.Submit}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Visibility="{Binding IsDone, Converter={StaticResource BoolToVisible}}">
+          <Button Style="{StaticResource Button.Primary}" Command="{Binding RecordAnotherCommand}" Content="{l:T Observation.Another}" />
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </DataTemplate>
+
+  <!-- ============================== SOP starter lists ============================== -->
+  <DataTemplate DataType="{x:Type p:SopStarterViewModel}">
+    <StackPanel MaxWidth="980" HorizontalAlignment="Left" Margin="0,0,8,8">
+      <c:MessageBar Message="{Binding ActionMessage}" />
+      <Button Style="{StaticResource Button.Primary.Large}" HorizontalAlignment="Left" Command="{Binding LoadStarterCommand}" Content="{l:T SopStarter.Load}" />
+    </StackPanel>
+  </DataTemplate>
+
+  <!-- ============================== Order a board ============================== -->
+  <DataTemplate DataType="{x:Type p:OrderBoardViewModel}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+      <StackPanel MaxWidth="980" HorizontalAlignment="Left" Margin="0,0,8,8">
+        <c:MessageBar Message="{Binding ActionMessage}" />
+        <StackPanel Visibility="{Binding IsDone, Converter={StaticResource BoolToCollapsed}}">
+          <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
+            <StackPanel>
+              <c:FormField Label="{l:T Board.Field.Kind}" IsRequired="True" Error="{Binding KindError}">
+                <ComboBox ItemsSource="{Binding KindLabels}" SelectedItem="{Binding Kind}" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Board.Field.Kind}" />
+              </c:FormField>
+              <c:FormField Label="{l:T Board.Field.Purpose}" IsRequired="True" Error="{Binding PurposeError}">
+                <TextBox Style="{StaticResource TextBox.Multiline}" Text="{Binding Purpose, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Board.Field.Purpose}" />
+              </c:FormField>
+              <c:FormField Label="{l:T Board.Field.Order}" IsRequired="True" Error="{Binding OrderError}">
+                <TextBox Text="{Binding OrderReference, UpdateSourceTrigger=PropertyChanged}" MaxLength="100" AutomationProperties.Name="{l:T Board.Field.Order}" />
+              </c:FormField>
+            </StackPanel>
+          </Border>
+          <Button Style="{StaticResource Button.Primary.Large}" HorizontalAlignment="Left" Command="{Binding SubmitCommand}" Content="{l:T Board.Submit}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Visibility="{Binding IsDone, Converter={StaticResource BoolToVisible}}">
+          <Button Style="{StaticResource Button.Primary}" Command="{Binding OrderAnotherCommand}" Content="{l:T Board.Another}" />
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </DataTemplate>
+
+  <!-- ============================== Reconcile or close a document ============================== -->
+  <DataTemplate DataType="{x:Type p:CloseDocumentViewModel}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+      <StackPanel MaxWidth="980" HorizontalAlignment="Left" Margin="0,0,8,8">
+        <c:MessageBar Message="{Binding ActionMessage}" />
+        <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
+          <StackPanel>
+            <c:FormField Label="{l:T CloseDoc.Field.Document}" IsRequired="True" Error="{Binding DocumentError}">
+              <ComboBox ItemsSource="{Binding Documents}" SelectedItem="{Binding Document}" DisplayMemberPath="Label" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T CloseDoc.Field.Document}" />
+            </c:FormField>
+            <c:FormField Label="{l:T CloseDoc.Field.Remarks}">
+              <TextBox Style="{StaticResource TextBox.Multiline}" Text="{Binding Remarks, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T CloseDoc.Field.Remarks}" />
+            </c:FormField>
+          </StackPanel>
+        </Border>
+        <StackPanel Orientation="Horizontal">
+          <Button Style="{StaticResource Button.Primary}" Margin="0,0,12,0" Command="{Binding ReconcileCommand}" Content="{l:T CloseDoc.Reconcile}" />
+          <Button Style="{StaticResource Button.Primary}" Command="{Binding CloseCommand}" Content="{l:T CloseDoc.Close}" />
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </DataTemplate>
+
+  <!-- ============================== Appointment roles ============================== -->
+  <DataTemplate DataType="{x:Type p:AppointmentRolesViewModel}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+      <StackPanel MaxWidth="980" HorizontalAlignment="Left" Margin="0,0,8,8">
+        <c:MessageBar Message="{Binding ActionMessage}" />
+        <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
+          <StackPanel>
+            <c:FormField Label="{l:T AppRole.Field.Appointment}" IsRequired="True" Error="{Binding AppointmentError}">
+              <ComboBox ItemsSource="{Binding Appointments}" SelectedItem="{Binding Appointment}" DisplayMemberPath="Title" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T AppRole.Field.Appointment}" />
+            </c:FormField>
+            <c:FormField Label="{l:T AppRole.Field.Role}" IsRequired="True" Error="{Binding RoleError}">
+              <ComboBox ItemsSource="{Binding Roles}" SelectedItem="{Binding Role}" DisplayMemberPath="Name" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T AppRole.Field.Role}" />
+            </c:FormField>
+          </StackPanel>
+        </Border>
+        <StackPanel Orientation="Horizontal">
+          <Button Style="{StaticResource Button.Primary}" Margin="0,0,12,0" Command="{Binding AttachCommand}" Content="{l:T AppRole.Attach}" />
+          <Button Style="{StaticResource Button.Secondary}" Command="{Binding DetachCommand}" Content="{l:T AppRole.Detach}" />
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type p:FiringsViewModel}">
+    <DockPanel>
+      <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="0,0,0,10">
+        <Button DockPanel.Dock="Right" Style="{StaticResource Button.Primary}" Command="{Binding StartCommand}" Content="{l:T Nav.StartFiring}" />
+      </DockPanel>
+      <c:MessageBar DockPanel.Dock="Top" Message="{Binding ActionMessage}" />
+      <Border DockPanel.Dock="Bottom" Style="{StaticResource Panel}" Margin="0,10,0,0">
+        <StackPanel>
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <c:FormField Label="{l:T Firing.Pick.Inspection}" Margin="0,0,12,0">
+              <ComboBox ItemsSource="{Binding Inspections}" SelectedItem="{Binding Inspection}" DisplayMemberPath="Label" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Firing.Pick.Inspection}" />
+            </c:FormField>
+            <c:FormField Grid.Column="1" Label="{l:T Firing.Pick.Issue}" Margin="0,0,12,0">
+              <ComboBox ItemsSource="{Binding IssueDocuments}" SelectedItem="{Binding IssueDocument}" DisplayMemberPath="Label" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Firing.Pick.Issue}" />
+            </c:FormField>
+            <c:FormField Grid.Column="2" Label="{l:T Firing.Pick.Return}" Margin="0">
+              <ComboBox ItemsSource="{Binding ReturnDocuments}" SelectedItem="{Binding ReturnDocument}" DisplayMemberPath="Label" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Firing.Pick.Return}" />
+            </c:FormField>
+          </Grid>
+          <StackPanel Orientation="Horizontal">
+            <Button Style="{StaticResource Button.Secondary}" Command="{Binding LinkPreInspectionCommand}" Content="{l:T Firing.Action.Pre}" Margin="0,0,8,0" />
+            <Button Style="{StaticResource Button.Secondary}" Command="{Binding LinkIssueCommand}" Content="{l:T Firing.Action.Issue}" Margin="0,0,8,0" />
+            <Button Style="{StaticResource Button.Primary}" Command="{Binding CloseCommand}" Content="{l:T Firing.Action.Close}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+      <c:StatePanel State="{Binding State}" Error="{Binding LoadError}" RetryCommand="{Binding RefreshCommand}">
+        <Border Style="{StaticResource Panel.Flush}">
+          <DataGrid ItemsSource="{Binding Firings}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{l:T Nav.Firings}">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Number}" Width="150" FontFamily="{DynamicResource Font.Mono}" />
+              <DataGridTextColumn Header="{l:T Column.Started}" Binding="{Binding TrainingDate, Converter={StaticResource LocalTime}, ConverterParameter=date}" Width="110" />
+              <DataGridTextColumn Header="{l:T Column.Description}" Binding="{Binding Purpose}" Width="2*" />
+              <DataGridTextColumn Header="{l:T Firing.Column.Issued}" Binding="{Binding Issued}" Width="80" />
+              <DataGridTextColumn Header="{l:T Firing.Column.Expended}" Binding="{Binding Expended}" Width="80" />
+              <DataGridTextColumn Header="{l:T Firing.Column.Returned}" Binding="{Binding Returned}" Width="80" />
+              <DataGridTemplateColumn Header="{l:T Column.Status}" Width="160" CellTemplate="{StaticResource StatusCell2}" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </Border>
+      </c:StatePanel>
+    </DockPanel>
   </DataTemplate>
 </ResourceDictionary>

@@ -316,6 +316,22 @@ public sealed class WorkflowQueries(
             }
         }
 
+        // REQ-00-04: when the SOP's review date is reached, the holders of settings management (the document owner and the CO's staff) are reminded.
+        var reviewDate = await administration.GetTextAsync(Modules.Administration.SettingKeys.SopReviewDate, string.Empty, cancellationToken).ConfigureAwait(false);
+        if (DateOnly.TryParseExact(reviewDate, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var due) && due <= today)
+        {
+            var version = await administration.GetTextAsync(Modules.Administration.SettingKeys.SopVersion, "1.0", cancellationToken).ConfigureAwait(false);
+            foreach (var unitId in grants.Select(g => g.ScopeUnitId).Distinct())
+            {
+                if (await HasAsync(PermissionCatalog.SettingsManage, unitId, cancellationToken).ConfigureAwait(false))
+                {
+                    tasks.Add(new WorkTask("SOP_REVIEW", "sop", Guid.Empty, $"SOP {version}", "REVIEW", null, PortalCodes.BattalionCommand, null, unitId, true,
+                        DateTime.SpecifyKind(due.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc)));
+                    break;
+                }
+            }
+        }
+
         return [.. tasks.OrderByDescending(t => t.CanActNow).ThenBy(t => t.Since)];
     }
 

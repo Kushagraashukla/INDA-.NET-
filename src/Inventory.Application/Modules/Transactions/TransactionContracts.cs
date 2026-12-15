@@ -8,6 +8,18 @@ public interface ITransactionData
 {
     Task<TransactionDocument?> FindDocumentAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>The acknowledgement of a receipt, issue or return, if given (receipts against a dispatch use the document columns).</summary>
+    Task<DocumentAcknowledgement?> FindAcknowledgementAsync(Guid documentId, CancellationToken cancellationToken);
+
+    /// <summary>The reconciliation / closure record of a posted document, if any (tracked).</summary>
+    Task<DocumentClosure?> FindClosureAsync(Guid documentId, CancellationToken cancellationToken);
+
+    /// <summary>REQ-05-09: whether an unresolved discrepancy was raised from a line of the document, which then cannot be reversed or corrected outside the discrepancy process.</summary>
+    Task<bool> IsUnderReviewAsync(Guid documentId, CancellationToken cancellationToken);
+
+    /// <summary>Whether a write-off of the item has a basis: an approved condemnation of the serial, or a closed loss report of the serial (or of the item type in the unit for unserialized items).</summary>
+    Task<bool> HasWriteOffBasisAsync(Guid itemTypeId, Guid? serializedItemId, Guid unitId, CancellationToken cancellationToken);
+
     /// <summary>Lines of a document in line order (tracked).</summary>
     Task<IReadOnlyList<DocumentLine>> GetLinesAsync(Guid documentId, CancellationToken cancellationToken);
 
@@ -113,7 +125,8 @@ public sealed record CreateDocument(
     Guid? ResponsiblePersonId = null,
     string? AuthorityReference = null,
     string? Remarks = null,
-    IReadOnlyList<IdentifierCorrectionInput>? IdentifierCorrections = null);
+    IReadOnlyList<IdentifierCorrectionInput>? IdentifierCorrections = null,
+    string? Purpose = null);
 
 /// <summary>Receipt of a posted dispatch at its destination store; lines mirror the dispatch.</summary>
 public sealed record CreateDispatchReceipt(

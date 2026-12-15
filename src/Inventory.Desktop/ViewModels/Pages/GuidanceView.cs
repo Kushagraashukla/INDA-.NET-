@@ -83,7 +83,7 @@ public sealed record StepRow(GuidanceStep Step)
     public string? Responsible => string.Join(" · ", new[] { Step.RoleName, Step.PortalCode is { } p ? L["Portal." + p] : null }.Where(x => x is not null)) is { Length: > 0 } text ? text : null;
 
     public string? Done => Step.State == "DONE" && (Step.ByName is not null || Step.At is not null)
-        ? string.Join(" · ", new[] { Step.ByName, Step.At?.ToLocalTime().ToString("dd MMM yyyy, HH:mm", L.Culture) }.Where(x => x is not null))
+        ? string.Join(" · ", new[] { Step.ByName, Step.At?.ToLocalTime().ToString("dd MMM yyyy, HHmm' Hrs'", L.Culture) }.Where(x => x is not null))
         : null;
 
     public string State => L[$"StepState.{Step.State}"];

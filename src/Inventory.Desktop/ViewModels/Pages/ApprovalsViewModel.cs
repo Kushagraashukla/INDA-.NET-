@@ -142,10 +142,10 @@ public sealed partial class ApprovalsViewModel(PageContext context) : PageViewMo
         SubjectFacts.Add(new(L["Approvals.Field.Reference"], r.SubjectReference));
         SubjectFacts.Add(new(L["Approvals.Field.Requester"], row.Requester));
         SubjectFacts.Add(new(L["Document.Field.Unit"], Session.PathOf(r.ScopeUnitId)));
-        SubjectFacts.Add(new(L["Approvals.Field.Submitted"], r.SubmittedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm", L.Culture)));
+        SubjectFacts.Add(new(L["Approvals.Field.Submitted"], r.SubmittedAt.ToLocalTime().ToString("dd MMM yyyy, HHmm' Hrs'", L.Culture)));
         if (r.CompletedAt is { } done)
         {
-            SubjectFacts.Add(new(L["Approvals.Field.Completed"], done.ToLocalTime().ToString("dd MMM yyyy, HH:mm", L.Culture)));
+            SubjectFacts.Add(new(L["Approvals.Field.Completed"], done.ToLocalTime().ToString("dd MMM yyyy, HHmm' Hrs'", L.Culture)));
         }
 
         try
@@ -165,7 +165,7 @@ public sealed partial class ApprovalsViewModel(PageContext context) : PageViewMo
                 var detail = await Api.DocumentAsync(r.SubjectId, CancellationToken.None);
                 SubjectDocumentId = detail.Document.Id;
                 var d = detail.Document;
-                SubjectFacts.Add(new(L["Workflow.Field.When"], d.EffectiveAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm", L.Culture)));
+                SubjectFacts.Add(new(L["Workflow.Field.When"], d.EffectiveAt.ToLocalTime().ToString("dd MMM yyyy, HHmm' Hrs'", L.Culture)));
                 if (d.FromStoreId is not null)
                 {
                     SubjectFacts.Add(new(L["Document.Field.From"], Reference.StoreName(d.FromStoreId)));

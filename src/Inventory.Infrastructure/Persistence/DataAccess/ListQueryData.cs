@@ -216,7 +216,8 @@ internal sealed class ListQueryData(InventoryDbContext db) : IListQueryData
         }
 
         return await PageAsync(query, page, new() { ["startDate"] = a => a.StartDate, ["assignmentNumber"] = a => a.AssignmentNumber },
-            a => new AssignmentListItem(a.Id, a.AssignmentNumber, a.AssignmentTypeCode, a.PersonId, a.TeamId, a.UnitId, a.IssueDocumentId, a.StartDate, a.ExpectedEndDate, a.StatusCode),
+            a => new AssignmentListItem(a.Id, a.AssignmentNumber, a.AssignmentTypeCode, a.PersonId, a.TeamId, a.UnitId, a.IssueDocumentId, a.StartDate, a.ExpectedEndDate, a.StatusCode,
+                db.Persons.Where(p => p.Id == a.PersonId).Select(p => p.FullName + " (" + p.PersonnelNumber + ")").FirstOrDefault()),
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -288,6 +289,53 @@ internal sealed class ListQueryData(InventoryDbContext db) : IListQueryData
 
         return await PageAsync(query, page, new() { ["openedAt"] = c => c.OpenedAt, ["caseNumber"] = c => c.CaseNumber },
             c => new CaseListItem(c.Id, c.CaseNumber, c.SerializedItemId, c.OpenedAt, c.StatusCode, c.ClosedAt), cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Page<FiringListItem>> FiringsAsync(ListFilter filter, PageRequest page, CancellationToken cancellationToken)
+    {
+        var units = await SubtreeAsync(filter, cancellationToken).ConfigureAwait(false);
+        var query = db.TrainingFirings.AsNoTracking().Where(f => units.Contains(f.UnitId));
+        if (Text(filter.Status) is { } status)
+        {
+            query = query.Where(f => f.StatusCode == status);
+        }
+
+        return await PageAsync(query, page, new() { ["firingNumber"] = f => f.FiringNumber, ["trainingDate"] = f => f.TrainingDate },
+            f => new FiringListItem(f.Id, f.FiringNumber, f.UnitId, f.TrainingDate, f.Purpose, f.AuthorityReference, f.StatusCode, f.IssuedQuantity, f.ExpendedQuantity, f.ReturnedQuantity),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Page<PrivateArmListItem>> PrivateArmsAsync(ListFilter filter, PageRequest page, CancellationToken cancellationToken)
+    {
+        var units = await SubtreeAsync(filter, cancellationToken).ConfigureAwait(false);
+        var query = db.PrivateArms.AsNoTracking().Where(a => units.Contains(a.UnitId));
+        if (Text(filter.Status) is { } status)
+        {
+            query = query.Where(a => a.StatusCode == status);
+        }
+
+        return await PageAsync(query, page, new() { ["armNumber"] = a => a.ArmNumber, ["registeredAt"] = a => a.RegisteredAt },
+            a => new PrivateArmListItem(
+                a.Id, a.ArmNumber, a.UnitId, db.Persons.Where(p => p.Id == a.OwnerPersonId).Select(p => p.FullName).FirstOrDefault() ?? string.Empty, a.Description, a.SerialNumber, a.StatusCode,
+                db.PrivateArmMovements.Where(m => m.PrivateArmId == a.Id).OrderByDescending(m => m.MovedAt).ThenByDescending(m => m.Id).Select(m => m.KindCode).FirstOrDefault() == "DEPOSIT"),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Page<HandoverListItem>> HandoversAsync(ListFilter filter, PageRequest page, CancellationToken cancellationToken)
+    {
+        var units = await SubtreeAsync(filter, cancellationToken).ConfigureAwait(false);
+        var query = db.Handovers.AsNoTracking().Where(h => units.Contains(h.UnitId));
+        if (Text(filter.Status) is { } status)
+        {
+            query = query.Where(h => h.StatusCode == status);
+        }
+
+        return await PageAsync(query, page, new() { ["initiatedAt"] = h => h.InitiatedAt, ["handoverNumber"] = h => h.HandoverNumber },
+            h => new HandoverListItem(
+                h.Id, h.HandoverNumber, h.UnitId, db.Appointments.Where(a => a.Id == h.AppointmentId).Select(a => a.Title).FirstOrDefault() ?? string.Empty,
+                db.Persons.Where(p => p.Id == h.OutgoingPersonId).Select(p => p.FullName).FirstOrDefault() ?? string.Empty,
+                db.Persons.Where(p => p.Id == h.IncomingPersonId).Select(p => p.FullName).FirstOrDefault() ?? string.Empty, h.StatusCode, h.InitiatedAt, h.VerificationId),
+            cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Page<VerificationListItem>> VerificationsAsync(ListFilter filter, PageRequest page, CancellationToken cancellationToken)

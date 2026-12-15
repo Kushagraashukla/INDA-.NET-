@@ -2,6 +2,7 @@ using Inventory.Domain.Modules.Administration;
 using Inventory.Domain.Modules.Approvals;
 using Inventory.Domain.Modules.Identity;
 using Inventory.Domain.Modules.Inventory;
+using Inventory.Domain.Modules.Maintenance;
 using Inventory.Domain.Modules.Organization;
 using Inventory.Domain.Modules.Personnel;
 using Inventory.Domain.Modules.Reconciliation;
@@ -91,6 +92,171 @@ internal sealed class CountLineConfiguration : IEntityTypeConfiguration<CountLin
 }
 
 /// <summary>T55 <c>rec_discrepancy</c>. Frozen once RESOLVED or CANCELLED (trigger).</summary>
+/// <summary><c>rec_loss_report</c>: loss and damage reports (SOP W-12).</summary>
+internal sealed class LossReportConfiguration : IEntityTypeConfiguration<LossReport>
+{
+    public void Configure(EntityTypeBuilder<LossReport> builder)
+    {
+        builder.ToTable("rec_loss_report");
+        builder.HasGuidPrimaryKey(e => e.Id);
+        builder.Property(e => e.ReportNumber).HasTextColumn("report_number");
+        builder.Property(e => e.UnitId).HasTextColumn("unit_id");
+        builder.Property(e => e.ItemTypeId).HasTextColumn("item_type_id");
+        builder.Property(e => e.SerializedItemId).HasTextColumn("serialized_item_id");
+        builder.Property(e => e.Quantity).HasColumnName("quantity");
+        builder.Property(e => e.KindCode).HasTextColumn("kind_code");
+        builder.Property(e => e.DiscoveredAt).HasUtcTimestampColumn("discovered_at");
+        builder.Property(e => e.Circumstances).HasTextColumn("circumstances");
+        builder.Property(e => e.ReportedAt).HasUtcTimestampColumn("reported_at");
+        builder.Property(e => e.ReportedByUserId).HasTextColumn("reported_by_user_id");
+        builder.Property(e => e.StatusCode).HasTextColumn("status_code").HasDefaultValue(LossStatuses.Reported).ValueGeneratedNever();
+        builder.Property(e => e.InquiryRequestId).HasTextColumn("inquiry_request_id");
+        builder.Property(e => e.InquiryOrderedAt).HasUtcTimestampColumn("inquiry_ordered_at");
+        builder.Property(e => e.Findings).HasTextColumn("findings");
+        builder.Property(e => e.ClosedAt).HasUtcTimestampColumn("closed_at");
+        builder.HasRowVersion(e => e.RowVersion);
+
+        builder.HasCodeCheck("kind_code", LossKinds.All);
+        builder.HasCodeCheck("status_code", LossStatuses.All);
+        builder.HasCheck("quantity", "quantity > 0");
+        builder.HasCheck("closed", "status_code <> 'CLOSED' OR (closed_at IS NOT NULL AND findings IS NOT NULL)");
+        builder.HasRestrictedReference<LossReport, Unit>(e => e.UnitId, "unit_id");
+        builder.HasRestrictedReference<LossReport, ItemType>(e => e.ItemTypeId, "item_type_id");
+        builder.HasRestrictedReference<LossReport, SerializedItem>(e => e.SerializedItemId, "serialized_item_id");
+        builder.HasRestrictedReference<LossReport, User>(e => e.ReportedByUserId, "reported_by_user_id");
+        builder.HasRestrictedReference<LossReport, ApprovalRequest>(e => e.InquiryRequestId, "inquiry_request_id");
+
+        builder.HasIndex(e => e.ReportNumber).IsUnique().HasDatabaseName("ux_rec_loss_report_report_number");
+        builder.HasIndex(e => e.UnitId).HasDatabaseName("ix_rec_loss_report_unit_id");
+        builder.HasIndex(e => e.StatusCode).HasDatabaseName("ix_rec_loss_report_status_code");
+    }
+}
+
+/// <summary><c>rec_handover</c>: appointment handover/takeover (SOP W-19).</summary>
+internal sealed class HandoverConfiguration : IEntityTypeConfiguration<Handover>
+{
+    public void Configure(EntityTypeBuilder<Handover> builder)
+    {
+        builder.ToTable("rec_handover");
+        builder.HasGuidPrimaryKey(e => e.Id);
+        builder.Property(e => e.HandoverNumber).HasTextColumn("handover_number");
+        builder.Property(e => e.UnitId).HasTextColumn("unit_id");
+        builder.Property(e => e.AppointmentId).HasTextColumn("appointment_id");
+        builder.Property(e => e.OutgoingPersonId).HasTextColumn("outgoing_person_id");
+        builder.Property(e => e.IncomingPersonId).HasTextColumn("incoming_person_id");
+        builder.Property(e => e.AuthorityReference).HasTextColumn("authority_reference");
+        builder.Property(e => e.StatusCode).HasTextColumn("status_code").HasDefaultValue(HandoverStatuses.Initiated).ValueGeneratedNever();
+        builder.Property(e => e.InitiatedAt).HasUtcTimestampColumn("initiated_at");
+        builder.Property(e => e.InitiatedByUserId).HasTextColumn("initiated_by_user_id");
+        builder.Property(e => e.VerificationId).HasTextColumn("verification_id");
+        builder.Property(e => e.DecidedAt).HasUtcTimestampColumn("decided_at");
+        builder.Property(e => e.DecidedByUserId).HasTextColumn("decided_by_user_id");
+        builder.Property(e => e.Remarks).HasTextColumn("remarks");
+        builder.HasRowVersion(e => e.RowVersion);
+
+        builder.HasCodeCheck("status_code", HandoverStatuses.All);
+        builder.HasCheck("persons", "outgoing_person_id <> incoming_person_id");
+        builder.HasRestrictedReference<Handover, Unit>(e => e.UnitId, "unit_id");
+        builder.HasRestrictedReference<Handover, Appointment>(e => e.AppointmentId, "appointment_id");
+        builder.HasRestrictedReference<Handover, Person>(e => e.OutgoingPersonId, "outgoing_person_id");
+        builder.HasRestrictedReference<Handover, Person>(e => e.IncomingPersonId, "incoming_person_id");
+        builder.HasRestrictedReference<Handover, User>(e => e.InitiatedByUserId, "initiated_by_user_id");
+        builder.HasRestrictedReference<Handover, Verification>(e => e.VerificationId, "verification_id");
+        builder.HasRestrictedReference<Handover, User>(e => e.DecidedByUserId, "decided_by_user_id");
+
+        builder.HasIndex(e => e.HandoverNumber).IsUnique().HasDatabaseName("ux_rec_handover_handover_number");
+        builder.HasIndex(e => e.AppointmentId).HasDatabaseName("ix_rec_handover_appointment_id");
+        builder.HasIndex(e => e.StatusCode).HasDatabaseName("ix_rec_handover_status_code");
+    }
+}
+
+/// <summary><c>rec_private_arm</c>: privately owned arms (SOP register 14).</summary>
+internal sealed class PrivateArmConfiguration : IEntityTypeConfiguration<PrivateArm>
+{
+    public void Configure(EntityTypeBuilder<PrivateArm> builder)
+    {
+        builder.ToTable("rec_private_arm");
+        builder.HasGuidPrimaryKey(e => e.Id);
+        builder.Property(e => e.ArmNumber).HasTextColumn("arm_number");
+        builder.Property(e => e.UnitId).HasTextColumn("unit_id");
+        builder.Property(e => e.OwnerPersonId).HasTextColumn("owner_person_id");
+        builder.Property(e => e.Description).HasTextColumn("description");
+        builder.Property(e => e.SerialNumber).HasTextColumn("serial_number");
+        builder.Property(e => e.LicenceReference).HasTextColumn("licence_reference");
+        builder.Property(e => e.StatusCode).HasTextColumn("status_code").HasDefaultValue(PrivateArmStatuses.AwaitingApproval).ValueGeneratedNever();
+        builder.Property(e => e.ApprovalRequestId).HasTextColumn("approval_request_id");
+        builder.Property(e => e.RegisteredAt).HasUtcTimestampColumn("registered_at");
+        builder.Property(e => e.RegisteredByUserId).HasTextColumn("registered_by_user_id");
+        builder.HasRowVersion(e => e.RowVersion);
+
+        builder.HasCodeCheck("status_code", PrivateArmStatuses.All);
+        builder.HasRestrictedReference<PrivateArm, Unit>(e => e.UnitId, "unit_id");
+        builder.HasRestrictedReference<PrivateArm, Person>(e => e.OwnerPersonId, "owner_person_id");
+        builder.HasRestrictedReference<PrivateArm, User>(e => e.RegisteredByUserId, "registered_by_user_id");
+        builder.HasRestrictedReference<PrivateArm, ApprovalRequest>(e => e.ApprovalRequestId, "approval_request_id");
+
+        builder.HasIndex(e => e.ArmNumber).IsUnique().HasDatabaseName("ux_rec_private_arm_arm_number");
+        builder.HasIndex(e => e.SerialNumber).IsUnique().HasDatabaseName("ux_rec_private_arm_serial_number");
+        builder.HasIndex(e => e.OwnerPersonId).HasDatabaseName("ix_rec_private_arm_owner_person_id");
+    }
+}
+
+/// <summary><c>rec_private_arm_movement</c>: append-only deposits and withdrawals (SOP register 15).</summary>
+internal sealed class PrivateArmMovementConfiguration : IEntityTypeConfiguration<PrivateArmMovement>
+{
+    public void Configure(EntityTypeBuilder<PrivateArmMovement> builder)
+    {
+        builder.ToTable("rec_private_arm_movement");
+        builder.HasGuidPrimaryKey(e => e.Id);
+        builder.Property(e => e.PrivateArmId).HasTextColumn("private_arm_id");
+        builder.Property(e => e.KindCode).HasTextColumn("kind_code");
+        builder.Property(e => e.MovedAt).HasUtcTimestampColumn("moved_at");
+        builder.Property(e => e.RecordedByUserId).HasTextColumn("recorded_by_user_id");
+        builder.Property(e => e.Remarks).HasTextColumn("remarks");
+
+        builder.HasCodeCheck("kind_code", PrivateArmMovements.All);
+        builder.HasRestrictedReference<PrivateArmMovement, PrivateArm>(e => e.PrivateArmId, "private_arm_id");
+        builder.HasRestrictedReference<PrivateArmMovement, User>(e => e.RecordedByUserId, "recorded_by_user_id");
+        builder.HasIndex(e => e.PrivateArmId).HasDatabaseName("ix_rec_private_arm_movement_private_arm_id");
+    }
+}
+
+/// <summary><c>rec_controlled_document</c>: the document library with versions (SOP §22).</summary>
+internal sealed class ControlledDocumentConfiguration : IEntityTypeConfiguration<ControlledDocument>
+{
+    public void Configure(EntityTypeBuilder<ControlledDocument> builder)
+    {
+        builder.ToTable("rec_controlled_document");
+        builder.HasGuidPrimaryKey(e => e.Id);
+        builder.Property(e => e.DocumentCode).HasTextColumn("document_code");
+        builder.Property(e => e.VersionNo).HasColumnName("version_no");
+        builder.Property(e => e.Title).HasTextColumn("title");
+        builder.Property(e => e.CategoryCode).HasTextColumn("category_code");
+        builder.Property(e => e.Summary).HasTextColumn("summary");
+        builder.Property(e => e.IssuedOn).HasUtcTimestampColumn("issued_on");
+        builder.Property(e => e.ReviewDueOn).HasUtcTimestampColumn("review_due_on");
+        builder.Property(e => e.StatusCode).HasTextColumn("status_code").HasDefaultValue(ControlledDocumentStatuses.AwaitingApproval).ValueGeneratedNever();
+        builder.Property(e => e.SupersedesId).HasTextColumn("supersedes_id");
+        builder.Property(e => e.UnitId).HasTextColumn("unit_id");
+        builder.Property(e => e.ApprovalRequestId).HasTextColumn("approval_request_id");
+        builder.Property(e => e.ProposedByUserId).HasTextColumn("proposed_by_user_id");
+        builder.Property(e => e.ProposedAt).HasUtcTimestampColumn("proposed_at");
+        builder.HasRowVersion(e => e.RowVersion);
+
+        builder.HasCodeCheck("status_code", ControlledDocumentStatuses.All);
+        builder.HasCodeCheck("category_code", ControlledDocumentCategories.All);
+        builder.HasCheck("version_no", "version_no >= 1");
+        builder.HasRestrictedReference<ControlledDocument, ControlledDocument>(e => e.SupersedesId, "supersedes_id");
+        builder.HasRestrictedReference<ControlledDocument, Unit>(e => e.UnitId, "unit_id");
+        builder.HasRestrictedReference<ControlledDocument, ApprovalRequest>(e => e.ApprovalRequestId, "approval_request_id");
+        builder.HasRestrictedReference<ControlledDocument, User>(e => e.ProposedByUserId, "proposed_by_user_id");
+
+        builder.HasIndex(e => new { e.DocumentCode, e.VersionNo }).IsUnique().HasDatabaseName("ux_rec_controlled_document_code_version");
+        builder.HasIndex(e => e.DocumentCode).IsUnique().HasFilter("status_code = 'CURRENT'").HasDatabaseName("ux_rec_controlled_document_code_current");
+        builder.HasIndex(e => e.DocumentCode).HasFilter("status_code = 'AWAITING_APPROVAL'").IsUnique().HasDatabaseName("ux_rec_controlled_document_code_awaiting");
+    }
+}
+
 internal sealed class DiscrepancyConfiguration : IEntityTypeConfiguration<Discrepancy>
 {
     public void Configure(EntityTypeBuilder<Discrepancy> builder)
@@ -166,5 +332,96 @@ internal sealed class DiscrepancyNoteConfiguration : IEntityTypeConfiguration<Di
         builder.HasRestrictedReference<DiscrepancyNote, Discrepancy>(e => e.DiscrepancyId, "discrepancy_id");
         builder.HasRestrictedReference<DiscrepancyNote, User>(e => e.RecordedByUserId, "recorded_by_user_id");
         builder.HasIndex(e => new { e.DiscrepancyId, e.NotedAt }).HasDatabaseName("ix_rec_discrepancy_note_discrepancy_id_noted_at");
+    }
+}
+
+internal sealed class ReviewActionConfiguration : IEntityTypeConfiguration<ReviewAction>
+{
+    public void Configure(EntityTypeBuilder<ReviewAction> builder)
+    {
+        builder.ToTable("rec_review_action");
+        builder.HasGuidPrimaryKey(e => e.Id);
+        builder.Property(e => e.ActionNumber).HasTextColumn("action_number");
+        builder.Property(e => e.UnitId).HasTextColumn("unit_id");
+        builder.Property(e => e.ReviewMonth).HasTextColumn("review_month");
+        builder.Property(e => e.Decision).HasTextColumn("decision");
+        builder.Property(e => e.OwnerPersonId).HasTextColumn("owner_person_id");
+        builder.Property(e => e.TargetDate).HasColumnName("target_date");
+        builder.Property(e => e.StatusCode).HasTextColumn("status_code").HasDefaultValue(ReviewActionStatuses.Open).ValueGeneratedNever();
+        builder.Property(e => e.RecordedAt).HasUtcTimestampColumn("recorded_at");
+        builder.Property(e => e.RecordedByUserId).HasTextColumn("recorded_by_user_id");
+        builder.Property(e => e.CompletedAt).HasUtcTimestampColumn("completed_at");
+        builder.Property(e => e.CompletionRemarks).HasTextColumn("completion_remarks");
+        builder.Property(e => e.KindCode).HasTextColumn("kind_code").HasDefaultValue(ReviewActionKinds.Review).ValueGeneratedNever();
+        builder.Property(e => e.Observation).HasTextColumn("observation");
+        builder.Property(e => e.Risk).HasTextColumn("risk");
+        builder.Property(e => e.InspectionId).HasTextColumn("inspection_id");
+        builder.Property(e => e.ReviewedByUserId).HasTextColumn("reviewed_by_user_id");
+        builder.Property(e => e.ReviewedAt).HasUtcTimestampColumn("reviewed_at");
+        builder.HasRowVersion(e => e.RowVersion);
+
+        builder.HasCodeCheck("status_code", ReviewActionStatuses.All);
+        builder.HasCodeCheck("kind_code", ReviewActionKinds.All);
+        builder.HasCheck("observation", "kind_code <> 'OBSERVATION' OR (observation IS NOT NULL AND risk IS NOT NULL)");
+        builder.HasCheck("reviewed", "(reviewed_at IS NULL) = (reviewed_by_user_id IS NULL)");
+        builder.HasRestrictedReference<ReviewAction, User>(e => e.ReviewedByUserId, "reviewed_by_user_id");
+        builder.HasRestrictedReference<ReviewAction, Inspection>(e => e.InspectionId, "inspection_id");
+        builder.HasCheck("done", "status_code <> 'DONE' OR (completed_at IS NOT NULL AND completion_remarks IS NOT NULL)");
+        builder.HasRestrictedReference<ReviewAction, Unit>(e => e.UnitId, "unit_id");
+        builder.HasRestrictedReference<ReviewAction, Person>(e => e.OwnerPersonId, "owner_person_id");
+        builder.HasRestrictedReference<ReviewAction, User>(e => e.RecordedByUserId, "recorded_by_user_id");
+
+        builder.HasIndex(e => e.ActionNumber).IsUnique().HasDatabaseName("ux_rec_review_action_action_number");
+        builder.HasIndex(e => e.UnitId).HasDatabaseName("ix_rec_review_action_unit_id");
+        builder.HasIndex(e => e.StatusCode).HasDatabaseName("ix_rec_review_action_status_code");
+    }
+}
+
+internal sealed class AppointmentRoleConfiguration : IEntityTypeConfiguration<AppointmentRole>
+{
+    public void Configure(EntityTypeBuilder<AppointmentRole> builder)
+    {
+        builder.ToTable("rec_appointment_role");
+        builder.HasGuidPrimaryKey(e => e.Id);
+        builder.Property(e => e.AppointmentId).HasTextColumn("appointment_id");
+        builder.Property(e => e.RoleId).HasTextColumn("role_id");
+        builder.HasRowVersion(e => e.RowVersion);
+
+        builder.HasRestrictedReference<AppointmentRole, Appointment>(e => e.AppointmentId, "appointment_id");
+        builder.HasRestrictedReference<AppointmentRole, Role>(e => e.RoleId, "role_id");
+        builder.HasIndex(e => new { e.AppointmentId, e.RoleId }).IsUnique().HasDatabaseName("ux_rec_appointment_role_appointment_id_role_id");
+    }
+}
+
+internal sealed class BoardConfiguration : IEntityTypeConfiguration<Board>
+{
+    public void Configure(EntityTypeBuilder<Board> builder)
+    {
+        builder.ToTable("rec_board");
+        builder.HasGuidPrimaryKey(e => e.Id);
+        builder.Property(e => e.BoardNumber).HasTextColumn("board_number");
+        builder.Property(e => e.UnitId).HasTextColumn("unit_id");
+        builder.Property(e => e.KindCode).HasTextColumn("kind_code");
+        builder.Property(e => e.Purpose).HasTextColumn("purpose");
+        builder.Property(e => e.OrderReference).HasTextColumn("order_reference");
+        builder.Property(e => e.OrderedByUserId).HasTextColumn("ordered_by_user_id");
+        builder.Property(e => e.OrderedAt).HasUtcTimestampColumn("ordered_at");
+        builder.Property(e => e.SubjectType).HasTextColumn("subject_type");
+        builder.Property(e => e.SubjectId).HasTextColumn("subject_id");
+        builder.Property(e => e.StatusCode).HasTextColumn("status_code").HasDefaultValue(BoardStatuses.Open).ValueGeneratedNever();
+        builder.Property(e => e.Findings).HasTextColumn("findings");
+        builder.Property(e => e.ClosedAt).HasUtcTimestampColumn("closed_at");
+        builder.HasRowVersion(e => e.RowVersion);
+
+        builder.HasCodeCheck("kind_code", BoardKinds.All);
+        builder.HasCodeCheck("status_code", BoardStatuses.All);
+        builder.HasCheck("order_reference", "length(trim(order_reference)) > 0");
+        builder.HasCheck("closed", "status_code <> 'CLOSED' OR (closed_at IS NOT NULL AND findings IS NOT NULL)");
+        builder.HasRestrictedReference<Board, Unit>(e => e.UnitId, "unit_id");
+        builder.HasRestrictedReference<Board, User>(e => e.OrderedByUserId, "ordered_by_user_id");
+
+        builder.HasIndex(e => e.BoardNumber).IsUnique().HasDatabaseName("ux_rec_board_board_number");
+        builder.HasIndex(e => e.UnitId).HasDatabaseName("ix_rec_board_unit_id");
+        builder.HasIndex(e => e.StatusCode).HasDatabaseName("ix_rec_board_status_code");
     }
 }

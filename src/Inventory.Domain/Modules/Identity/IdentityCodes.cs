@@ -71,5 +71,13 @@ public static class PortalCodes
     public const string Armourer = "ARMOURER";
     public const string Company = "COMPANY";
 
-    public static IReadOnlyList<string> All { get; } = [Brigade, BattalionCommand, Quartermaster, KoteOperations, Armourer, Company];
+    // Kote SOP portals (P2, P3, P6, P8, P10); the Technical portal (P7) is the Armourer portal.
+    public const string Adjutant = "ADJUTANT";
+    public const string InspectionAudit = "INSPECTION_AUDIT";
+    public const string Ammunition = "AMMUNITION";
+    public const string PrivateArms = "PRIVATE_ARMS";
+    public const string Soldier = "SOLDIER";
+
+    public static IReadOnlyList<string> All { get; } =
+        [Brigade, BattalionCommand, Quartermaster, KoteOperations, Armourer, Company, Adjutant, InspectionAudit, Ammunition, PrivateArms, Soldier];
 }

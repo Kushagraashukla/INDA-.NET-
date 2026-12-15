@@ -34,6 +34,13 @@ public static class SettingKeys
 
     /// <summary>Whether movements of controlled items need an authorisation reference and always a checker (on unless set to false).</summary>
     public const string ControlledItemSafeguards = "CONTROLLED_ITEM_SAFEGUARDS";
+    public const string RequireReferences = "REQUIRE_REFERENCES";
+    public const string RequireAcknowledgement = "REQUIRE_ACKNOWLEDGEMENT";
+
+    /// <summary>Whether a write-off must rest on an approved condemnation (serialized item) or a closed loss report (Kote SOP).</summary>
+    public const string SeparateAmmunitionAccount = "SEPARATE_AMMUNITION_ACCOUNT";
+
+    public const string RequireWriteOffBasis = "REQUIRE_WRITEOFF_BASIS";
 
     public const string TechnicalAcceptanceInspectionType = "TECHNICAL_ACCEPTANCE_INSPECTION_TYPE";
 
@@ -55,6 +62,21 @@ public static class SettingKeys
     public const int BackupRetentionCountSeed = 30;
     public const string DefaultLanguageSeed = "en";
     public const bool TechnicalAcceptanceRequiredSeed = true;
+
+    /// <summary>Days after which a reported loss with no inquiry request is flagged by the audit checks and the calendar.</summary>
+    // Document control of the unit SOP (REQ-00-01): shown on every report header. Empty = not set.
+    public const string SopOwner = "SOP_OWNER";
+    public const string SopApprovedBy = "SOP_APPROVED_BY";
+    public const string SopEffectiveDate = "SOP_EFFECTIVE_DATE";
+    public const string SopReviewDate = "SOP_REVIEW_DATE";
+    public const string SopVersion = "SOP_VERSION";
+
+    /// <summary>Days an item may wait before it is escalated to the quartermaster, and then to the commanding officer (REQ-05-11).</summary>
+    public const string EscalateAfterDays = "ESCALATE_AFTER_DAYS";
+    public const string EscalateToCoAfterDays = "ESCALATE_TO_CO_AFTER_DAYS";
+
+    public const string LossInquiryDays = "LOSS_INQUIRY_DAYS";
+    public const int LossInquiryDaysSeed = 3;
 
     public static async Task<string> GetTextAsync(this IAdministrationReader reader, string key, string seed, CancellationToken cancellationToken)
     {

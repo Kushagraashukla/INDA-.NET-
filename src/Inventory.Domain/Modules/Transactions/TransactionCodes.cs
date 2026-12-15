@@ -29,6 +29,20 @@ public static class DocumentKinds
     /// <summary>Approval action code of a kind (<c>TRX.&lt;kind&gt;</c>, §4.8).</summary>
     public static string ActionCode(string kind) => "TRX." + kind;
 
+    /// <summary>
+    /// Kinds that cannot be sent without an authority reference and a voucher/supporting-document reference
+    /// (Kote SOP §4.2 fields 5 and 8; setting <c>REQUIRE_REFERENCES</c>). Returns and dispatch receipts inherit both from the
+    /// record they answer; duty, maintenance, custody, correction and reversal records point at their own originals.
+    /// </summary>
+    public static bool RequiresReferences(string kind) =>
+        kind is Receipt or Transfer or OwnershipTransfer or Issue or Return or WriteOff or AdjustmentIncrease or AdjustmentDecrease;
+
+    /// <summary>
+    /// Kinds that must be acknowledged by the receiving party before they are sent (Kote SOP #52, #58, #64;
+    /// setting <c>REQUIRE_ACKNOWLEDGEMENT</c>). A transfer is acknowledged by the receipt against its dispatch.
+    /// </summary>
+    public static bool RequiresAcknowledgement(string kind) => kind is Receipt or Issue or Return;
+
     /// <summary>Kinds whose lines must reference an earlier line (<c>related_line_id</c>) and that kind.</summary>
     public static string? RelatedKind(string kind) => kind switch
     {

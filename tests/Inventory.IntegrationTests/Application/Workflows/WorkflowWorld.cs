@@ -81,6 +81,13 @@ internal sealed class WorkflowWorld : IDisposable
             ValueTypeCode = Domain.Modules.Administration.SettingValueTypes.Boolean,
         });
 
+        // Likewise the record controls of the Kote SOP (authority/voucher references, acknowledgement): the
+        // KoteRecordControlsTests switch them on.
+        foreach (var key in new[] { Inventory.Application.Modules.Administration.SettingKeys.RequireReferences, Inventory.Application.Modules.Administration.SettingKeys.RequireAcknowledgement, Inventory.Application.Modules.Administration.SettingKeys.RequireWriteOffBasis, Inventory.Application.Modules.Administration.SettingKeys.SeparateAmmunitionAccount })
+        {
+            context.Settings.Add(new Domain.Modules.Administration.Setting { SettingKey = key, SettingValue = "false", ValueTypeCode = Domain.Modules.Administration.SettingValueTypes.Boolean });
+        }
+
         // Installation-wide: nothing needs approval unless a test says so.
         foreach (var action in DocumentKinds.All.Select(DocumentKinds.ActionCode).Concat([ApprovalActions.Inspection, ApprovalActions.Resolution]))
         {

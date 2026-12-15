@@ -13,13 +13,17 @@ public sealed class ViewModelTests
 {
     private static readonly UnitListItem Unit = new(Guid.NewGuid(), null, Guid.NewGuid(), "BN", "1st Battalion", "1 Bn", true);
     private static readonly StoreListItem Store = new(Guid.NewGuid(), "MAIN", "Main Store", Unit.Id, Guid.NewGuid(), null, true);
+    private static readonly PersonListItem Receiver = new(Guid.NewGuid(), "DEMO-0001", "Receiving Authority", null, "ACTIVE", null);
     private static readonly ItemTypeListItem Helmet = new(Guid.NewGuid(), Guid.NewGuid(), "HLM-01", "Helmet, combat", "QUANTITY", false, false, false, true);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static ReceiveViewModel ReceiveWithOneLine(ClientWorld world, string quantity = "5")
     {
-        var vm = new ReceiveViewModel(world.Context) { ToStore = Store, OwnerUnit = Unit };
+        var vm = new ReceiveViewModel(world.Context)
+        {
+            ToStore = Store, OwnerUnit = Unit, SourceReference = "CRV/1", AuthorityReference = "Supply order 7/2026", Custodian = Receiver,
+        };
         vm.Lines[0].Item = Helmet;
         vm.Lines[0].Quantity = quantity;
         return vm;
@@ -38,7 +42,7 @@ public sealed class ViewModelTests
 
         Assert.Equal(WorkflowStep.Enter, vm.Step);
         Assert.True(vm.HasProblems);
-        Assert.Equal(3, vm.Problems.Count); // store, owner, quantity of line 1
+        Assert.Equal(6, vm.Problems.Count); // store, owner, voucher, authority, receiving authority, quantity of line 1
         Assert.NotNull(vm.Lines[0].Error);
     }
 
@@ -63,6 +67,7 @@ public sealed class ViewModelTests
         var handler = new StubHandler(r => r.RequestUri!.AbsolutePath switch
         {
             "/api/documents" => StubHandler.Json(new { documentId = docId, documentNumber = "RCT/BN/2026/0001" }),
+            var p when p == $"/api/documents/{docId}/acknowledge" => StubHandler.Json(new { }),
             var p when p == $"/api/documents/{docId}/submit" => StubHandler.Json(new { statusCode = "SUBMITTED", approvalRequestId = Guid.NewGuid() }),
             _ => StubHandler.Problem(HttpStatusCode.NotFound, "x"),
         });
@@ -76,10 +81,36 @@ public sealed class ViewModelTests
         Assert.Equal(WorkflowStep.Done, vm.Step);
         Assert.Equal("RCT/BN/2026/0001", vm.ResultNumber);
         Assert.Equal("SUBMITTED", vm.ResultStatus); // waiting for approval, not claimed as recorded
-        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal(3, handler.Requests.Count); // create, acknowledge, submit
         Assert.All(handler.Requests, r => Assert.True(r.Headers.ContainsKey(ApiClient.IdempotencyHeader)));
         Assert.Contains("\"toStoreId\"", handler.Requests[0].Body, StringComparison.Ordinal);
         Assert.Single(world.Feed.Activity);
+    }
+
+    [Fact]
+    public async Task A_loss_report_needs_the_item_and_the_circumstances_and_is_sent_once_with_the_unit_and_kind()
+    {
+        var handler = new StubHandler(r => r.RequestUri!.AbsolutePath == "/api/reconciliation/loss-reports"
+            ? StubHandler.Json(new { id = Guid.NewGuid() })
+            : StubHandler.Problem(HttpStatusCode.NotFound, "x"));
+        var world = new ClientWorld(handler);
+        world.SignedInAt(Unit, Guid.NewGuid(), Capability.ReconciliationRecord);
+        var vm = new ReportLossViewModel(world.Context);
+
+        await vm.SubmitCommand.ExecuteAsync(null);
+        Assert.NotNull(vm.EquipmentError);
+        Assert.NotNull(vm.CircumstancesError);
+        Assert.Empty(handler.Requests);
+
+        vm.SelectedEquipment = new SerialInfo(Guid.NewGuid(), "R-100", Guid.NewGuid(), "Rifle", "RFL-01", "Main Store", "IN_STORE");
+        vm.Circumstances = "Not found at stand-to";
+        await vm.SubmitCommand.ExecuteAsync(null);
+
+        Assert.True(vm.IsDone);
+        var sent = Assert.Single(handler.Requests);
+        Assert.Contains("\"kindCode\":\"LOSS\"", sent.Body, StringComparison.Ordinal);
+        Assert.Contains(Unit.Id.ToString(), sent.Body, StringComparison.OrdinalIgnoreCase);
+        Assert.True(sent.Headers.ContainsKey(ApiClient.IdempotencyHeader));
     }
 
     [Fact]
@@ -92,6 +123,11 @@ public sealed class ViewModelTests
             if (r.RequestUri!.AbsolutePath == "/api/documents")
             {
                 return StubHandler.Json(new { documentId = docId, documentNumber = "RCT/1" });
+            }
+
+            if (r.RequestUri.AbsolutePath.EndsWith("/acknowledge", StringComparison.Ordinal))
+            {
+                return StubHandler.Json(new { });
             }
 
             submitAttempts++;

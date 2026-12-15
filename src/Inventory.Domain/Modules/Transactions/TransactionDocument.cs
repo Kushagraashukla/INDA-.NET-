@@ -60,6 +60,9 @@ public sealed class TransactionDocument
 
     public string? Remarks { get; set; }
 
+    /// <summary>Purpose or category of the transaction (Kote SOP register 24, item 4).</summary>
+    public string? Purpose { get; set; }
+
     /// <summary>
     /// RECEIPT only: the dispatch (a TRANSFER posted with presence <c>IN_TRANSIT</c>) this receipt
     /// takes in. Such a receipt creates no new stock; it moves the dispatched stock into the destination store.

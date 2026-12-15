@@ -171,7 +171,7 @@ public sealed record ReasonRequest(string Reason);
 public sealed record PeriodListItem(Guid Id, Guid UnitId, DateOnly StartDate, DateOnly EndDate, string StatusCode, DateTime? ClosedAt);
 
 // Assignments
-public sealed record AssignmentListItem(Guid Id, string AssignmentNumber, string AssignmentTypeCode, Guid? PersonId, Guid? TeamId, Guid UnitId, Guid IssueDocumentId, DateOnly StartDate, DateOnly? ExpectedEndDate, string StatusCode);
+public sealed record AssignmentListItem(Guid Id, string AssignmentNumber, string AssignmentTypeCode, Guid? PersonId, Guid? TeamId, Guid UnitId, Guid IssueDocumentId, DateOnly StartDate, DateOnly? ExpectedEndDate, string StatusCode, string? HolderName = null);
 
 public sealed record IssueOnAssignment(
     Guid UnitId,
@@ -213,6 +213,16 @@ public sealed record OpenCaseRequest(Guid SerializedItemId, IReadOnlyList<Guid> 
 public sealed record CaseEntryRequest(DateTime EntryAt, Guid? PersonId, string EntryText);
 
 public sealed record OutcomeRequest(string OutcomeRemarks);
+
+public sealed record ProposeCondemnationRequest(Guid SerializedItemId, string Reason);
+
+public sealed record RegisterPrivateArmRequest(Guid UnitId, Guid OwnerPersonId, string Description, string SerialNumber, string LicenceReference);
+
+public sealed record StartFiringRequest(Guid UnitId, DateTime TrainingDate, string Purpose, string TrainingOrderReference);
+
+public sealed record ProposeDocumentRequest(Guid UnitId, string DocumentCode, string Title, string CategoryCode, string Summary, DateTime IssuedOn, DateTime? ReviewDueOn);
+
+public sealed record ReportLossRequest(Guid UnitId, Guid ItemTypeId, Guid? SerializedItemId, int Quantity, string KindCode, DateTime DiscoveredAt, string Circumstances);
 
 // Reconciliation
 public sealed record VerificationListItem(Guid Id, string VerificationNumber, Guid UnitId, Guid? StoreId, DateTime StartedAt, DateTime? CompletedAt, string StatusCode);
@@ -391,3 +401,25 @@ public sealed record CustodyEventView(Guid DocumentId, string DocumentNumber, st
 public sealed record PersonProfileView(
     Guid Id, string PersonnelNumber, string FullName, string? FullNameLocal, Guid? RankValueId, string StatusCode, string? Remarks, Guid? UnitId,
     string? RegistrationStatus, Guid? RegistrationRequestId, IReadOnlyList<PostingView> Postings, IReadOnlyList<HeldItemView> Holdings, IReadOnlyList<CustodyEventView> History);
+
+public sealed record FiringListItem(Guid Id, string FiringNumber, Guid UnitId, DateTime TrainingDate, string Purpose, string AuthorityReference, string StatusCode, int? IssuedQuantity, int? ExpendedQuantity, int? ReturnedQuantity);
+
+public sealed record LinkDocumentRequest(Guid DocumentId);
+
+public sealed record CloseFiringRequest(Guid ReturnDocumentId, Guid PostInspectionId);
+
+public sealed record PrivateArmListItem(Guid Id, string ArmNumber, Guid UnitId, string OwnerName, string Description, string SerialNumber, string StatusCode, bool IsDeposited);
+
+public sealed record HandoverListItem(Guid Id, string HandoverNumber, Guid UnitId, string AppointmentTitle, string OutgoingName, string IncomingName, string StatusCode, DateTime InitiatedAt, Guid? VerificationId);
+
+public sealed record HandoverDecisionRequest(string? Remarks);
+
+public sealed record RecordObservationRequest(Guid UnitId, string Observation, string Risk, string CorrectiveAction, Guid OwnerPersonId, DateOnly DueDate, Guid? InspectionId);
+
+public sealed record SopStarterResult(int InspectionTypesAdded, int ChecklistItemsAdded);
+
+public sealed record OrderBoardRequest(Guid UnitId, string KindCode, string Purpose, string OrderReference, string? SubjectType, Guid? SubjectId);
+
+public sealed record ClosureRemarksRequest(string Remarks);
+
+public sealed record RecordReviewActionRequest(Guid UnitId, string ReviewMonth, string Decision, Guid OwnerPersonId, DateOnly TargetDate);

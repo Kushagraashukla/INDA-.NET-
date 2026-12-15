@@ -13,6 +13,9 @@
         dotnet run --project src\Inventory.Api      # Development environment: may create the DB
         .\tools\demo\Seed-DemoData.ps1 -DataFolder 'E:\DevTemp\inventory-demo'
 
+    Kote SOP controls apply: receipts, issues, returns and transfers carry an authority and a voucher reference, and receipts,
+    issues and returns are acknowledged by the receiving party before they are sent.
+
     Accounts created (demonstration passwords — change or discard the database after the demo):
         admin        / Demo-Admin-2026     setup administrator (configuration only)
         store.clerk  / Demo-Clerk-2026     storekeeper: receives, issues, returns (maker)
@@ -215,7 +218,16 @@ Invoke-Api POST 'api/role-grants' @{ userId = $coUser; roleId = $approverRole; s
 Write-Host '  roles and accounts: store.clerk, qm.officer, co.viewer'
 
 # ---------------------------------------------------------------- stock movements (maker = store.clerk, checker = qm.officer)
-function Submit-Doc($id) { Invoke-Api POST "api/documents/$id/submit" }
+$script:Isv = 100
+# Kote SOP: receipts, issues and returns are acknowledged by the receiving party before they are sent
+# (a receipt by its receiving authority; an issue or return by the soldier the API resolves from the issue).
+function Submit-Doc($id) {
+    $doc = Invoke-Api GET "api/documents/$id"
+    $kind = if ($doc.document) { $doc.document.documentKindCode } else { $doc.documentKindCode }
+    if ($kind -eq 'RECEIPT') { Invoke-Api POST "api/documents/$id/acknowledge" @{ personId = $people['Harpreet Gill (Demo)'] } | Out-Null }
+    elseif ($kind -in 'ISSUE', 'RETURN') { Invoke-Api POST "api/documents/$id/acknowledge" @{ personId = $null } | Out-Null }
+    Invoke-Api POST "api/documents/$id/submit"
+}
 function Approve-Pending([string] $Username, [string] $Password, [string] $Remarks, [string] $NewPassword = $null) {
     Connect-As $Username $Password $NewPassword | Out-Null
     $pending = Invoke-Api GET "api/approvals?unitId=$root&status=PENDING&take=200"
@@ -235,7 +247,7 @@ $receipt1 = Invoke-Api POST 'api/documents' @{ documentKindCode = 'RECEIPT'; uni
     sourceReference = 'CRV/DEMO/0417'; authorityReference = 'Demo supply order 12/2026'; remarks = 'Initial demonstration stock' }
 Submit-Doc $receipt1.documentId | Out-Null
 $receipt2 = Invoke-Api POST 'api/documents' @{ documentKindCode = 'RECEIPT'; unitId = $aCoy; effectiveAt = (When 130); toStoreId = $aStore; ownerUnitId = $aCoy
-    lines = @(@{ itemTypeId = $helmet; quantity = 40 }, @{ itemTypeId = $bottle; quantity = 40 }); sourceReference = 'CRV/DEMO/0421' }
+    lines = @(@{ itemTypeId = $helmet; quantity = 40 }, @{ itemTypeId = $bottle; quantity = 40 }); sourceReference = 'CRV/DEMO/0421'; authorityReference = 'Demo supply order 13/2026' }
 Submit-Doc $receipt2.documentId | Out-Null
 Write-Host "  receipts: $($receipt1.documentNumber), $($receipt2.documentNumber) submitted"
 
@@ -247,7 +259,7 @@ Connect-As 'store.clerk' 'Demo-Clerk-2026' | Out-Null
 function Issue-To($person, $lines, $hoursAgo, $endDays) {
     $created = Invoke-Api POST 'api/assignments' @{ unitId = $root; fromStoreId = $mainStore; personId = $person; effectiveAt = (When $hoursAgo)
         startDate = $today.AddDays(-[math]::Floor($hoursAgo / 24)).ToString('yyyy-MM-dd'); expectedEndDate = $today.AddDays($endDays).ToString('yyyy-MM-dd'); lines = $lines
-        authorizationReference = 'Demo order 5/2026' }
+        authorizationReference = 'Demo order 5/2026'; sourceReference = ('ISV/DEMO/{0:D3}' -f $script:Isv++) }
     Submit-Doc $created.issueDocumentId | Out-Null
     return $created
 }
@@ -273,12 +285,12 @@ $rifles = 1..4 | ForEach-Object { (Invoke-Api POST 'api/catalogue/serialized-ite
 $pistols = 1..2 | ForEach-Object { (Invoke-Api POST 'api/catalogue/serialized-items' @{ itemTypeId = $pistol; serialNumber = ('DEMO-PST-{0:D4}' -f $_); receivingUnitId = $root }).id }
 $grenadeLot = (Invoke-Api POST 'api/catalogue/lots' @{ itemTypeId = $grenade; lotNumber = 'DEMO-LOT-G1'; receivingUnitId = $root }).id
 $armsLines = @($rifles | ForEach-Object { @{ itemTypeId = $insas; quantity = 1; serializedItemId = $_ } }) + @($pistols | ForEach-Object { @{ itemTypeId = $pistol; quantity = 1; serializedItemId = $_ } }) + @(@{ itemTypeId = $grenade; quantity = 20; lotId = $grenadeLot })
-$arms = Invoke-Api POST 'api/documents' @{ documentKindCode = 'RECEIPT'; unitId = $root; effectiveAt = (When 5); lines = $armsLines; toStoreId = $mainStore; ownerUnitId = $root; authorityReference = 'DEMO/AUTH/ARMS/1' }
+$arms = Invoke-Api POST 'api/documents' @{ documentKindCode = 'RECEIPT'; unitId = $root; effectiveAt = (When 5); lines = $armsLines; toStoreId = $mainStore; ownerUnitId = $root; authorityReference = 'DEMO/AUTH/ARMS/1'; sourceReference = 'CRV/DEMO/0440' }
 Submit-Doc $arms.documentId | Out-Null
 Approve-Pending 'qm.officer' 'Demo-QM-2026' 'Controlled receipt checked (Demo)' | Out-Null
 Connect-As 'store.clerk' 'Demo-Clerk-2026' | Out-Null
 $armsIssue = Invoke-Api POST 'api/assignments' @{ unitId = $root; fromStoreId = $mainStore; personId = $people['Arjun Mehta (Demo)']; effectiveAt = (When 4); startDate = $today.ToString('yyyy-MM-dd')
-    authorizationReference = 'DEMO/AUTH/ISSUE/1'; lines = @(@{ itemTypeId = $insas; quantity = 1; serializedItemId = $rifles[0] }) }
+    authorizationReference = 'DEMO/AUTH/ISSUE/1'; sourceReference = 'ISV/DEMO/ARMS/1'; lines = @(@{ itemTypeId = $insas; quantity = 1; serializedItemId = $rifles[0] }) }
 Submit-Doc $armsIssue.issueDocumentId | Out-Null
 Approve-Pending 'qm.officer' 'Demo-QM-2026' 'Controlled issue authorised (Demo)' | Out-Null
 Connect-As 'store.clerk' 'Demo-Clerk-2026' | Out-Null
@@ -288,10 +300,10 @@ Write-Host '  controlled demo records: 4 rifles, 2 pistols, 20 grenades; 1 rifle
 Connect-As 'store.clerk' 'Demo-Clerk-2026' | Out-Null
 $pendingIssue = Issue-To $people['Deepak Negi (Demo)'] @(@{ itemTypeId = $binocular; quantity = 1; serializedItemId = $binoSerials[2] }, @{ itemTypeId = $bottle; quantity = 2 }) 3 10
 $pendingReceipt = Invoke-Api POST 'api/documents' @{ documentKindCode = 'RECEIPT'; unitId = $root; effectiveAt = (When 2); toStoreId = $mainStore; ownerUnitId = $root
-    lines = @(@{ itemTypeId = $torch; quantity = 25 }, @{ itemTypeId = $battery; quantity = 200; lotId = $lot }); sourceReference = 'CRV/DEMO/0433' }
+    lines = @(@{ itemTypeId = $torch; quantity = 25 }, @{ itemTypeId = $battery; quantity = 200; lotId = $lot }); sourceReference = 'CRV/DEMO/0433'; authorityReference = 'Demo supply order 14/2026' }
 Submit-Doc $pendingReceipt.documentId | Out-Null
 $draft = Invoke-Api POST 'api/documents' @{ documentKindCode = 'RECEIPT'; unitId = $root; effectiveAt = (When 1); toStoreId = $mainStore; ownerUnitId = $root
-    lines = @(@{ itemTypeId = $jacket; quantity = 20 }); sourceReference = 'CRV/DEMO/0434'; remarks = 'Awaiting the voucher copy' }
+    lines = @(@{ itemTypeId = $jacket; quantity = 20 }); sourceReference = 'CRV/DEMO/0434'; authorityReference = 'Demo supply order 15/2026'; remarks = 'Awaiting the voucher copy' }
 Write-Host "  waiting: $($pendingIssue.documentNumber), $($pendingReceipt.documentNumber) for approval; $($draft.documentNumber) draft"
 
 # ---------------------------------------------------------------- maintenance
@@ -350,7 +362,7 @@ Write-Host "  portals: $($profiles.Count) profile accounts (password Demo-Portal
 # A dispatch in transit from the battalion store to A Coy (received by the Company NCO).
 Connect-As 'store.clerk' 'Demo-Clerk-2026' | Out-Null
 $dispatch = Invoke-Api POST 'api/documents' @{ documentKindCode = 'TRANSFER'; unitId = $root; effectiveAt = (When 2); fromStoreId = $mainStore; toStoreId = $aStore
-    presenceCode = 'IN_TRANSIT'; authorityReference = 'DEMO/DISPATCH/1'; lines = @(@{ itemTypeId = $helmet; quantity = 5 }) }
+    presenceCode = 'IN_TRANSIT'; authorityReference = 'DEMO/DISPATCH/1'; sourceReference = 'DISP/DEMO/1'; lines = @(@{ itemTypeId = $helmet; quantity = 5 }) }
 $dispatchSent = Submit-Doc $dispatch.documentId
 if ($dispatchSent.approvalRequestId) {
     # The seeded rules send transfers to the APPROVER role; the QM officer decides it under the general role (no profile selected).

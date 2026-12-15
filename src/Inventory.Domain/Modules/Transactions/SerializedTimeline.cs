@@ -19,7 +19,7 @@ public static class SerializedTimeline
             {
                 if (position is null || position != entry.Facets)
                 {
-                    return $"At {entry.EffectiveAt:u} the item was not at the position this movement takes it from.";
+                    return $"At {entry.EffectiveAt:yyyy-MM-dd HHmm} Hrs UTC the item was not at the position this movement takes it from.";
                 }
 
                 position = null;
@@ -28,7 +28,7 @@ public static class SerializedTimeline
             {
                 if (position is not null)
                 {
-                    return $"At {entry.EffectiveAt:u} the item would be in two places at once.";
+                    return $"At {entry.EffectiveAt:yyyy-MM-dd HHmm} Hrs UTC the item would be in two places at once.";
                 }
 
                 position = entry.Facets;

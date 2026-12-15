@@ -224,7 +224,7 @@ public sealed partial class IncomingDispatchesViewModel(PageContext context) : P
         Incoming.Clear();
         foreach (var t in tasks.Where(t => t.Kind == "DISPATCH"))
         {
-            Incoming.Add(new IncomingRow(t, t.Since.ToLocalTime().ToString("dd MMM yyyy, HH:mm", L.Culture)));
+            Incoming.Add(new IncomingRow(t, t.Since.ToLocalTime().ToString("dd MMM yyyy, HHmm' Hrs'", L.Culture)));
         }
 
         Selected = null;

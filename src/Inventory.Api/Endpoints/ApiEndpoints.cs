@@ -59,6 +59,9 @@ internal sealed record IdentifierRequest(Guid IdentifierTypeValueId, string Iden
 
 internal sealed record ReasonRequest(string Reason);
 
+/// <summary>Who acknowledges an issue or return: the soldier (a person record). Empty for a receipt.</summary>
+internal sealed record AcknowledgeRequest(Guid? PersonId);
+
 internal sealed record PeriodRequest(Guid UnitId, DateOnly StartDate, DateOnly EndDate);
 
 internal sealed record NextPeriodRequest(Guid UnitId);
@@ -93,6 +96,34 @@ internal sealed record OpenCaseRequest(Guid SerializedItemId, IReadOnlyList<Guid
 internal sealed record CaseEntryRequest(DateTime EntryAt, Guid? PersonId, string EntryText);
 
 internal sealed record OutcomeRequest(string OutcomeRemarks);
+
+internal sealed record ProposeCondemnationRequest(Guid SerializedItemId, string Reason);
+
+internal sealed record ReportLossRequest(Guid UnitId, Guid ItemTypeId, Guid? SerializedItemId, int Quantity, string KindCode, DateTime DiscoveredAt, string Circumstances);
+
+internal sealed record FindingsRequest(string Findings);
+
+internal sealed record OrderBoardRequest(Guid UnitId, string KindCode, string Purpose, string OrderReference, string? SubjectType, Guid? SubjectId);
+
+internal sealed record RecordReviewActionRequest(Guid UnitId, string ReviewMonth, string Decision, Guid OwnerPersonId, DateOnly TargetDate);
+
+internal sealed record CompleteReviewActionRequest(string Remarks);
+
+internal sealed record RecordObservationRequest(Guid UnitId, string Observation, string Risk, string CorrectiveAction, Guid OwnerPersonId, DateOnly DueDate, Guid? InspectionId);
+
+internal sealed record ProposeDocumentRequest(Guid UnitId, string DocumentCode, string Title, string CategoryCode, string Summary, DateTime IssuedOn, DateTime? ReviewDueOn);
+
+internal sealed record RegisterPrivateArmRequest(Guid UnitId, Guid OwnerPersonId, string Description, string SerialNumber, string LicenceReference);
+
+internal sealed record InitiateHandoverRequest(Guid UnitId, Guid AppointmentId, Guid OutgoingPersonId, Guid IncomingPersonId, string AuthorityReference);
+
+internal sealed record HandoverDecisionRequest(string? Remarks);
+
+internal sealed record StartFiringRequest(Guid UnitId, DateTime TrainingDate, string Purpose, string TrainingOrderReference);
+
+internal sealed record LinkDocumentRequest(Guid DocumentId);
+
+internal sealed record CloseFiringRequest(Guid ReturnDocumentId, Guid PostInspectionId);
 
 internal sealed record VerificationRequest(Guid UnitId, Guid? StoreId, DateTime StartedAt, string? SourceReference, string? Remarks);
 
@@ -313,9 +344,9 @@ internal static class ApiEndpoints
         });
         docs.MapPost("/{id:guid}/submit", (Guid id, DocumentService s, CancellationToken ct) => s.SubmitAsync(id, ct));
         docs.MapPost("/dispatch-receipts", (CreateDispatchReceipt cmd, DocumentService s, CancellationToken ct) => s.CreateDispatchReceiptAsync(cmd, ct));
-        docs.MapPost("/{id:guid}/acknowledge", async (Guid id, DocumentService s, CancellationToken ct) =>
+        docs.MapPost("/{id:guid}/acknowledge", async (Guid id, AcknowledgeRequest? r, DocumentService s, CancellationToken ct) =>
         {
-            await s.AcknowledgeReceiptAsync(id, ct).ConfigureAwait(false);
+            await s.AcknowledgeAsync(id, r?.PersonId, ct).ConfigureAwait(false);
             return Results.NoContent();
         });
         docs.MapPost("/{id:guid}/revise", async (Guid id, DocumentService s, CancellationToken ct) =>
@@ -427,6 +458,7 @@ internal static class ApiEndpoints
     private static void MapMaintenance(RouteGroupBuilder api)
     {
         var mnt = api.MapGroup("/maintenance").WithTags("Maintenance");
+        mnt.MapPost("/sop-starter", async (SopStarterService s, CancellationToken ct) => Results.Ok(await s.LoadAsync(ct).ConfigureAwait(false)));
         mnt.MapGet("/inspection-types", (DetailQueries s, CancellationToken ct) => s.InspectionTypesAsync(ct));
         mnt.MapGet("/templates", (DetailQueries s, CancellationToken ct) => s.TemplatesAsync(ct));
         mnt.MapGet("/schedules", ([AsParameters] ListQuery q, DetailQueries s, CancellationToken ct) => s.SchedulesAsync(q.UnitId ?? Guid.Empty, ct));
@@ -459,6 +491,23 @@ internal static class ApiEndpoints
         });
         mnt.MapPost("/cases/{id:guid}/return-to-service", async (Guid id, OutcomeRequest r, MaintenanceService s, CancellationToken ct) =>
             Id(await s.RequestReturnToServiceAsync(id, r.OutcomeRemarks, ct).ConfigureAwait(false)));
+        mnt.MapGet("/firings", ([AsParameters] ListQuery q, ListQueries s, CancellationToken ct) => s.FiringsAsync(q.Filter, q.Page, ct));
+        mnt.MapPost("/firings", async (StartFiringRequest r, TrainingService s, CancellationToken ct) =>
+            Id(await s.StartAsync(r.UnitId, r.TrainingDate, r.Purpose, r.TrainingOrderReference, ct).ConfigureAwait(false)));
+        mnt.MapPost("/firings/{id:guid}/pre-inspection", async (Guid id, LinkDocumentRequest r, TrainingService s, CancellationToken ct) =>
+        {
+            await s.RecordPreInspectionAsync(id, r.DocumentId, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        mnt.MapPost("/firings/{id:guid}/issue", async (Guid id, LinkDocumentRequest r, TrainingService s, CancellationToken ct) =>
+        {
+            await s.LinkIssueAsync(id, r.DocumentId, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        mnt.MapPost("/firings/{id:guid}/close", async (Guid id, CloseFiringRequest r, TrainingService s, CancellationToken ct) =>
+            Results.Ok(new CodeResponse(await s.CloseAsync(id, r.ReturnDocumentId, r.PostInspectionId, ct).ConfigureAwait(false))));
+        mnt.MapPost("/condemnations", async (ProposeCondemnationRequest r, MaintenanceService s, CancellationToken ct) =>
+            Id(await s.ProposeCondemnationAsync(r.SerializedItemId, r.Reason, ct).ConfigureAwait(false)));
         mnt.MapPost("/cases/{id:guid}/close-not-rectifiable", async (Guid id, OutcomeRequest r, MaintenanceService s, CancellationToken ct) =>
         {
             await s.CloseNotRectifiableAsync(id, r.OutcomeRemarks, ct).ConfigureAwait(false);
@@ -469,8 +518,91 @@ internal static class ApiEndpoints
     private static void MapReconciliation(RouteGroupBuilder api)
     {
         var rec = api.MapGroup("/reconciliation").WithTags("Reconciliation");
+        rec.MapGet("/private-arms", ([AsParameters] ListQuery q, ListQueries s, CancellationToken ct) => s.PrivateArmsAsync(q.Filter, q.Page, ct));
+        rec.MapGet("/handovers", ([AsParameters] ListQuery q, ListQueries s, CancellationToken ct) => s.HandoversAsync(q.Filter, q.Page, ct));
         rec.MapGet("/verifications", ([AsParameters] ListQuery q, ListQueries s, CancellationToken ct) => s.VerificationsAsync(q.Filter, q.Page, ct));
         rec.MapGet("/verifications/{id:guid}", (Guid id, DetailQueries s, CancellationToken ct) => s.VerificationAsync(id, ct));
+        rec.MapPost("/documents", async (ProposeDocumentRequest r, DocumentLibraryService s, CancellationToken ct) =>
+            Id(await s.ProposeAsync(r.UnitId, r.DocumentCode, r.Title, r.CategoryCode, r.Summary, r.IssuedOn, r.ReviewDueOn, ct).ConfigureAwait(false)));
+        rec.MapPost("/private-arms", async (RegisterPrivateArmRequest r, PrivateArmsService s, CancellationToken ct) =>
+            Id(await s.RegisterAsync(r.UnitId, r.OwnerPersonId, r.Description, r.SerialNumber, r.LicenceReference, ct).ConfigureAwait(false)));
+        rec.MapPost("/private-arms/{id:guid}/deposit", async (Guid id, HandoverDecisionRequest r, PrivateArmsService s, CancellationToken ct) =>
+        {
+            await s.DepositAsync(id, r.Remarks, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        rec.MapPost("/private-arms/{id:guid}/withdraw", async (Guid id, HandoverDecisionRequest r, PrivateArmsService s, CancellationToken ct) =>
+        {
+            await s.WithdrawAsync(id, r.Remarks, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        rec.MapPost("/handovers", async (InitiateHandoverRequest r, HandoverService s, CancellationToken ct) =>
+            Id(await s.InitiateAsync(r.UnitId, r.AppointmentId, r.OutgoingPersonId, r.IncomingPersonId, r.AuthorityReference, ct).ConfigureAwait(false)));
+        rec.MapPost("/handovers/{id:guid}/verification", async (Guid id, LinkDocumentRequest r, HandoverService s, CancellationToken ct) =>
+        {
+            await s.LinkVerificationAsync(id, r.DocumentId, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        rec.MapPost("/handovers/{id:guid}/accept", async (Guid id, HandoverDecisionRequest r, HandoverService s, CancellationToken ct) =>
+        {
+            await s.AcceptAsync(id, r.Remarks, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        rec.MapPost("/handovers/{id:guid}/dispute", async (Guid id, HandoverDecisionRequest r, HandoverService s, CancellationToken ct) =>
+        {
+            await s.DisputeAsync(id, r.Remarks ?? string.Empty, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        rec.MapPost("/appointments/{id:guid}/roles/{roleId:guid}", async (Guid id, Guid roleId, AppointmentAccessService s, CancellationToken ct) =>
+        {
+            await s.AttachRoleAsync(id, roleId, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        rec.MapDelete("/appointments/{id:guid}/roles/{roleId:guid}", async (Guid id, Guid roleId, AppointmentAccessService s, CancellationToken ct) =>
+        {
+            await s.DetachRoleAsync(id, roleId, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        rec.MapPost("/boards", async (OrderBoardRequest r, BoardService s, CancellationToken ct) =>
+            Id(await s.OrderAsync(r.UnitId, r.KindCode, r.Purpose, r.OrderReference, r.SubjectType, r.SubjectId, ct).ConfigureAwait(false)));
+        rec.MapPost("/boards/{id:guid}/close", async (Guid id, FindingsRequest r, BoardService s, CancellationToken ct) =>
+        {
+            await s.CloseAsync(id, r.Findings, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        rec.MapPost("/document-closures/{id:guid}/reconcile", async (Guid id, CompleteReviewActionRequest r, DocumentClosureService s, CancellationToken ct) =>
+        {
+            await s.ReconcileAsync(id, r.Remarks, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        rec.MapPost("/document-closures/{id:guid}/close", async (Guid id, CompleteReviewActionRequest r, DocumentClosureService s, CancellationToken ct) =>
+        {
+            await s.CloseAsync(id, r.Remarks, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        rec.MapPost("/review-actions", async (RecordReviewActionRequest r, ReviewActionService s, CancellationToken ct) =>
+            Id(await s.RecordAsync(r.UnitId, r.ReviewMonth, r.Decision, r.OwnerPersonId, r.TargetDate, ct).ConfigureAwait(false)));
+        rec.MapPost("/observations", async (RecordObservationRequest r, ReviewActionService s, CancellationToken ct) =>
+            Id(await s.RecordObservationAsync(r.UnitId, r.Observation, r.Risk, r.CorrectiveAction, r.OwnerPersonId, r.DueDate, r.InspectionId, ct).ConfigureAwait(false)));
+        rec.MapPost("/review-actions/{id:guid}/review", async (Guid id, ReviewActionService s, CancellationToken ct) =>
+        {
+            await s.ReviewAsync(id, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        rec.MapPost("/review-actions/{id:guid}/complete", async (Guid id, CompleteReviewActionRequest r, ReviewActionService s, CancellationToken ct) =>
+        {
+            await s.CompleteAsync(id, r.Remarks, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        rec.MapPost("/loss-reports", async (ReportLossRequest r, LossReportService s, CancellationToken ct) =>
+            Id(await s.ReportAsync(r.UnitId, r.ItemTypeId, r.SerializedItemId, r.Quantity, r.KindCode, r.DiscoveredAt, r.Circumstances, ct).ConfigureAwait(false)));
+        rec.MapPost("/loss-reports/{id:guid}/inquiry", async (Guid id, LossReportService s, CancellationToken ct) =>
+            Id(await s.RequestInquiryAsync(id, ct).ConfigureAwait(false)));
+        rec.MapPost("/loss-reports/{id:guid}/close", async (Guid id, FindingsRequest r, LossReportService s, CancellationToken ct) =>
+        {
+            await s.CloseAsync(id, r.Findings, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
         rec.MapPost("/verifications", async (VerificationRequest r, ReconciliationService s, CancellationToken ct) =>
             Id(await s.StartVerificationAsync(r.UnitId, r.StoreId, r.StartedAt, r.SourceReference, r.Remarks, ct).ConfigureAwait(false)));
         rec.MapPost("/verifications/{id:guid}/members", async (Guid id, MemberRequest r, ReconciliationService s, CancellationToken ct) =>

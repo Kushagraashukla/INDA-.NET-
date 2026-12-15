@@ -58,7 +58,7 @@ public sealed record DocumentDetail(
     DocumentListItem Document, string? Remarks, string? SourceReference, string? AuthorityReference, Guid? ApprovalRequestId, IReadOnlyList<DocumentLineItem> Lines,
     string? PresenceCode = null, Guid? DispatchDocumentId = null, string? AcknowledgedByName = null, DateTime? AcknowledgedAt = null);
 
-public sealed record AssignmentListItem(Guid Id, string AssignmentNumber, string AssignmentTypeCode, Guid? PersonId, Guid? TeamId, Guid UnitId, Guid IssueDocumentId, DateOnly StartDate, DateOnly? ExpectedEndDate, string StatusCode);
+public sealed record AssignmentListItem(Guid Id, string AssignmentNumber, string AssignmentTypeCode, Guid? PersonId, Guid? TeamId, Guid UnitId, Guid IssueDocumentId, DateOnly StartDate, DateOnly? ExpectedEndDate, string StatusCode, string? HolderName = null);
 
 public sealed record PeriodListItem(Guid Id, Guid UnitId, DateOnly StartDate, DateOnly EndDate, string StatusCode, DateTime? ClosedAt);
 
@@ -68,6 +68,12 @@ public sealed record ApprovalRequestListItem(Guid Id, string ActionCode, string 
 public sealed record InspectionListItem(Guid Id, string InspectionNumber, Guid InspectionTypeId, Guid UnitId, Guid? StoreId, DateTime InspectedAt, string StatusCode);
 
 public sealed record DefectListItem(Guid Id, string DefectNumber, Guid SerializedItemId, string Description, DateTime DetectedAt, string SourceCode, Guid? CaseId, string StatusCode);
+
+public sealed record FiringListItem(Guid Id, string FiringNumber, Guid UnitId, DateTime TrainingDate, string Purpose, string AuthorityReference, string StatusCode, int? IssuedQuantity, int? ExpendedQuantity, int? ReturnedQuantity);
+
+public sealed record PrivateArmListItem(Guid Id, string ArmNumber, Guid UnitId, string OwnerName, string Description, string SerialNumber, string StatusCode, bool IsDeposited);
+
+public sealed record HandoverListItem(Guid Id, string HandoverNumber, Guid UnitId, string AppointmentTitle, string OutgoingName, string IncomingName, string StatusCode, DateTime InitiatedAt, Guid? VerificationId);
 
 public sealed record CaseListItem(Guid Id, string CaseNumber, Guid SerializedItemId, DateTime OpenedAt, string StatusCode, DateTime? ClosedAt);
 
@@ -121,6 +127,12 @@ public interface IListQueryData
     Task<Page<DefectListItem>> DefectsAsync(ListFilter filter, PageRequest page, CancellationToken cancellationToken);
 
     Task<Page<CaseListItem>> CasesAsync(ListFilter filter, PageRequest page, CancellationToken cancellationToken);
+
+    Task<Page<PrivateArmListItem>> PrivateArmsAsync(ListFilter filter, PageRequest page, CancellationToken cancellationToken);
+
+    Task<Page<FiringListItem>> FiringsAsync(ListFilter filter, PageRequest page, CancellationToken cancellationToken);
+
+    Task<Page<HandoverListItem>> HandoversAsync(ListFilter filter, PageRequest page, CancellationToken cancellationToken);
 
     Task<Page<VerificationListItem>> VerificationsAsync(ListFilter filter, PageRequest page, CancellationToken cancellationToken);
 
@@ -265,6 +277,24 @@ public sealed class ListQueries(IListQueryData data, IAccessControl access)
     {
         await DemandInstallationWideAnyAsync(cancellationToken, PermissionCatalog.MaintenanceRecord, PermissionCatalog.MaintenanceManage).ConfigureAwait(false);
         return await data.CasesAsync(filter, Validate(page), cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Page<FiringListItem>> FiringsAsync(ListFilter filter, PageRequest page, CancellationToken cancellationToken)
+    {
+        await DemandUnitAsync(filter, cancellationToken, PermissionCatalog.TrainingRecord, PermissionCatalog.StockView).ConfigureAwait(false);
+        return await data.FiringsAsync(filter, Validate(page), cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Page<PrivateArmListItem>> PrivateArmsAsync(ListFilter filter, PageRequest page, CancellationToken cancellationToken)
+    {
+        await DemandUnitAsync(filter, cancellationToken, PermissionCatalog.PrivateArmsRecord, PermissionCatalog.StockView).ConfigureAwait(false);
+        return await data.PrivateArmsAsync(filter, Validate(page), cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Page<HandoverListItem>> HandoversAsync(ListFilter filter, PageRequest page, CancellationToken cancellationToken)
+    {
+        await DemandUnitAsync(filter, cancellationToken, PermissionCatalog.ReconciliationRecord, PermissionCatalog.StockView).ConfigureAwait(false);
+        return await data.HandoversAsync(filter, Validate(page), cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Page<VerificationListItem>> VerificationsAsync(ListFilter filter, PageRequest page, CancellationToken cancellationToken)

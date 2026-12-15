@@ -160,7 +160,7 @@ public sealed class AdministrationService(IAdministrationData data, IAccessContr
             SettingValueTypes.Integer => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n > 0,
             SettingValueTypes.Boolean => value is "true" or "false",
             SettingValueTypes.Date => DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _),
-            SettingValueTypes.Time => value.Length == 0 || TimeOnly.TryParseExact(value, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out _),
+            SettingValueTypes.Time => value.Length == 0 || TimeOnly.TryParseExact(value, ["HH:mm", "HHmm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out _),
             SettingValueTypes.Enum => EnumSettings.TryGetValue(key, out var allowed) && allowed.Contains(value),
             _ when key == SettingKeys.TimezoneOffset => SettingKeys.IsValidOffset(value),
             _ when key == SettingKeys.BackupTargetPath => value.Length == 0 || IsLocalFolder(value),
