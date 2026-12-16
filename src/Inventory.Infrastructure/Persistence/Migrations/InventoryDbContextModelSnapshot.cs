@@ -748,6 +748,78 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Inventory.Domain.Modules.Demands.ApproverDelegation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AbsentUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("absent_user_id");
+
+                    b.Property<string>("CancelledAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cancelled_at");
+
+                    b.Property<Guid?>("CancelledByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cancelled_by_user_id");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<Guid?>("DelegateUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("delegate_user_id");
+
+                    b.Property<DateOnly>("FromDate")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("from_date");
+
+                    b.Property<string>("Remarks")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("remarks");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("row_version");
+
+                    b.Property<Guid>("ScopeUnitId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("scope_unit_id");
+
+                    b.Property<DateOnly>("ToDate")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("to_date");
+
+                    b.HasKey("Id")
+                        .HasName("pk_dmd_delegation");
+
+                    b.HasIndex("DelegateUserId")
+                        .HasDatabaseName("ix_dmd_delegation_delegate_user_id");
+
+                    b.HasIndex("AbsentUserId", "FromDate")
+                        .HasDatabaseName("ix_dmd_delegation_absent_user_id_from_date");
+
+                    b.ToTable("dmd_delegation", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_dmd_delegation_id_length", "length(id) = 36");
+
+                            t.HasCheckConstraint("ck_dmd_delegation_not_self", "delegate_user_id IS NULL OR delegate_user_id <> absent_user_id");
+
+                            t.HasCheckConstraint("ck_dmd_delegation_period", "to_date >= from_date");
+                        });
+                });
+
             modelBuilder.Entity("Inventory.Domain.Modules.Demands.Demand", b =>
                 {
                     b.Property<Guid>("Id")
@@ -979,6 +1051,427 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_dmd_demand_line_line_no", "line_no > 0");
 
                             t.HasCheckConstraint("ck_dmd_demand_line_quantity", "quantity > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Demands.IssueEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("actor_user_id");
+
+                    b.Property<Guid>("DemandId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("demand_id");
+
+                    b.Property<string>("EventCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("event_code");
+
+                    b.Property<string>("OccurredAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("Remarks")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("remarks");
+
+                    b.Property<string>("StageCode")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("stage_code");
+
+                    b.HasKey("Id")
+                        .HasName("pk_dmd_issue_event");
+
+                    b.HasIndex("DemandId", "OccurredAt")
+                        .HasDatabaseName("ix_dmd_issue_event_demand_id_occurred_at");
+
+                    b.ToTable("dmd_issue_event", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_dmd_issue_event_id_length", "length(id) = 36");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Demands.IssueHandover", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AccountReference")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("account_reference");
+
+                    b.Property<string>("AccountedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("accounted_at");
+
+                    b.Property<Guid?>("AccountedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("accounted_by_user_id");
+
+                    b.Property<string>("AcknowledgedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("acknowledged_at");
+
+                    b.Property<Guid?>("AcknowledgedPersonId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("acknowledged_person_id");
+
+                    b.Property<Guid?>("AcknowledgementRecordedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("acknowledgement_recorded_by_user_id");
+
+                    b.Property<string>("ArmourerAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("armourer_at");
+
+                    b.Property<string>("ArmourerRemarks")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("armourer_remarks");
+
+                    b.Property<Guid?>("ArmourerUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("armourer_user_id");
+
+                    b.Property<Guid>("AssignmentId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("assignment_id");
+
+                    b.Property<string>("CancelReason")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cancel_reason");
+
+                    b.Property<Guid>("DemandId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("demand_id");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("document_id");
+
+                    b.Property<string>("IssuedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("issued_at");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("order_id");
+
+                    b.Property<string>("PreparedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("prepared_at");
+
+                    b.Property<Guid>("PreparedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("prepared_by_user_id");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("row_version");
+
+                    b.Property<Guid>("SerializedItemId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("serialized_item_id");
+
+                    b.Property<string>("StatusCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("ISV-DRAFT")
+                        .HasColumnName("status_code");
+
+                    b.Property<string>("VerifiedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("verified_at");
+
+                    b.Property<Guid?>("VerifiedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("verified_by_user_id");
+
+                    b.Property<string>("VerifiedRemarks")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("verified_remarks");
+
+                    b.Property<string>("VoucherNumber")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("voucher_number");
+
+                    b.Property<string>("WitnessRemarks")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("witness_remarks");
+
+                    b.Property<Guid?>("WitnessUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("witness_user_id");
+
+                    b.Property<string>("WitnessedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("witnessed_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_dmd_issue_handover");
+
+                    b.HasIndex("DocumentId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_dmd_issue_handover_document_id");
+
+                    b.HasIndex("OrderId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_dmd_issue_handover_live_order")
+                        .HasFilter("status_code <> 'CANCELLED'");
+
+                    b.HasIndex("VoucherNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_dmd_issue_handover_voucher_number");
+
+                    b.HasIndex("DemandId", "StatusCode")
+                        .HasDatabaseName("ix_dmd_issue_handover_demand_id_status_code");
+
+                    b.ToTable("dmd_issue_handover", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_dmd_issue_handover_cancelled", "status_code <> 'CANCELLED' OR cancel_reason IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_dmd_issue_handover_id_length", "length(id) = 36");
+
+                            t.HasCheckConstraint("ck_dmd_issue_handover_status_code", "status_code IN ('ISV-DRAFT','ARMOURER-CONFIRMED','VERIFIED','ACKNOWLEDGED','ISSUED','ACCOUNTED','CANCELLED')");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Demands.IssueOrder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ApprovedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("approved_at");
+
+                    b.Property<Guid?>("ApprovedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("approved_by_user_id");
+
+                    b.Property<Guid>("DemandId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("demand_id");
+
+                    b.Property<string>("OrderNumber")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("order_number");
+
+                    b.Property<string>("PreparedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("prepared_at");
+
+                    b.Property<Guid>("PreparedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("prepared_by_user_id");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("StatusCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("DRAFT")
+                        .HasColumnName("status_code");
+
+                    b.Property<string>("ValidUntil")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("valid_until");
+
+                    b.HasKey("Id")
+                        .HasName("pk_dmd_issue_order");
+
+                    b.HasIndex("OrderNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_dmd_issue_order_order_number");
+
+                    b.HasIndex("DemandId", "StatusCode")
+                        .HasDatabaseName("ix_dmd_issue_order_demand_id_status_code");
+
+                    b.ToTable("dmd_issue_order", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_dmd_issue_order_id_length", "length(id) = 36");
+
+                            t.HasCheckConstraint("ck_dmd_issue_order_numbered", "status_code IN ('DRAFT','CANCELLED') OR order_number IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_dmd_issue_order_status_code", "status_code IN ('DRAFT','ACTIVE','FULFILLED','EXPIRED','CANCELLED')");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Demands.IssueReservation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("DemandId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("demand_id");
+
+                    b.Property<string>("ReleaseReason")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("release_reason");
+
+                    b.Property<string>("ReleasedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("released_at");
+
+                    b.Property<Guid?>("ReleasedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("released_by_user_id");
+
+                    b.Property<string>("ReservedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("reserved_at");
+
+                    b.Property<Guid>("ReservedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("reserved_by_user_id");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("row_version");
+
+                    b.Property<Guid>("SerializedItemId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("serialized_item_id");
+
+                    b.Property<string>("StateCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("ACTIVE")
+                        .HasColumnName("state_code");
+
+                    b.HasKey("Id")
+                        .HasName("pk_dmd_issue_reservation");
+
+                    b.HasIndex("DemandId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_dmd_issue_reservation_demand_id")
+                        .HasFilter("state_code = 'ACTIVE'");
+
+                    b.HasIndex("SerializedItemId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_dmd_issue_reservation_active_serial")
+                        .HasFilter("state_code = 'ACTIVE'");
+
+                    b.ToTable("dmd_issue_reservation", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_dmd_issue_reservation_id_length", "length(id) = 36");
+
+                            t.HasCheckConstraint("ck_dmd_issue_reservation_released", "state_code = 'ACTIVE' OR released_at IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_dmd_issue_reservation_state_code", "state_code IN ('ACTIVE','CONSUMED','RELEASED')");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Demands.PermanentIssue", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("DemandId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("demand_id");
+
+                    b.Property<string>("EntitlementBasis")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("entitlement_basis");
+
+                    b.Property<bool>("IdenticalItemHeld")
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false)
+                        .HasColumnName("identical_item_held");
+
+                    b.Property<bool>("IsUrgent")
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_urgent");
+
+                    b.Property<Guid>("ItemTypeId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("item_type_id");
+
+                    b.Property<Guid>("PersonId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("person_id");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("StageCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("DRAFT")
+                        .HasColumnName("stage_code");
+
+                    b.Property<string>("UrgentDueAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("urgent_due_at");
+
+                    b.Property<string>("UrgentMarkedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("urgent_marked_at");
+
+                    b.Property<Guid?>("UrgentMarkedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("urgent_marked_by_user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_dmd_permanent_issue");
+
+                    b.HasIndex("DemandId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_dmd_permanent_issue_demand_id");
+
+                    b.HasIndex("StageCode")
+                        .HasDatabaseName("ix_dmd_permanent_issue_stage_code");
+
+                    b.HasIndex("PersonId", "StageCode")
+                        .HasDatabaseName("ix_dmd_permanent_issue_person_id_stage_code");
+
+                    b.ToTable("dmd_permanent_issue", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_dmd_permanent_issue_entitlement_basis", "length(trim(entitlement_basis)) > 0");
+
+                            t.HasCheckConstraint("ck_dmd_permanent_issue_id_length", "length(id) = 36");
+
+                            t.HasCheckConstraint("ck_dmd_permanent_issue_identical_item_held", "identical_item_held IN (0,1)");
+
+                            t.HasCheckConstraint("ck_dmd_permanent_issue_is_urgent", "is_urgent IN (0,1)");
+
+                            t.HasCheckConstraint("ck_dmd_permanent_issue_stage_code", "stage_code IN ('DRAFT','RAISED','VERIFIED-COY','COY-APPROVED','RESERVED','QM-CLEARED','SM-VERIFIED','2IC-REVIEWED','CO-APPROVED','ISV-DRAFT','ARMOURER-CONFIRMED','VERIFIED','ACKNOWLEDGED','ISSUED','PENDING-RETURN','CLOSED','RETURNED-TO-HAV','CANCELLED','EXPIRED')");
+
+                            t.HasCheckConstraint("ck_dmd_permanent_issue_urgent_marker", "is_urgent = 0 OR urgent_marked_by_user_id IS NOT NULL");
                         });
                 });
 
@@ -5231,6 +5724,42 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_asg_assignment_unit_id");
                 });
 
+            modelBuilder.Entity("Inventory.Domain.Modules.Demands.ApproverDelegation", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("AbsentUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_dmd_delegation_absent_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("CancelledByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_dmd_delegation_cancelled_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_dmd_delegation_created_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("DelegateUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_dmd_delegation_delegate_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Organization.Unit", null)
+                        .WithMany()
+                        .HasForeignKey("ScopeUnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_dmd_delegation_scope_unit_id");
+                });
+
             modelBuilder.Entity("Inventory.Domain.Modules.Demands.Demand", b =>
                 {
                     b.HasOne("Inventory.Domain.Modules.Approvals.ApprovalRequest", null)
@@ -5315,6 +5844,187 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_dmd_demand_line_item_type_id");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Demands.IssueEvent", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_dmd_issue_event_actor_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Demands.Demand", null)
+                        .WithMany()
+                        .HasForeignKey("DemandId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_dmd_issue_event_demand_id");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Demands.IssueHandover", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("AccountedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_dmd_issue_handover_accounted_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Personnel.Person", null)
+                        .WithMany()
+                        .HasForeignKey("AcknowledgedPersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_dmd_issue_handover_acknowledged_person_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("AcknowledgementRecordedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_dmd_issue_handover_acknowledgement_recorded_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("ArmourerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_dmd_issue_handover_armourer_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Assignments.Assignment", null)
+                        .WithMany()
+                        .HasForeignKey("AssignmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_dmd_issue_handover_assignment_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Demands.Demand", null)
+                        .WithMany()
+                        .HasForeignKey("DemandId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_dmd_issue_handover_demand_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Transactions.TransactionDocument", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_dmd_issue_handover_document_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Demands.IssueOrder", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_dmd_issue_handover_order_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("PreparedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_dmd_issue_handover_prepared_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Inventory.SerializedItem", null)
+                        .WithMany()
+                        .HasForeignKey("SerializedItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_dmd_issue_handover_serialized_item_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("VerifiedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_dmd_issue_handover_verified_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("WitnessUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_dmd_issue_handover_witness_user_id");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Demands.IssueOrder", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_dmd_issue_order_approved_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Demands.Demand", null)
+                        .WithMany()
+                        .HasForeignKey("DemandId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_dmd_issue_order_demand_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("PreparedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_dmd_issue_order_prepared_by_user_id");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Demands.IssueReservation", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Demands.Demand", null)
+                        .WithMany()
+                        .HasForeignKey("DemandId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_dmd_issue_reservation_demand_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("ReleasedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_dmd_issue_reservation_released_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("ReservedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_dmd_issue_reservation_reserved_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Inventory.SerializedItem", null)
+                        .WithMany()
+                        .HasForeignKey("SerializedItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_dmd_issue_reservation_serialized_item_id");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Demands.PermanentIssue", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Demands.Demand", null)
+                        .WithMany()
+                        .HasForeignKey("DemandId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_dmd_permanent_issue_demand_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Inventory.ItemType", null)
+                        .WithMany()
+                        .HasForeignKey("ItemTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_dmd_permanent_issue_item_type_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Personnel.Person", null)
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_dmd_permanent_issue_person_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UrgentMarkedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_dmd_permanent_issue_urgent_marked_by_user_id");
                 });
 
             modelBuilder.Entity("Inventory.Domain.Modules.Identity.Notification", b =>

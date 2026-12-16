@@ -25,4 +25,13 @@ public enum RecordSeries
     PrivateArm,
     ReviewAction,
     Board,
+
+    /// <summary><c>DEM-yyyy-nnnn</c> (permanent-issue demands).</summary>
+    PermanentDemand,
+
+    /// <summary><c>IO-yyyy-nnnn</c>.</summary>
+    IssueOrder,
+
+    /// <summary><c>ISV-yyyy-nnnn</c>.</summary>
+    IssueVoucher,
 }

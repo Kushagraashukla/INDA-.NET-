@@ -29,7 +29,8 @@ public sealed class DocumentService(
     PostingEngine engine,
     IUnitOfWork unitOfWork,
     IClock clock,
-    IEnumerable<IDocumentEventHandler> handlers)
+    IEnumerable<IDocumentEventHandler> handlers,
+    IPermanentIssueControls permanentIssue)
 {
     public Task<DocumentCreated> CreateAsync(CreateDocument command, CancellationToken cancellationToken)
     {
@@ -240,6 +241,10 @@ public sealed class DocumentService(
                 var document = Guard.Found(await data.FindDocumentAsync(documentId, ct).ConfigureAwait(false), "Document", documentId);
                 var user = await DemandMakerAsync(document.UnitId, document.FromStoreId, ct).ConfigureAwait(false);
                 Guard.Rule(document.StatusCode == DocumentStatuses.Draft, "trx.document.not_draft", "Only a draft document can be submitted.");
+                Guard.Rule(
+                    !await permanentIssue.IsHandoverVoucherAsync(document.Id, ct).ConfigureAwait(false),
+                    "trx.w1.controlled",
+                    "This voucher belongs to a permanent issue: it is completed through the handover steps (verification, acknowledgement and witness), not submitted for approval.");
                 var kind = document.DocumentKindCode;
                 Guard.Rule(
                     document.DispatchDocumentId is null || document.AcknowledgedAt is not null,
@@ -368,6 +373,10 @@ public sealed class DocumentService(
                 var document = Guard.Found(await data.FindDocumentAsync(documentId, ct).ConfigureAwait(false), "Document", documentId);
                 await DemandMakerAsync(document.UnitId, null, ct).ConfigureAwait(false);
                 Guard.Rule(document.IsEditable, "trx.document.not_draft", "Only a draft document can be cancelled.");
+                Guard.Rule(
+                    !await permanentIssue.IsHandoverVoucherAsync(document.Id, ct).ConfigureAwait(false),
+                    "trx.w1.controlled",
+                    "This voucher belongs to a permanent issue: cancel the handover instead.");
                 var text = Guard.Required(reason, "Reason");
                 document.StatusCode = DocumentStatuses.Cancelled;
                 document.Remarks = document.Remarks is null ? $"Cancelled: {text}" : $"{document.Remarks} | Cancelled: {text}";

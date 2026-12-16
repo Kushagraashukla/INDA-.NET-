@@ -79,6 +79,18 @@ public enum Capability
     /// <summary><c>dmd.raise</c> on the working unit (raise and correct demands).</summary>
     DemandRaise,
 
+    /// <summary>Any permanent-issue duty besides raising: reserve, voucher, verify, acknowledge, account or mark urgent (<c>dmd.reserve</c>, <c>hnd.*</c>, <c>dmd.urgent</c>).</summary>
+    IssueDesk,
+
+    /// <summary><c>hnd.witness</c> on the working unit (the Havildar witnessing the handover).</summary>
+    HandoverWitness,
+
+    /// <summary><c>dmd.roster.manage</c> on the working unit (the Adjutant's leave roster).</summary>
+    RosterManage,
+
+    /// <summary><c>amm.account</c> on the working unit (the Ammunition Custodian portal).</summary>
+    AmmunitionAccount,
+
     /// <summary>The account is linked to a person record (a soldier sees their own items on charge).</summary>
     OwnCharge,
 }

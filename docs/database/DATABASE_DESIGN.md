@@ -1697,3 +1697,23 @@ pre-migration backup). The model now has **77 tables** (`trx_document_acknowledg
 No schema change was needed for the rest: soldier registration uses `apr_request` (action `PER.REGISTRATION`, subject
 `per_person`). `aud_security_event` keeps the `PROFILE_SWITCHED` code for earlier records; profile switching has been removed and
 an account now acts with all of its own valid grants.
+
+## 16. Additive change — Permanent issue workflow W1 (2026-12)
+
+Migration `20261216055953_PermanentIssueWorkflow` (six new tables, no table rebuilds; not reversible by design — restore the
+pre-migration backup). The model now has **83 tables**. No other table changed shape; `apr_request` carries the chain (action
+`DMD.PERMANENT_ISSUE`, subject type `dmd_permanent_issue`, subject id = `dmd_permanent_issue.id`) and `trx_document` carries the
+issue voucher (kind ISSUE). Permissions added to the catalogue: `dmd.reserve`, `hnd.prepare`, `hnd.verify`, `hnd.acknowledge`,
+`hnd.witness`, `hnd.account`, `dmd.urgent`, `dmd.roster.manage`, `amm.account` (Ammunition permissions are separate from W1 ones).
+
+| Table | Definition |
+|---|---|
+| `dmd_permanent_issue` | id, demand_id FK UQ (one row per demand), person_id FK, item_type_id FK, entitlement_basis CK non-empty, stage_code CK (DRAFT, RAISED, VERIFIED-COY, COY-APPROVED, RESERVED, QM-CLEARED, SM-VERIFIED, 2IC-REVIEWED, CO-APPROVED, ISV-DRAFT, ARMOURER-CONFIRMED, VERIFIED, ACKNOWLEDGED, ISSUED, PENDING-RETURN, CLOSED, RETURNED-TO-HAV, CANCELLED, EXPIRED), identical_item_held, is_urgent, urgent_marked_by_user_id FK (CK required when urgent), urgent_marked_at, urgent_due_at, created_at, row_version. IX(person_id, stage_code), IX(stage_code). |
+| `dmd_issue_reservation` | id, demand_id FK, serialized_item_id FK, reserved_by_user_id FK, reserved_at, state_code CK (ACTIVE, CONSUMED, RELEASED), released_at (CK set unless ACTIVE), released_by_user_id FK, release_reason, row_version. UQ partial (serialized_item_id WHERE ACTIVE) and UQ partial (demand_id WHERE ACTIVE): a serial is reserved for one demand at a time and a demand holds one serial. |
+| `dmd_issue_order` | id, order_number UQ (CK set unless DRAFT/CANCELLED; given when the CO approves), demand_id FK, status_code CK, prepared_by_user_id FK, prepared_at, approved_by_user_id FK, approved_at, valid_until (NULL = no validity assumed), row_version. IX(demand_id, status_code). |
+| `dmd_issue_handover` | id, demand_id FK, order_id FK (UQ partial: one live handover per order), voucher_number UQ, document_id FK UQ → trx_document, assignment_id FK, serialized_item_id FK, status_code CK, then one user/time/remarks group per step: prepared_by_user_id, armourer_user_id, verified_by_user_id, acknowledged_person_id + acknowledgement_recorded_by_user_id, witness_user_id, accounted_by_user_id (+ account_reference), issued_at, cancel_reason (CK required when CANCELLED), row_version. Maker-checker separation (preparer ≠ Armourer ≠ verifier; witness ≠ the person who recorded the acknowledgement) is enforced in the application. |
+| `dmd_issue_event` | id, demand_id FK, event_code, stage_code, actor_user_id FK, occurred_at, remarks. Append-only (triggers). IX(demand_id, occurred_at). |
+| `dmd_delegation` | id, absent_user_id FK, delegate_user_id FK (NULL = nobody covers), scope_unit_id FK, from_date, to_date (CK ≥ from_date), remarks, created_by_user_id FK, created_at, cancelled_at, cancelled_by_user_id FK, row_version. CK delegate ≠ absent. The Adjutant's leave roster: the absent approver cannot decide while on leave; only the named delegate holding `apr.decide` may. |
+
+Ledger note: the issue voucher posts through the existing posting engine at the document's own `effective_at` (CK
+`effective_at <= created_at` stays in force); the witness time is stored on `dmd_issue_handover.witnessed_at`.

@@ -34,6 +34,14 @@ public static class PermissionCatalog
     public const string PrivateArmsRecord = "pvt.record";
     public const string AmmunitionAccount = "amm.account";
     public const string BoardOrder = "rec.board.order";
+    public const string DemandReserve = "dmd.reserve";
+    public const string DemandUrgent = "dmd.urgent";
+    public const string RosterManage = "dmd.roster.manage";
+    public const string HandoverPrepare = "hnd.prepare";
+    public const string HandoverVerify = "hnd.verify";
+    public const string HandoverAcknowledge = "hnd.acknowledge";
+    public const string HandoverWitness = "hnd.witness";
+    public const string HandoverAccount = "hnd.account";
 
     /// <summary>Every permission: code, owning module code (T19 check list) and description.</summary>
     public static IReadOnlyList<(string Code, string Module, string Description)> All { get; } =
@@ -64,6 +72,14 @@ public static class PermissionCatalog
         (BoardOrder, "REC", "Order a board or investigation: only the commanding officer's order opens one (Kote SOP REQ-03-06)"),
         (AmmunitionAccount, "TRX", "Post receipts, issues, returns and transfers of ammunition: the ammunition account is kept by the ammunition custodian only (Kote SOP #68, REQ-03-03)"),
         (TrainingRecord, "MNT", "Record training firings: orders, pre/post-training inspections, issue and return of rounds, reconciliation"),
+        (DemandReserve, "DMD", "Reserve (and release) a serviceable free serial against a permanent-issue demand (Kote JCO, W1 step 4)"),
+        (DemandUrgent, "DMD", "Mark a permanent-issue demand URGENT (Subedar Major, W1 step 6)"),
+        (RosterManage, "DMD", "Keep the leave roster: name a delegate for an approver who is absent (Adjutant)"),
+        (HandoverPrepare, "DMD", "Prepare the issue voucher against a reserved serial and the Issue Order (Kote NCO, W1 step 9)"),
+        (HandoverVerify, "DMD", "Physically verify item and serial against the voucher and the Issue Order (Kote JCO, W1 step 11)"),
+        (HandoverAcknowledge, "DMD", "Record the soldier's acknowledgement of custody at the counter (Kote NCO, W1 step 12)"),
+        (HandoverWitness, "DMD", "Witness the soldier's acknowledgement at the handover (Company Havildar, W1 step 12)"),
+        (HandoverAccount, "DMD", "Record the primary account entry for an issued item (Quartermaster, W1 step 13)"),
         (MaintenanceCertify, "MNT", "Certify serviceability: ask for return to service or close a case as not rectifiable (armourer / technical authority only; Kote SOP #137)"),
     ];
 }

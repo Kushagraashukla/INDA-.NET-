@@ -249,3 +249,20 @@ All communication is **in-process and synchronous within one database transactio
 ## Registration (added 2026-12)
 `Application/Modules/Registration` (soldier records with verification) sits above Personnel and Approvals, because Personnel
 (level 2) must not depend on Approvals (level 4). It owns no tables.
+
+## Permanent issue workflow W1 (added 2026-12)
+`Application/Modules/Demands` (existing module, level above Transactions, Assignments and Approvals) now also owns the six W1 tables
+`dmd_permanent_issue`, `dmd_issue_reservation`, `dmd_issue_order`, `dmd_issue_handover`, `dmd_issue_event` and `dmd_delegation`.
+No new module and no new dependency direction were added.
+
+- **Calls go downward only:** Demands calls Approvals (the 7-step chain), Transactions (the issue voucher and its posting),
+  Assignments (the charge record), Inventory (serial state), Identity (permissions, notifications) and Personnel/Organization (reads).
+- **Events go up:** `PermanentIssueApprovalHandler` reacts to approval events published by Approvals. It must not depend on
+  `IssueHandoverService`, because that service reaches `DocumentService` → `ApprovalService` and would form a cycle; the handler
+  therefore only sets the stage and the Issue Order, and the physical handover is a separate, explicit user step.
+- **Approval never posts stock.** Approving the chain advances the stage; posting happens only at the witness step, through the
+  existing posting engine, so no module other than Transactions writes the ledger.
+- **Ammunition** reads (portal) use the Inventory and Transactions projections and need `amm.account`; they are separate from the
+  W1 permissions (`dmd.reserve`, `hnd.*`, `dmd.urgent`, `dmd.roster.manage`) and from the HAV portal.
+- Desktop clients reach all of this only through `/api` endpoints (`/api/permanent-issues`, `/api/issue-handovers`, `/api/delegations`,
+  `/api/portals/hav|issue-desk|ammunition`); the generic demand endpoints refuse permanent demands (`dmd.permanent.controlled`).

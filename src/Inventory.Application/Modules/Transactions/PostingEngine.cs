@@ -25,7 +25,8 @@ public sealed class PostingEngine(
     IUnitOfWork unitOfWork,
     IClock clock,
     IEnumerable<IDocumentEventHandler> handlers,
-    IEnumerable<IPostingCheck> checks)
+    IEnumerable<IPostingCheck> checks,
+    IPermanentIssueControls permanentIssue)
 {
     /// <summary>Stock movement of one line: from a holding (−) and/or to a facet combination (+).</summary>
     private sealed record Movement(DocumentLine Line, Holding? Source, StockFacets? SourceFacets, StockFacets? Target, int Quantity);
@@ -381,6 +382,14 @@ public sealed class PostingEngine(
     /// <summary>PD-07: issues to a flagged person are blocked only when <c>BLOCK_ISSUE_TO_FLAGGED</c> is on.</summary>
     private async Task CheckIssueAllowedAsync(TransactionDocument document, DocumentLine line, CancellationToken cancellationToken)
     {
+        if (document.DocumentKindCode == DocumentKinds.Issue && line.SerializedItemId is { } reservedSerial)
+        {
+            Guard.Rule(
+                !await permanentIssue.IsReservedForAnotherAsync(reservedSerial, document.Id, cancellationToken).ConfigureAwait(false),
+                "trx.serial.reserved",
+                "The serial is reserved for a permanent-issue demand and can be issued only on that demand's voucher.");
+        }
+
         if (document.DocumentKindCode != DocumentKinds.Issue || line.PersonId is not { } personId
             || !await administration.GetBooleanAsync(SettingKeys.BlockIssueToFlagged, false, cancellationToken).ConfigureAwait(false))
         {

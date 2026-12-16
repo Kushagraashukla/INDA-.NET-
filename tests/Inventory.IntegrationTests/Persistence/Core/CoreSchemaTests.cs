@@ -119,13 +119,13 @@ public sealed class CoreSchemaTests
     }
 
     [Fact]
-    public async Task Whole_model_has_the_seventy_seven_tables_of_the_thirteen_modules()
+    public async Task Whole_model_has_the_eighty_three_tables_of_the_thirteen_modules()
     {
         using var db = await SchemaTestDatabase.CreateAsync(Ct);
 
         var count = (await db.QueryAsync("SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '\\_\\_EF%' ESCAPE '\\';", Ct)).Single()["n"];
 
-        Assert.Equal(77L, count);
+        Assert.Equal(83L, count);
     }
 
     [Theory]

@@ -67,6 +67,9 @@ public static class DependencyInjection
         services.AddScoped<IDetailQueryData, DetailQueryData>();
         services.AddScoped<IWorkflowQueryData, WorkflowQueryData>();
         services.AddScoped<IDemandData, DemandData>();
+        services.AddScoped<PermanentIssueData>();
+        services.AddScoped<IPermanentIssueData>(sp => sp.GetRequiredService<PermanentIssueData>());
+        services.AddScoped<Inventory.Application.Modules.Transactions.IPermanentIssueControls>(sp => sp.GetRequiredService<PermanentIssueData>());
         services.AddScoped<IAcceptanceData, AcceptanceData>();
         services.AddScoped<IOrganizationData, OrganizationData>();
         services.AddScoped<IPersonnelData, PersonnelData>();

@@ -24,7 +24,8 @@ public sealed partial class ApprovalService(
     ISecurityEventLog securityEvents,
     IUnitOfWork unitOfWork,
     IClock clock,
-    IEnumerable<IApprovalOutcomeHandler> handlers)
+    IEnumerable<IApprovalOutcomeHandler> handlers,
+    IEnumerable<IApprovalStepObserver> observers)
 {
     /// <summary>Setting value that switches the no-rule default off; anything else keeps it fail-safe.</summary>
     public const string DefaultNotRequired = "NOT_REQUIRED";
@@ -212,18 +213,25 @@ public sealed partial class ApprovalService(
                     throw new AccessDeniedException(PermissionCatalog.ApprovalDecide);
                 }
 
+                var delegated = await IsDecidingByDelegationAsync(step, request.ScopeUnitId, checker, ct).ConfigureAwait(false);
+
                 var decision = Guard.Required(decisionCode, "Decision").ToUpperInvariant();
                 Guard.Rule(ApprovalDecisions.All.Contains(decision), "apr.decision.unknown", "The decision must be APPROVED, REJECTED or RETURNED.");
                 var approve = decision == ApprovalDecisions.Approved;
                 var reason = Guard.Optional(remarks);
                 Guard.Rule(approve || reason is not null, "apr.reject.reason", "A rejection or return needs a reason.");
 
+                foreach (var observer in observers.Where(o => o.SubjectType == request.SubjectType))
+                {
+                    await observer.BeforeDecisionAsync(request, step, decision, reason, ct).ConfigureAwait(false);
+                }
+
                 var now = clock.UtcNow;
                 step.DecisionCode = decision;
                 step.DecidedByUserId = checker;
                 step.DecidedAt = now;
                 step.ActingAppointmentId = actingAppointmentId;
-                step.Remarks = reason;
+                step.Remarks = delegated ? (reason is null ? "[Deciding under the leave roster]" : $"{reason} [Deciding under the leave roster]") : reason;
 
                 var isFinal = !approve || steps.All(s => s.DecisionCode is not null);
                 if (isFinal)
@@ -233,6 +241,13 @@ public sealed partial class ApprovalService(
                 }
 
                 await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
+                foreach (var observer in observers.Where(o => o.SubjectType == request.SubjectType))
+                {
+                    await observer.AfterDecisionAsync(request, step, decision, reason, ct).ConfigureAwait(false);
+                }
+
+                await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
+
                 if (isFinal)
                 {
                     foreach (var handler in handlers.Where(h => h.SubjectType == request.SubjectType))
@@ -329,7 +344,61 @@ public sealed partial class ApprovalService(
         }
 
         var grants = await CoveringGrantsAsync(step.RequiredRoleId!.Value, scopeUnitId, cancellationToken).ConfigureAwait(false);
-        return (grants.Any(g => g.UserId == userId), null);
+        var onLeave = await OnLeaveAsync(scopeUnitId, cancellationToken).ConfigureAwait(false);
+        if (grants.Any(g => g.UserId == userId && !onLeave.Contains(g.UserId)))
+        {
+            return (true, null);
+        }
+
+        return (await DelegatesAsync(grants, scopeUnitId, cancellationToken).ConfigureAwait(false)).Contains(userId) ? (true, null) : (false, null);
+    }
+
+    /// <summary>True when the user is eligible only as a delegate named on the leave roster (not through a grant of their own).</summary>
+    private async Task<bool> IsDecidingByDelegationAsync(ApprovalRequestStep step, Guid scopeUnitId, Guid userId, CancellationToken cancellationToken)
+    {
+        if (step.RequiredRoleId is null)
+        {
+            return false;
+        }
+
+        var grants = await CoveringGrantsAsync(step.RequiredRoleId.Value, scopeUnitId, cancellationToken).ConfigureAwait(false);
+        return !grants.Any(g => g.UserId == userId) && (await DelegatesAsync(grants, scopeUnitId, cancellationToken).ConfigureAwait(false)).Contains(userId);
+    }
+
+    /// <summary>Approvers the Adjutant's leave roster lists as absent today for a request of the scope unit (with or without a named delegate): they cannot decide meanwhile.</summary>
+    private async Task<HashSet<Guid>> OnLeaveAsync(Guid scopeUnitId, CancellationToken cancellationToken)
+    {
+        var today = await administration.GetLocalTodayAsync(clock, cancellationToken).ConfigureAwait(false);
+        var roster = await data.GetActiveDelegationsAsync(today, cancellationToken).ConfigureAwait(false);
+        if (roster.Count == 0)
+        {
+            return [];
+        }
+
+        var chain = new List<Guid> { scopeUnitId };
+        chain.AddRange(await organization.GetAncestorIdsAsync(scopeUnitId, cancellationToken).ConfigureAwait(false));
+        return [.. roster.Where(r => chain.Contains(r.ScopeUnitId)).Select(r => r.AbsentUserId)];
+    }
+
+    /// <summary>Delegates named on the leave roster for the holders of the grants, for a request of the scope unit.</summary>
+    private async Task<IReadOnlyList<Guid>> DelegatesAsync(IReadOnlyList<RoleGrantView> grants, Guid scopeUnitId, CancellationToken cancellationToken)
+    {
+        if (grants.Count == 0)
+        {
+            return [];
+        }
+
+        var today = await administration.GetLocalTodayAsync(clock, cancellationToken).ConfigureAwait(false);
+        var roster = await data.GetActiveDelegationsAsync(today, cancellationToken).ConfigureAwait(false);
+        if (roster.Count == 0)
+        {
+            return [];
+        }
+
+        var chain = new List<Guid> { scopeUnitId };
+        chain.AddRange(await organization.GetAncestorIdsAsync(scopeUnitId, cancellationToken).ConfigureAwait(false));
+        var absent = grants.Select(g => g.UserId).ToHashSet();
+        return [.. roster.Where(r => r.DelegateUserId is not null && absent.Contains(r.AbsentUserId) && chain.Contains(r.ScopeUnitId)).Select(r => r.DelegateUserId!.Value).Distinct()];
     }
 
     private async Task<IReadOnlyList<RoleGrantView>> CoveringGrantsAsync(Guid roleId, Guid scopeUnitId, CancellationToken cancellationToken)
@@ -348,7 +417,9 @@ public sealed partial class ApprovalService(
             return await data.GetAppointmentHolderUserIdsAsync(appointmentId, today, cancellationToken).ConfigureAwait(false);
         }
 
-        return [.. (await CoveringGrantsAsync(step.RequiredRoleId!.Value, scopeUnitId, cancellationToken).ConfigureAwait(false)).Select(g => g.UserId)];
+        var covering = await CoveringGrantsAsync(step.RequiredRoleId!.Value, scopeUnitId, cancellationToken).ConfigureAwait(false);
+        var onLeave = await OnLeaveAsync(scopeUnitId, cancellationToken).ConfigureAwait(false);
+        return [.. covering.Select(g => g.UserId).Where(u => !onLeave.Contains(u)).Concat(await DelegatesAsync(covering, scopeUnitId, cancellationToken).ConfigureAwait(false))];
     }
 
     private static int IndexOf(IReadOnlyList<Guid> list, Guid value)

@@ -23,8 +23,14 @@ public interface IApprovalData
     /// <summary>Active, non-System users whose person holds the appointment (substantive or acting) on the date.</summary>
     Task<IReadOnlyList<Guid>> GetAppointmentHolderUserIdsAsync(Guid appointmentId, DateOnly date, CancellationToken cancellationToken);
 
+    /// <summary>Leave-roster entries in force on the date (not cancelled).</summary>
+    Task<IReadOnlyList<DelegationView>> GetActiveDelegationsAsync(DateOnly date, CancellationToken cancellationToken);
+
     void Add(object entity);
 }
+
+/// <summary>An approver absent on the roster, who may decide in their place (null = on leave with no delegate) within the scope unit.</summary>
+public sealed record DelegationView(Guid AbsentUserId, Guid? DelegateUserId, Guid ScopeUnitId);
 
 /// <summary>A valid grant of a role: who, where, which grant row and the role's portal (null = general role).</summary>
 public sealed record RoleGrantView(Guid UserId, Guid ScopeUnitId, bool IncludeSubunits, Guid UserRoleId = default, string? PortalCode = null);
@@ -73,4 +79,17 @@ public interface IApprovalOutcomeHandler
 
     /// <summary>The request was returned for correction. Subjects without a correction path treat it as a rejection.</summary>
     Task OnReturnedAsync(ApprovalRequest request, CancellationToken cancellationToken) => OnRejectedAsync(request, cancellationToken);
+}
+
+/// <summary>
+/// A subject module may check and follow every step of its requests, not only the last one (the outcome handler is called
+/// only when the request ends). <see cref="BeforeDecisionAsync"/> may refuse the decision; both run in the decision's transaction.
+/// </summary>
+public interface IApprovalStepObserver
+{
+    string SubjectType { get; }
+
+    Task BeforeDecisionAsync(ApprovalRequest request, ApprovalRequestStep step, string decisionCode, string? remarks, CancellationToken cancellationToken);
+
+    Task AfterDecisionAsync(ApprovalRequest request, ApprovalRequestStep step, string decisionCode, string? remarks, CancellationToken cancellationToken);
 }

@@ -867,3 +867,95 @@ erDiagram
 ```
 
 `adm_lookup_value` is referenced by many tables in other diagrams (ranks, categories, store types, units of measure, identifier types, return conditions, defect types, flag types, verification types). `adm_setting` and `adm_term` are referenced by key, not by foreign key. `aud_entry` and `aud_security_event` intentionally have no foreign keys.
+
+## 7. Permanent issue workflow W1 (added 2026-12)
+
+```mermaid
+erDiagram
+    dmd_demand ||--o| dmd_permanent_issue : "one per demand"
+    dmd_demand ||--o{ dmd_issue_reservation : reserves
+    dmd_demand ||--o{ dmd_issue_order : "Issue Order"
+    dmd_demand ||--o{ dmd_issue_handover : handover
+    dmd_demand ||--o{ dmd_issue_event : history
+    dmd_issue_order ||--o{ dmd_issue_handover : "one live per order"
+    inv_serialized_item ||--o{ dmd_issue_reservation : "one ACTIVE at a time"
+    trx_document ||--o| dmd_issue_handover : "issue voucher"
+    per_person ||--o{ dmd_permanent_issue : "issued to"
+    inv_item_type ||--o{ dmd_permanent_issue : item
+    idn_user ||--o{ dmd_delegation : "absent / delegate"
+    org_unit ||--o{ dmd_delegation : scope
+    dmd_permanent_issue {
+        TEXT id PK
+        TEXT demand_id FK
+        TEXT person_id FK
+        TEXT item_type_id FK
+        TEXT entitlement_basis
+        TEXT stage_code
+        INTEGER identical_item_held
+        INTEGER is_urgent
+        TEXT urgent_marked_by_user_id FK
+    }
+    dmd_issue_reservation {
+        TEXT id PK
+        TEXT demand_id FK
+        TEXT serialized_item_id FK
+        TEXT state_code
+        TEXT reserved_by_user_id FK
+    }
+    dmd_issue_order {
+        TEXT id PK
+        TEXT order_number
+        TEXT demand_id FK
+        TEXT status_code
+        TEXT valid_until
+    }
+    dmd_issue_handover {
+        TEXT id PK
+        TEXT demand_id FK
+        TEXT order_id FK
+        TEXT voucher_number
+        TEXT document_id FK
+        TEXT serialized_item_id FK
+        TEXT status_code
+    }
+    dmd_issue_event {
+        TEXT id PK
+        TEXT demand_id FK
+        TEXT event_code
+        TEXT stage_code
+        TEXT actor_user_id FK
+    }
+    dmd_delegation {
+        TEXT id PK
+        TEXT absent_user_id FK
+        TEXT delegate_user_id FK
+        TEXT scope_unit_id FK
+        TEXT from_date
+        TEXT to_date
+    }
+    dmd_demand {
+        TEXT id PK
+    }
+    inv_serialized_item {
+        TEXT id PK
+    }
+    inv_item_type {
+        TEXT id PK
+    }
+    trx_document {
+        TEXT id PK
+    }
+    per_person {
+        TEXT id PK
+    }
+    idn_user {
+        TEXT id PK
+    }
+    org_unit {
+        TEXT id PK
+    }
+```
+
+User references on `dmd_issue_handover` (preparer, Armourer, verifier, acknowledgement recorder, witness, accounter) and on
+`dmd_issue_reservation`, `dmd_issue_order` and `dmd_delegation` (creator, canceller) point to `idn_user` and are omitted from the
+diagram for legibility.

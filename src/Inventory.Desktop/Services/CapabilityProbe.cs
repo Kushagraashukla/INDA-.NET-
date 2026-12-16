@@ -54,6 +54,10 @@ public sealed class CapabilityProbe(InventoryApi api)
         Add(Capability.AuditView, Wide("aud.view"));
         Add(Capability.BackupRestore, Wide("adm.backup.restore"));
         Add(Capability.DemandRaise, On("dmd.raise"));
+        Add(Capability.IssueDesk, On("dmd.reserve") || On("hnd.prepare") || On("hnd.verify") || On("hnd.acknowledge") || On("hnd.account") || On("mnt.certify") || On("dmd.urgent"));
+        Add(Capability.HandoverWitness, On("hnd.witness"));
+        Add(Capability.RosterManage, On("dmd.roster.manage"));
+        Add(Capability.AmmunitionAccount, On("amm.account"));
         Add(Capability.OwnCharge, profile.PersonId is not null);
         return result;
     }

@@ -146,6 +146,7 @@ public sealed class DemandService(
             async ct =>
             {
                 var demand = Guard.Found(await data.FindAsync(demandId, ct).ConfigureAwait(false), "Demand", demandId);
+                Guard.Rule(!await data.IsPermanentIssueAsync(demand.Id, ct).ConfigureAwait(false), "dmd.permanent.controlled", "A permanent-issue demand moves only through the permanent-issue workflow.");
                 var dispatch = Guard.Found(await transactions.FindDocumentAsync(dispatchDocumentId, ct).ConfigureAwait(false), "Document", dispatchDocumentId);
                 await access.DemandAsync(PermissionCatalog.DocumentCreate, dispatch.UnitId, ct).ConfigureAwait(false);
                 var actor = await access.GetActiveUserIdAsync(ct).ConfigureAwait(false);
@@ -181,6 +182,7 @@ public sealed class DemandService(
             async ct =>
             {
                 var demand = Guard.Found(await data.FindAsync(demandId, ct).ConfigureAwait(false), "Demand", demandId);
+                Guard.Rule(!await data.IsPermanentIssueAsync(demand.Id, ct).ConfigureAwait(false), "dmd.permanent.controlled", "A permanent-issue demand moves only through the permanent-issue workflow.");
                 if (demand.ApprovalRequestId is not { } requestId || !await approvals.IsFinalAuthorityAsync(requestId, ct).ConfigureAwait(false))
                 {
                     throw new AccessDeniedException(PermissionCatalog.ApprovalDecide);
@@ -203,6 +205,7 @@ public sealed class DemandService(
     private async Task<Demand> FindAsMakerAsync(Guid demandId, CancellationToken cancellationToken)
     {
         var demand = Guard.Found(await data.FindAsync(demandId, cancellationToken).ConfigureAwait(false), "Demand", demandId);
+        Guard.Rule(!await data.IsPermanentIssueAsync(demand.Id, cancellationToken).ConfigureAwait(false), "dmd.permanent.controlled", "A permanent-issue demand moves only through the permanent-issue workflow.");
         await access.DemandAsync(PermissionCatalog.DemandRaise, demand.UnitId, cancellationToken).ConfigureAwait(false);
         var user = await access.GetActiveUserIdAsync(cancellationToken).ConfigureAwait(false);
         Guard.Rule(demand.MakerUserId == user, "dmd.demand.not_maker", "Only the person who raised the demand can change, submit or cancel it.");

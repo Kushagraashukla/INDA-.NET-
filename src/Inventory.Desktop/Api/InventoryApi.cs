@@ -258,6 +258,52 @@ public sealed class InventoryApi(ApiClient client)
     // ---- Session profile and detail routes ----
     public Task<SessionProfile> MeAsync(CancellationToken ct) => client.GetAsync<SessionProfile>("api/session/me", ct);
 
+    // ---- Permanent issue (W1), HAV portal, issue desk, Ammunition Custodian portal ----
+    public Task<HavDashboard> HavDashboardAsync(Guid unitId, CancellationToken ct) => client.GetAsync<HavDashboard>($"api/portals/hav?unitId={Id(unitId)}", ct);
+
+    public Task<IssueDesk> IssueDeskAsync(Guid unitId, CancellationToken ct) => client.GetAsync<IssueDesk>($"api/portals/issue-desk?unitId={Id(unitId)}", ct);
+
+    public Task<AmmunitionPortal> AmmunitionPortalAsync(Guid unitId, CancellationToken ct) => client.GetAsync<AmmunitionPortal>($"api/portals/ammunition?unitId={Id(unitId)}", ct);
+
+    public Task<IReadOnlyList<SoldierListItem>> PermanentIssueSoldiersAsync(Guid unitId, string? search, CancellationToken ct) =>
+        client.GetAsync<IReadOnlyList<SoldierListItem>>($"api/permanent-issues/soldiers?unitId={Id(unitId)}&take=100" + (string.IsNullOrWhiteSpace(search) ? string.Empty : $"&search={Uri.EscapeDataString(search.Trim())}"), ct);
+
+    public Task<IReadOnlyList<PermanentIssueListItem>> PermanentIssuesAsync(Guid unitId, CancellationToken ct) =>
+        client.GetAsync<IReadOnlyList<PermanentIssueListItem>>($"api/permanent-issues?unitId={Id(unitId)}&take=200", ct);
+
+    public Task<PermanentIssueDetail> PermanentIssueAsync(Guid demandId, CancellationToken ct) => client.GetAsync<PermanentIssueDetail>($"api/permanent-issues/{Id(demandId)}", ct);
+
+    public Task<IReadOnlyList<ReservableSerial>> ReservableSerialsAsync(Guid demandId, CancellationToken ct) =>
+        client.GetAsync<IReadOnlyList<ReservableSerial>>($"api/permanent-issues/{Id(demandId)}/reservable-serials", ct);
+
+    public Task<PermanentIssueCreated> CreatePermanentIssueAsync(CreatePermanentIssue command, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<PermanentIssueCreated>("api/permanent-issues", command, ct, idempotencyKey);
+
+    public Task<DemandSubmitted> SubmitPermanentIssueAsync(Guid demandId, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<DemandSubmitted>($"api/permanent-issues/{Id(demandId)}/submit", null, ct, idempotencyKey);
+
+    public Task CancelPermanentIssueAsync(Guid demandId, string reason, CancellationToken ct) => client.PostAsync($"api/permanent-issues/{Id(demandId)}/cancel", new ReasonRequest(reason), ct);
+
+    public Task ReserveSerialAsync(Guid demandId, Guid serialId, CancellationToken ct) => client.PostAsync($"api/permanent-issues/{Id(demandId)}/reserve", new ReserveSerialRequest(serialId), ct);
+
+    public Task MarkUrgentAsync(Guid demandId, string? remarks, CancellationToken ct) => client.PostAsync($"api/permanent-issues/{Id(demandId)}/urgent", new HandoverStepRequest(remarks), ct);
+
+    public Task<DownloadedFile> PermanentIssueDocumentAsync(Guid demandId, string kind, CancellationToken ct) => client.DownloadAsync($"api/permanent-issues/{Id(demandId)}/documents/{kind}", ct);
+
+    public Task<IReadOnlyList<DelegationListItem>> DelegationsAsync(Guid unitId, CancellationToken ct) => client.GetAsync<IReadOnlyList<DelegationListItem>>($"api/delegations?unitId={Id(unitId)}", ct);
+
+    public Task<IReadOnlyList<ApproverCandidate>> RosterCandidatesAsync(Guid unitId, CancellationToken ct) => client.GetAsync<IReadOnlyList<ApproverCandidate>>($"api/delegations/candidates?unitId={Id(unitId)}", ct);
+
+    public Task<Guid> CreateDelegationAsync(CreateDelegation command, CancellationToken ct) => client.PostAsync<Guid>("api/delegations", command, ct);
+
+    public Task CancelDelegationAsync(Guid id, CancellationToken ct) => client.PostAsync($"api/delegations/{Id(id)}/cancel", null, ct);
+
+    public Task<Guid> PrepareVoucherAsync(Guid demandId, CancellationToken ct) => client.PostAsync<Guid>($"api/permanent-issues/{Id(demandId)}/voucher", null, ct);
+
+    public Task ConfirmServiceabilityAsync(Guid handoverId, ServiceabilityRequest request, CancellationToken ct) => client.PostAsync($"api/issue-handovers/{Id(handoverId)}/serviceability", request, ct);
+
+    public Task HandoverStepAsync(Guid handoverId, string step, string? remarks, CancellationToken ct) => client.PostAsync($"api/issue-handovers/{Id(handoverId)}/{step}", new HandoverStepRequest(remarks), ct);
+
     // ---- Demands, dispatch and workflow guidance ----
     public Task<Page<DemandListItem>> DemandsAsync(Guid unitId, string? status, CancellationToken ct) =>
         client.GetAsync<Page<DemandListItem>>($"api/demands?unitId={Id(unitId)}&take=200" + (status is null ? string.Empty : $"&status={Uri.EscapeDataString(status)}"), ct);

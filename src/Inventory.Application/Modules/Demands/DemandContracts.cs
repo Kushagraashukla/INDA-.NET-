@@ -9,6 +9,9 @@ public interface IDemandData
 
     Task<bool> HasExternalStageAsync(Guid demandId, CancellationToken cancellationToken);
 
+    /// <summary>The demand is a W1 permanent-issue demand; it moves only through the permanent-issue workflow.</summary>
+    Task<bool> IsPermanentIssueAsync(Guid demandId, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<DemandLine>> GetLinesTrackedAsync(Guid demandId, CancellationToken cancellationToken);
 
     /// <summary>Demands linked to a dispatch document (through a DISPATCHED event), tracked.</summary>

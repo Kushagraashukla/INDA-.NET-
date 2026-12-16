@@ -151,6 +151,7 @@ public static class ApprovalActions
     public const string PrivateArm = "REC.PRIVATE_ARM";
     public const string SopRevision = "REC.SOP_REVISION";
     public const string Demand = "DMD.DEMAND";
+    public const string PermanentIssue = "DMD.PERMANENT_ISSUE";
     public const string Registration = "PER.REGISTRATION";
 }
 
@@ -166,5 +167,6 @@ public static class ApprovalSubjects
     public const string ControlledDocument = "rec_controlled_document";
     public const string Discrepancy = "rec_discrepancy";
     public const string Demand = "dmd_demand";
+    public const string PermanentIssue = "dmd_permanent_issue";
     public const string Person = "per_person";
 }

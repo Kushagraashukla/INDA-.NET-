@@ -84,6 +84,12 @@ public static class DependencyInjection
         services.AddScoped<IDocumentEventHandler, DutyReturnDiscrepancyHandler>();
         services.AddScoped<IApprovalOutcomeHandler, DemandApprovalHandler>();
         services.AddScoped<IDocumentEventHandler, DemandReceiptHandler>();
+        services.AddScoped<PermanentIssueService>();
+        services.AddScoped<IssueHandoverService>();
+        services.AddScoped<PermanentIssueQueries>();
+        services.AddScoped<IApprovalOutcomeHandler, PermanentIssueApprovalHandler>();
+        services.AddScoped<IApprovalStepObserver, PermanentIssueStepObserver>();
+        services.AddScoped<IDocumentEventHandler, PermanentIssueReturnHandler>();
         services.AddScoped<IPostingCheck>(sp => sp.GetRequiredService<TechnicalAcceptanceGate>());
 
         return services;

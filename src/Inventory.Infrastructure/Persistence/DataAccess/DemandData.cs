@@ -16,6 +16,9 @@ internal sealed class DemandData(InventoryDbContext db) : IDemandData
     public Task<bool> HasExternalStageAsync(Guid demandId, CancellationToken cancellationToken) =>
         db.DemandExternalStages.AnyAsync(x => x.DemandId == demandId, cancellationToken);
 
+    public Task<bool> IsPermanentIssueAsync(Guid demandId, CancellationToken cancellationToken) =>
+        db.PermanentIssues.AnyAsync(x => x.DemandId == demandId, cancellationToken);
+
     public async Task<IReadOnlyList<DemandLine>> GetLinesTrackedAsync(Guid demandId, CancellationToken cancellationToken) =>
         await db.DemandLines.Where(l => l.DemandId == demandId).OrderBy(l => l.LineNo).ToListAsync(cancellationToken).ConfigureAwait(false);
 

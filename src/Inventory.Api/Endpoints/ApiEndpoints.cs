@@ -58,6 +58,9 @@ internal sealed record SerializedItemRequest(Guid ItemTypeId, string SerialNumbe
 internal sealed record IdentifierRequest(Guid IdentifierTypeValueId, string IdentifierValue);
 
 internal sealed record ReasonRequest(string Reason);
+internal sealed record PermanentIssueListQuery(Guid UnitId, string? Stage, int? Skip, int? Take);
+internal sealed record SoldierSearchQuery(Guid UnitId, string? Search, int? Take);
+internal sealed record UnitQuery(Guid UnitId);
 
 /// <summary>Who acknowledges an issue or return: the soldier (a person record). Empty for a receipt.</summary>
 internal sealed record AcknowledgeRequest(Guid? PersonId);
@@ -419,6 +422,83 @@ internal static class ApiEndpoints
             await s.ForwardExternalAsync(id, ct).ConfigureAwait(false);
             return Results.NoContent();
         });
+
+        var perm = api.MapGroup("/permanent-issues").WithTags("Permanent issue (W1)");
+        perm.MapGet("/", ([AsParameters] PermanentIssueListQuery q, PermanentIssueQueries s, CancellationToken ct) =>
+            s.ListAsync(q.UnitId, q.Stage, q.Skip ?? 0, Math.Clamp(q.Take ?? 50, 1, 200), ct));
+        perm.MapGet("/soldiers", ([AsParameters] SoldierSearchQuery q, PermanentIssueQueries s, CancellationToken ct) =>
+            s.SoldiersAsync(q.UnitId, q.Search, Math.Clamp(q.Take ?? 50, 1, 200), ct));
+        perm.MapGet("/{id:guid}", (Guid id, PermanentIssueQueries s, CancellationToken ct) => s.DetailAsync(id, ct));
+        perm.MapGet("/{id:guid}/reservable-serials", (Guid id, PermanentIssueQueries s, CancellationToken ct) => s.ReservableSerialsAsync(id, ct));
+        perm.MapPost("/", (CreatePermanentIssue cmd, PermanentIssueService s, CancellationToken ct) => s.CreateAsync(cmd, ct));
+        perm.MapPut("/{id:guid}", async (Guid id, UpdatePermanentIssue cmd, PermanentIssueService s, CancellationToken ct) =>
+        {
+            await s.UpdateAsync(id, cmd, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        perm.MapPost("/{id:guid}/submit", (Guid id, PermanentIssueService s, CancellationToken ct) => s.SubmitAsync(id, ct));
+        perm.MapPost("/{id:guid}/cancel", async (Guid id, ReasonRequest r, PermanentIssueService s, CancellationToken ct) =>
+        {
+            await s.CancelAsync(id, r.Reason, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        perm.MapPost("/{id:guid}/reserve", async (Guid id, ReserveSerialRequest r, PermanentIssueService s, CancellationToken ct) =>
+        {
+            await s.ReserveAsync(id, r.SerializedItemId, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        perm.MapPost("/{id:guid}/release-reservation", async (Guid id, ReasonRequest r, PermanentIssueService s, CancellationToken ct) =>
+        {
+            await s.ReleaseReservationAsync(id, r.Reason, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        perm.MapPost("/{id:guid}/urgent", async (Guid id, HandoverStepRequest r, PermanentIssueService s, CancellationToken ct) =>
+        {
+            await s.MarkUrgentAsync(id, r.Remarks, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        perm.MapGet("/{id:guid}/documents/{kind}", async (Guid id, string kind, PermanentIssueQueries s, CancellationToken ct) =>
+            Results.Content(PermanentIssueDocuments.Render(kind, await s.DetailAsync(id, ct).ConfigureAwait(false)), "text/html; charset=utf-8"));
+        perm.MapPost("/{id:guid}/voucher", (Guid id, IssueHandoverService s, CancellationToken ct) => s.PrepareVoucherAsync(id, ct));
+
+        var hnd = api.MapGroup("/issue-handovers").WithTags("Permanent issue (W1)");
+        hnd.MapPost("/{id:guid}/serviceability", async (Guid id, ServiceabilityRequest r, IssueHandoverService s, CancellationToken ct) =>
+            Results.Ok(new CodeResponse(await s.ConfirmServiceabilityAsync(id, r, ct).ConfigureAwait(false))));
+        hnd.MapPost("/{id:guid}/verify", async (Guid id, HandoverStepRequest r, IssueHandoverService s, CancellationToken ct) =>
+        {
+            await s.VerifyAsync(id, r.Remarks, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        hnd.MapPost("/{id:guid}/acknowledge", async (Guid id, AcknowledgeHandoverRequest r, IssueHandoverService s, CancellationToken ct) =>
+        {
+            await s.AcknowledgeAsync(id, r.Remarks, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        hnd.MapPost("/{id:guid}/witness", async (Guid id, HandoverStepRequest r, IssueHandoverService s, CancellationToken ct) =>
+        {
+            await s.WitnessAsync(id, r.Remarks, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        hnd.MapPost("/{id:guid}/account", async (Guid id, HandoverStepRequest r, IssueHandoverService s, CancellationToken ct) =>
+        {
+            await s.AccountAsync(id, r.Remarks, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+
+        var roster = api.MapGroup("/delegations").WithTags("Permanent issue (W1)");
+        roster.MapGet("/", ([AsParameters] UnitQuery q, PermanentIssueQueries s, CancellationToken ct) => s.DelegationsAsync(q.UnitId, ct));
+        roster.MapGet("/candidates", ([AsParameters] UnitQuery q, PermanentIssueQueries s, CancellationToken ct) => s.RosterCandidatesAsync(q.UnitId, ct));
+        roster.MapPost("/", (CreateDelegation cmd, PermanentIssueService s, CancellationToken ct) => s.CreateDelegationAsync(cmd, ct));
+        roster.MapPost("/{id:guid}/cancel", async (Guid id, PermanentIssueService s, CancellationToken ct) =>
+        {
+            await s.CancelDelegationAsync(id, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+
+        var portals = api.MapGroup("/portals").WithTags("Portals");
+        portals.MapGet("/hav", ([AsParameters] UnitQuery q, PermanentIssueQueries s, CancellationToken ct) => s.HavDashboardAsync(q.UnitId, ct));
+        portals.MapGet("/issue-desk", ([AsParameters] UnitQuery q, PermanentIssueQueries s, CancellationToken ct) => s.DeskAsync(q.UnitId, ct));
+        portals.MapGet("/ammunition", ([AsParameters] UnitQuery q, PermanentIssueQueries s, CancellationToken ct) => s.AmmunitionPortalAsync(q.UnitId, ct));
 
         var soldiers = api.MapGroup("/soldiers").WithTags("Soldiers");
         soldiers.MapGet("/{id:guid}", (Guid id, DetailQueries s, CancellationToken ct) => s.PersonProfileAsync(id, ct));

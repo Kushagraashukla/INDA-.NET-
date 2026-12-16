@@ -75,6 +75,12 @@ public static class SettingKeys
     public const string EscalateAfterDays = "ESCALATE_AFTER_DAYS";
     public const string EscalateToCoAfterDays = "ESCALATE_TO_CO_AFTER_DAYS";
 
+    /// <summary>Days an Issue Order stays valid (W1 step 8). Not set = not confirmed by the unit: orders then do not expire and are flagged.</summary>
+    public const string IssueOrderValidityDays = "ISSUE_ORDER_VALIDITY_DAYS";
+
+    /// <summary>Hours within which an URGENT permanent-issue demand should be decided. Not set = not confirmed: no timer is applied.</summary>
+    public const string UrgentTimerHours = "URGENT_TIMER_HOURS";
+
     public const string LossInquiryDays = "LOSS_INQUIRY_DAYS";
     public const int LossInquiryDaysSeed = 3;
 

@@ -48,6 +48,10 @@ internal sealed class ApprovalData(InventoryDbContext db) : IApprovalData
             select u.Id)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
 
+    public async Task<IReadOnlyList<DelegationView>> GetActiveDelegationsAsync(DateOnly date, CancellationToken cancellationToken) =>
+        await db.ApproverDelegations.AsNoTracking().Where(d => d.CancelledAt == null && d.FromDate <= date && d.ToDate >= date)
+            .Select(d => new DelegationView(d.AbsentUserId, d.DelegateUserId, d.ScopeUnitId)).ToListAsync(cancellationToken).ConfigureAwait(false);
+
     public void Add(object entity) => db.Add(entity);
 }
 
@@ -174,6 +178,23 @@ internal sealed class RecordNumbers(InventoryDbContext db) : IRecordNumbers
 {
     public async Task<string> NextAsync(RecordSeries series, int year, CancellationToken cancellationToken)
     {
+        // W1 numbers follow the approved workflow's DEM-yyyy-nnnn, IO-yyyy-nnnn, ISV-yyyy-nnnn.
+        if (series is RecordSeries.PermanentDemand or RecordSeries.IssueOrder or RecordSeries.IssueVoucher)
+        {
+            var dashed = series switch { RecordSeries.PermanentDemand => "DEM", RecordSeries.IssueOrder => "IO", _ => "ISV" };
+            var begin = FormattableString.Invariant($"{dashed}-{year}-");
+            var used = series switch
+            {
+                RecordSeries.PermanentDemand => await db.Demands.CountAsync(e => e.DemandNumber.StartsWith(begin), cancellationToken).ConfigureAwait(false)
+                    + Pending<Domain.Modules.Demands.Demand>(e => e.DemandNumber, begin),
+                RecordSeries.IssueOrder => await db.IssueOrders.CountAsync(e => e.OrderNumber != null && e.OrderNumber.StartsWith(begin), cancellationToken).ConfigureAwait(false)
+                    + Pending<Domain.Modules.Demands.IssueOrder>(e => e.OrderNumber ?? string.Empty, begin),
+                _ => await db.IssueHandovers.CountAsync(e => e.VoucherNumber.StartsWith(begin), cancellationToken).ConfigureAwait(false)
+                    + Pending<Domain.Modules.Demands.IssueHandover>(e => e.VoucherNumber, begin),
+            };
+            return FormattableString.Invariant($"{begin}{used + 1:D4}");
+        }
+
         var prefix = series switch
         {
             RecordSeries.Inspection => "INS",

@@ -241,7 +241,7 @@ public sealed partial class ApprovalsViewModel(PageContext context) : PageViewMo
             L.Format("Approvals.Approve.Message", row.Action, row.Reference),
             L["Approvals.Approve.Confirm"],
             [.. SubjectFacts.Select(f => new KeyValuePair<string, string>(f.Label, f.Value))],
-            Consequence: L["Approvals.Approve.Consequence"]));
+            Consequence: L[row.Request.ActionCode == "DMD.PERMANENT_ISSUE" ? "Approvals.Approve.ConsequenceW1" : "Approvals.Approve.Consequence"]));
         if (!confirmed)
         {
             return;

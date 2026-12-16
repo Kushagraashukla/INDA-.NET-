@@ -180,6 +180,18 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
 
     public DbSet<DemandExternalStage> DemandExternalStages => Set<DemandExternalStage>();
 
+    public DbSet<PermanentIssue> PermanentIssues => Set<PermanentIssue>();
+
+    public DbSet<IssueReservation> IssueReservations => Set<IssueReservation>();
+
+    public DbSet<IssueOrder> IssueOrders => Set<IssueOrder>();
+
+    public DbSet<IssueHandover> IssueHandovers => Set<IssueHandover>();
+
+    public DbSet<IssueEvent> IssueEvents => Set<IssueEvent>();
+
+    public DbSet<ApproverDelegation> ApproverDelegations => Set<ApproverDelegation>();
+
     public DbSet<ItemImage> ItemImages => Set<ItemImage>();
 
     public DbSet<DocumentAcknowledgement> DocumentAcknowledgements => Set<DocumentAcknowledgement>();
