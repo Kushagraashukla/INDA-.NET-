@@ -34,4 +34,10 @@ public enum RecordSeries
 
     /// <summary><c>ISV-yyyy-nnnn</c>.</summary>
     IssueVoucher,
+
+    /// <summary><c>IND-yyyy-nnnn</c> (W2 duty indents).</summary>
+    DutyIndent,
+
+    /// <summary><c>RET-yyyy-nnnn</c> (W3 return requests).</summary>
+    ReturnRequest,
 }

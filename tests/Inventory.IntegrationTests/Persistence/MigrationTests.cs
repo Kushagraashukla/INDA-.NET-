@@ -22,16 +22,16 @@ public sealed class MigrationTests
         [.. (await db.QueryAsync($"SELECT name FROM sqlite_master WHERE type = '{type}' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name;", Ct)).Select(r => (string)r["name"]!)];
 
     [Fact]
-    public async Task Fresh_migration_creates_the_eighty_three_tables_and_records_its_history()
+    public async Task Fresh_migration_creates_the_eighty_eight_tables_and_records_its_history()
     {
         using var db = await MigratedAsync();
 
         var tables = (await NamesAsync(db, "table")).Where(n => !n.StartsWith("__EF", StringComparison.Ordinal)).ToList();
         var history = await db.QueryAsync("SELECT MigrationId FROM __EFMigrationsHistory;", Ct);
 
-        Assert.Equal(83, tables.Count);
+        Assert.Equal(90, tables.Count);
         Assert.Equal(13, tables.Select(t => t[..4]).Distinct().Count());
-        Assert.Equal(["20261209055948_InitialCreate", "20261210163905_PortalsDemandsDispatch", "20261210164325_PortalsDemandsDispatchSchemaObjects", "20261211083058_ExternalStageAndItemImage", "20261212095607_KoteDocumentAcknowledgement", "20261212102550_KotePortalsAndRoles", "20261212103420_KotePortalsAndRolesSchemaObjects", "20261212110233_KoteCondemnation", "20261212111457_KoteTrainingFiring", "20261212113339_KoteLossReport", "20261212114216_KoteHandover", "20261212114445_KotePrivateArms", "20261212115412_KoteDocumentLibrary", "20261212164841_KoteReviewActionAndAppointmentRole", "20261212174117_KoteBoard", "20261212175813_KoteDocumentClosure", "20261212184000_KoteInspectionObservation", "20261216055953_PermanentIssueWorkflow"], history.Select(h => (string)h["MigrationId"]!).Order(StringComparer.Ordinal));
+        Assert.Equal(["20261209055948_InitialCreate", "20261210163905_PortalsDemandsDispatch", "20261210164325_PortalsDemandsDispatchSchemaObjects", "20261211083058_ExternalStageAndItemImage", "20261212095607_KoteDocumentAcknowledgement", "20261212102550_KotePortalsAndRoles", "20261212103420_KotePortalsAndRolesSchemaObjects", "20261212110233_KoteCondemnation", "20261212111457_KoteTrainingFiring", "20261212113339_KoteLossReport", "20261212114216_KoteHandover", "20261212114445_KotePrivateArms", "20261212115412_KoteDocumentLibrary", "20261212164841_KoteReviewActionAndAppointmentRole", "20261212174117_KoteBoard", "20261212175813_KoteDocumentClosure", "20261212184000_KoteInspectionObservation", "20261216055953_PermanentIssueWorkflow", "20261216104246_DutyIssueReturn", "20261217094046_ReturnRequest"], history.Select(h => (string)h["MigrationId"]!).Order(StringComparer.Ordinal));
     }
 
     [Fact]

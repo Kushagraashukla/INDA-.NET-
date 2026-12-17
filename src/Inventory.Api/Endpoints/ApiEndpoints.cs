@@ -1,4 +1,5 @@
 using Inventory.Api.Security;
+using Inventory.Application.Common.Abstractions;
 using Inventory.Application.Installation;
 using Inventory.Application.Modules.Administration;
 using Inventory.Application.Modules.Approvals;
@@ -61,6 +62,16 @@ internal sealed record ReasonRequest(string Reason);
 internal sealed record PermanentIssueListQuery(Guid UnitId, string? Stage, int? Skip, int? Take);
 internal sealed record SoldierSearchQuery(Guid UnitId, string? Search, int? Take);
 internal sealed record UnitQuery(Guid UnitId);
+
+internal sealed record DutyListQuery(Guid UnitId, string? Status);
+
+internal sealed record DutyAvailableQuery(Guid ItemTypeId);
+
+internal sealed record DutyDayQuery(Guid UnitId, DateOnly? Date);
+
+internal sealed record DutyDocumentQuery(Guid? UnitId, Guid? Id, DateOnly? Date);
+
+internal sealed record DutyDefectRequest(string Description, Guid? DefectTypeValueId);
 
 /// <summary>Who acknowledges an issue or return: the soldier (a person record). Empty for a receipt.</summary>
 internal sealed record AcknowledgeRequest(Guid? PersonId);
@@ -182,6 +193,12 @@ internal static class ApiEndpoints
             : await next(context).ConfigureAwait(false);
 
     private static IResult Id(Guid id) => Results.Ok(new IdResponse(id));
+
+    private static async Task<IResult> DutySheetAsync(DutyDayQuery q, DutyService s, IClock clock, IAdministrationReader admin, CancellationToken ct)
+    {
+        var date = q.Date ?? await admin.GetLocalTodayAsync(clock, ct).ConfigureAwait(false);
+        return Results.Ok(await s.GetDayCloseSheetAsync(q.UnitId, date, ct).ConfigureAwait(false));
+    }
 
     private static void MapSetup(IEndpointRouteBuilder app)
     {
@@ -494,6 +511,64 @@ internal static class ApiEndpoints
             await s.CancelDelegationAsync(id, ct).ConfigureAwait(false);
             return Results.NoContent();
         });
+
+        var duty = api.MapGroup("/duty").WithTags("Daily duty issue and return (W2)");
+        duty.MapGet("/indents", ([AsParameters] DutyListQuery q, DutyQueries s, CancellationToken ct) => s.IndentsAsync(q.UnitId, q.Status, ct));
+        duty.MapGet("/soldiers", ([AsParameters] SoldierSearchQuery q, DutyQueries s, CancellationToken ct) => s.SoldiersAsync(q.UnitId, q.Search, q.Take ?? 50, ct));
+        duty.MapGet("/indents/{id:guid}", (Guid id, DutyQueries s, CancellationToken ct) => s.IndentAsync(id, ct));
+        duty.MapPost("/indents", (SaveDutyIndent cmd, DutyService s, CancellationToken ct) => s.CreateIndentAsync(cmd, ct));
+        duty.MapPut("/indents/{id:guid}", (Guid id, SaveDutyIndent cmd, DutyService s, CancellationToken ct) => s.UpdateIndentAsync(id, cmd, ct));
+        duty.MapPost("/indents/{id:guid}/submit", async (Guid id, DutyService s, CancellationToken ct) =>
+            Results.Ok(new { approvalRequestId = await s.SubmitIndentAsync(id, ct).ConfigureAwait(false) }));
+        duty.MapPost("/indents/{id:guid}/cancel", async (Guid id, ReasonRequest r, DutyService s, CancellationToken ct) =>
+        {
+            await s.CancelIndentAsync(id, r.Reason, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        duty.MapPost("/indent-lines/{id:guid}/cancel", async (Guid id, ReasonRequest r, DutyService s, CancellationToken ct) =>
+        {
+            await s.CancelIndentLineAsync(id, r.Reason, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        duty.MapGet("/indents/{id:guid}/available", async (Guid id, [AsParameters] DutyAvailableQuery q, DutyQueries s, CancellationToken ct) =>
+        {
+            var (serials, lots) = await s.AvailableAsync(id, q.ItemTypeId, ct).ConfigureAwait(false);
+            return Results.Ok(new { serials, lots });
+        });
+        duty.MapPost("/issues", (PrepareDutyIssue cmd, DutyService s, CancellationToken ct) => s.PrepareIssueAsync(cmd, ct));
+        duty.MapGet("/issue-lines", ([AsParameters] DutyListQuery q, DutyQueries s, CancellationToken ct) =>
+            s.IssueLinesAsync(q.UnitId, string.IsNullOrWhiteSpace(q.Status) ? null : q.Status.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), ct));
+        duty.MapPost("/issue-lines/{id:guid}/verify-issue", async (Guid id, VerifyDutyLineRequest r, DutyService s, CancellationToken ct) =>
+            Results.Ok(new CodeResponse(await s.VerifyIssueAsync(id, r, ct).ConfigureAwait(false))));
+        duty.MapPost("/issue-lines/{id:guid}/acknowledge", async (Guid id, AcknowledgeDutyRequest r, DutyService s, CancellationToken ct) =>
+        {
+            await s.AcknowledgeAsync(id, r, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        duty.MapPost("/returns", (PrepareDutyReturn cmd, DutyService s, CancellationToken ct) => s.PrepareReturnAsync(cmd, ct));
+        duty.MapPost("/issue-lines/{id:guid}/verify-return", async (Guid id, VerifyDutyLineRequest r, DutyService s, CancellationToken ct) =>
+            Results.Ok(new CodeResponse(await s.VerifyReturnAsync(id, r, ct).ConfigureAwait(false))));
+        duty.MapPost("/issue-lines/{id:guid}/defect", async (Guid id, DutyDefectRequest r, DutyService s, CancellationToken ct) =>
+            Results.Ok(new { defectId = await s.ReportDefectAsync(new ReportDutyDefect(id, r.Description, r.DefectTypeValueId), ct).ConfigureAwait(false) }));
+        duty.MapGet("/handovers", ([AsParameters] UnitQuery q, DutyQueries s, CancellationToken ct) => s.HandoversAsync(q.UnitId, ct));
+        duty.MapPost("/handovers", async (RecordDutyHandover cmd, DutyService s, CancellationToken ct) => Results.Ok(new { id = await s.RecordHandoverAsync(cmd, ct).ConfigureAwait(false) }));
+        duty.MapPost("/handovers/{id:guid}/verify", async (Guid id, DutyService s, CancellationToken ct) =>
+        {
+            await s.VerifyHandoverAsync(id, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        duty.MapGet("/day-close/sheet", ([AsParameters] DutyDayQuery q, DutyService s, IClock clock, IAdministrationReader admin, CancellationToken ct) =>
+            DutySheetAsync(q, s, clock, admin, ct));
+        duty.MapPost("/day-close", async (CloseDutyDay cmd, DutyService s, CancellationToken ct) => Results.Ok(new { id = await s.CloseDayAsync(cmd, ct).ConfigureAwait(false) }));
+        duty.MapGet("/day-closes", ([AsParameters] UnitQuery q, DutyQueries s, CancellationToken ct) => s.DayClosesAsync(q.UnitId, ct));
+        duty.MapGet("/day-closes/{id:guid}", async (Guid id, DutyQueries s, CancellationToken ct) =>
+        {
+            var (close, lines) = await s.DayCloseAsync(id, ct).ConfigureAwait(false);
+            return Results.Ok(new { close, lines });
+        });
+        duty.MapPost("/overdue-check", ([AsParameters] UnitQuery q, DutyService s, CancellationToken ct) => s.RunOverdueCheckAsync(q.UnitId, ct));
+        duty.MapGet("/documents/{kind}", async (string kind, [AsParameters] DutyDocumentQuery q, DutyQueries s, CancellationToken ct) =>
+            Results.Content(await s.DocumentAsync(kind, q.UnitId, q.Id, q.Date, ct).ConfigureAwait(false), "text/html; charset=utf-8"));
 
         var portals = api.MapGroup("/portals").WithTags("Portals");
         portals.MapGet("/hav", ([AsParameters] UnitQuery q, PermanentIssueQueries s, CancellationToken ct) => s.HavDashboardAsync(q.UnitId, ct));

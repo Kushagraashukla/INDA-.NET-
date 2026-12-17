@@ -290,6 +290,75 @@ public sealed class InventoryApi(ApiClient client)
 
     public Task<DownloadedFile> PermanentIssueDocumentAsync(Guid demandId, string kind, CancellationToken ct) => client.DownloadAsync($"api/permanent-issues/{Id(demandId)}/documents/{kind}", ct);
 
+    // ---- Daily duty issue and return (W2) ----
+    public Task<IReadOnlyList<DutyIndentListItem>> DutyIndentsAsync(Guid unitId, CancellationToken ct) =>
+        client.GetAsync<IReadOnlyList<DutyIndentListItem>>($"api/duty/indents?unitId={Id(unitId)}", ct);
+
+    public Task<DutyIndentDetail> DutyIndentAsync(Guid indentId, CancellationToken ct) => client.GetAsync<DutyIndentDetail>($"api/duty/indents/{Id(indentId)}", ct);
+
+    public Task<IReadOnlyList<SoldierListItem>> DutySoldiersAsync(Guid unitId, string? search, CancellationToken ct) =>
+        client.GetAsync<IReadOnlyList<SoldierListItem>>($"api/duty/soldiers?unitId={Id(unitId)}&take=100" + (string.IsNullOrWhiteSpace(search) ? string.Empty : $"&search={Uri.EscapeDataString(search.Trim())}"), ct);
+
+    public Task<DutyIndentSaved> CreateDutyIndentAsync(SaveDutyIndent command, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<DutyIndentSaved>("api/duty/indents", command, ct, idempotencyKey);
+
+    public Task<DutyIndentSubmitted> SubmitDutyIndentAsync(Guid indentId, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<DutyIndentSubmitted>($"api/duty/indents/{Id(indentId)}/submit", null, ct, idempotencyKey);
+
+    public Task CancelDutyIndentAsync(Guid indentId, string reason, CancellationToken ct) => client.PostAsync($"api/duty/indents/{Id(indentId)}/cancel", new ReasonRequest(reason), ct);
+
+    public Task CancelDutyIndentLineAsync(Guid lineId, string reason, CancellationToken ct) => client.PostAsync($"api/duty/indent-lines/{Id(lineId)}/cancel", new ReasonRequest(reason), ct);
+
+    public Task<DutyAvailable> DutyAvailableAsync(Guid indentId, Guid itemTypeId, CancellationToken ct) =>
+        client.GetAsync<DutyAvailable>($"api/duty/indents/{Id(indentId)}/available?itemTypeId={Id(itemTypeId)}", ct);
+
+    public Task<DutyIssuePrepared> PrepareDutyIssueAsync(PrepareDutyIssue command, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<DutyIssuePrepared>("api/duty/issues", command, ct, idempotencyKey);
+
+    public Task<IReadOnlyList<DutyIssueLineView>> DutyIssueLinesAsync(Guid unitId, string statuses, CancellationToken ct) =>
+        client.GetAsync<IReadOnlyList<DutyIssueLineView>>($"api/duty/issue-lines?unitId={Id(unitId)}&status={Uri.EscapeDataString(statuses)}", ct);
+
+    public Task<CodeResponse> VerifyDutyIssueAsync(Guid lineId, VerifyDutyLineRequest request, CancellationToken ct) =>
+        client.PostAsync<CodeResponse>($"api/duty/issue-lines/{Id(lineId)}/verify-issue", request, ct);
+
+    public Task AcknowledgeDutyAsync(Guid lineId, string? remarks, CancellationToken ct) =>
+        client.PostAsync($"api/duty/issue-lines/{Id(lineId)}/acknowledge", new AcknowledgeDutyRequest(remarks), ct);
+
+    public Task<DutyReturnOutcome> PrepareDutyReturnAsync(PrepareDutyReturn command, CancellationToken ct) =>
+        client.PostAsync<DutyReturnOutcome>("api/duty/returns", command, ct);
+
+    public Task<CodeResponse> VerifyDutyReturnAsync(Guid lineId, VerifyDutyLineRequest request, CancellationToken ct) =>
+        client.PostAsync<CodeResponse>($"api/duty/issue-lines/{Id(lineId)}/verify-return", request, ct);
+
+    public Task ReportDutyDefectAsync(Guid lineId, string description, CancellationToken ct) =>
+        client.PostAsync($"api/duty/issue-lines/{Id(lineId)}/defect", new DutyDefectRequest(description), ct);
+
+    public Task<IReadOnlyList<DutyHandoverView>> DutyHandoversAsync(Guid unitId, CancellationToken ct) =>
+        client.GetAsync<IReadOnlyList<DutyHandoverView>>($"api/duty/handovers?unitId={Id(unitId)}", ct);
+
+    public Task<DutyIdResponse> RecordDutyHandoverAsync(RecordDutyHandover command, CancellationToken ct) => client.PostAsync<DutyIdResponse>("api/duty/handovers", command, ct);
+
+    public Task VerifyDutyHandoverAsync(Guid handoverId, CancellationToken ct) => client.PostAsync($"api/duty/handovers/{Id(handoverId)}/verify", null, ct);
+
+    public Task<DutyDayCloseSheet> DutyDayCloseSheetAsync(Guid unitId, DateOnly date, CancellationToken ct) =>
+        client.GetAsync<DutyDayCloseSheet>($"api/duty/day-close/sheet?unitId={Id(unitId)}&date={date:yyyy-MM-dd}", ct);
+
+    public Task<DutyIdResponse> CloseDutyDayAsync(CloseDutyDay command, CancellationToken ct) => client.PostAsync<DutyIdResponse>("api/duty/day-close", command, ct);
+
+    public Task<IReadOnlyList<DutyDayCloseView>> DutyDayClosesAsync(Guid unitId, CancellationToken ct) =>
+        client.GetAsync<IReadOnlyList<DutyDayCloseView>>($"api/duty/day-closes?unitId={Id(unitId)}", ct);
+
+    public Task<DutyEscalationResult> RunDutyOverdueCheckAsync(Guid unitId, CancellationToken ct) =>
+        client.PostAsync<DutyEscalationResult>($"api/duty/overdue-check?unitId={Id(unitId)}", null, ct);
+
+    public Task<DownloadedFile> DutyDocumentAsync(string kind, Guid? unitId, Guid? id, DateOnly? date, CancellationToken ct) =>
+        client.DownloadAsync($"api/duty/documents/{kind}?" + string.Join('&', new[]
+        {
+            unitId is { } u ? $"unitId={Id(u)}" : null,
+            id is { } i ? $"id={Id(i)}" : null,
+            date is { } d ? $"date={d:yyyy-MM-dd}" : null,
+        }.Where(x => x is not null)), ct);
+
     public Task<IReadOnlyList<DelegationListItem>> DelegationsAsync(Guid unitId, CancellationToken ct) => client.GetAsync<IReadOnlyList<DelegationListItem>>($"api/delegations?unitId={Id(unitId)}", ct);
 
     public Task<IReadOnlyList<ApproverCandidate>> RosterCandidatesAsync(Guid unitId, CancellationToken ct) => client.GetAsync<IReadOnlyList<ApproverCandidate>>($"api/delegations/candidates?unitId={Id(unitId)}", ct);

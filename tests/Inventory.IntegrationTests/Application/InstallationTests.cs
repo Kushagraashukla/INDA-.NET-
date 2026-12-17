@@ -106,7 +106,7 @@ public sealed class InstallationTests
         var result = await host.InitializeAsync();
 
         Assert.True(result.Created);
-        Assert.Equal(18, result.AppliedMigrations.Count);
+        Assert.Equal(20, result.AppliedMigrations.Count);
         Assert.True(result.SetupPending);
         Assert.True(File.Exists(host.Location.SetupTokenFile));
         Assert.True(await host.QueryAsync(db => db.SecurityEvents.AnyAsync(e => e.EventTypeCode == SecurityEventTypes.MigrationApplied, Ct)));
@@ -264,7 +264,7 @@ public sealed class BackupRestoreTests
         Assert.True(verification.IsValid, string.Join("; ", verification.Problems));
         Assert.Equal(manifest.FileName, Assert.Single(list).FileName);
         Assert.Equal(BackupKinds.Manual, manifest.Kind);
-        Assert.Equal("20261216055953_PermanentIssueWorkflow", manifest.SchemaVersion);
+        Assert.Equal("20261217094046_ReturnRequest", manifest.SchemaVersion);
         Assert.Equal(await SettingAsync(host, SettingKeys.InstallationId), manifest.InstallationId);
         Assert.True(File.Exists(Path.Combine(host.Location.DefaultBackupDirectory, manifest.FileName)));
         Assert.Empty(Directory.GetFiles(host.Location.DefaultBackupDirectory, "*.partial"));

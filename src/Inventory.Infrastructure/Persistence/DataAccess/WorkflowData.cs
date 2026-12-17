@@ -178,10 +178,18 @@ internal sealed class RecordNumbers(InventoryDbContext db) : IRecordNumbers
 {
     public async Task<string> NextAsync(RecordSeries series, int year, CancellationToken cancellationToken)
     {
-        // W1 numbers follow the approved workflow's DEM-yyyy-nnnn, IO-yyyy-nnnn, ISV-yyyy-nnnn.
-        if (series is RecordSeries.PermanentDemand or RecordSeries.IssueOrder or RecordSeries.IssueVoucher)
+        // RET numbers never reuse a number: the next one is the highest suffix already used (saved or pending) plus one, so a gap
+        // left by a missing row does not hand out a number that exists. The write transaction (BEGIN IMMEDIATE) serializes concurrent
+        // allocations, and ux_dmd_return_request_return_number refuses a duplicate in any case.
+        if (series == RecordSeries.ReturnRequest)
         {
-            var dashed = series switch { RecordSeries.PermanentDemand => "DEM", RecordSeries.IssueOrder => "IO", _ => "ISV" };
+            return await NextReturnNumberAsync(year, cancellationToken).ConfigureAwait(false);
+        }
+
+        // W1 numbers follow the approved workflow's DEM-yyyy-nnnn, IO-yyyy-nnnn, ISV-yyyy-nnnn.
+        if (series is RecordSeries.PermanentDemand or RecordSeries.IssueOrder or RecordSeries.IssueVoucher or RecordSeries.DutyIndent)
+        {
+            var dashed = series switch { RecordSeries.PermanentDemand => "DEM", RecordSeries.IssueOrder => "IO", RecordSeries.DutyIndent => "IND", _ => "ISV" };
             var begin = FormattableString.Invariant($"{dashed}-{year}-");
             var used = series switch
             {
@@ -189,6 +197,8 @@ internal sealed class RecordNumbers(InventoryDbContext db) : IRecordNumbers
                     + Pending<Domain.Modules.Demands.Demand>(e => e.DemandNumber, begin),
                 RecordSeries.IssueOrder => await db.IssueOrders.CountAsync(e => e.OrderNumber != null && e.OrderNumber.StartsWith(begin), cancellationToken).ConfigureAwait(false)
                     + Pending<Domain.Modules.Demands.IssueOrder>(e => e.OrderNumber ?? string.Empty, begin),
+                RecordSeries.DutyIndent => await db.DutyIndents.CountAsync(e => e.IndentNumber.StartsWith(begin), cancellationToken).ConfigureAwait(false)
+                    + Pending<Domain.Modules.Demands.DutyIndent>(e => e.IndentNumber, begin),
                 _ => await db.IssueHandovers.CountAsync(e => e.VoucherNumber.StartsWith(begin), cancellationToken).ConfigureAwait(false)
                     + Pending<Domain.Modules.Demands.IssueHandover>(e => e.VoucherNumber, begin),
             };
@@ -242,6 +252,23 @@ internal sealed class RecordNumbers(InventoryDbContext db) : IRecordNumbers
                 + Pending<Discrepancy>(e => e.DiscrepancyNumber, start),
         };
         return FormattableString.Invariant($"{start}{count + 1:D5}");
+    }
+
+    private async Task<string> NextReturnNumberAsync(int year, CancellationToken cancellationToken)
+    {
+        var begin = FormattableString.Invariant($"RET-{year}-");
+        var saved = await db.ReturnRequests.AsNoTracking().Where(e => e.ReturnNumber.StartsWith(begin)).Select(e => e.ReturnNumber).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var pending = db.ChangeTracker.Entries<Domain.Modules.Demands.ReturnRequest>().Where(e => e.State == EntityState.Added).Select(e => e.Entity.ReturnNumber);
+        var highest = 0;
+        foreach (var number in saved.Concat(pending).Where(n => n.StartsWith(begin, StringComparison.Ordinal)))
+        {
+            if (int.TryParse(number.AsSpan(begin.Length), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var suffix) && suffix > highest)
+            {
+                highest = suffix;
+            }
+        }
+
+        return FormattableString.Invariant($"{begin}{highest + 1:D4}");
     }
 
     private int Pending<T>(Func<T, string> number, string start)

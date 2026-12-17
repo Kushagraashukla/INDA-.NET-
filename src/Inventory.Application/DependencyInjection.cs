@@ -59,6 +59,7 @@ public static class DependencyInjection
         services.AddScoped<ItemImageService>();
         services.AddScoped<Modules.Registration.SoldierService>();
         services.AddScoped<TechnicalAcceptanceGate>();
+        services.AddScoped<DutyDrawGuard>();
         services.AddScoped<TrainingService>();
         services.AddScoped<WorkflowQueries>();
 
@@ -86,11 +87,18 @@ public static class DependencyInjection
         services.AddScoped<IDocumentEventHandler, DemandReceiptHandler>();
         services.AddScoped<PermanentIssueService>();
         services.AddScoped<IssueHandoverService>();
+        services.AddScoped<DutyService>();
+        services.AddScoped<DutyQueries>();
+        services.AddScoped<ReturnRequestService>();
+        services.AddScoped<IReturnAccessGate, PendingApprovalReturnAccessGate>();
+        services.AddScoped<IApprovalOutcomeHandler, DutyIndentApprovalHandler>();
+        services.AddScoped<IDocumentEventHandler, DutyDocumentHandler>();
         services.AddScoped<PermanentIssueQueries>();
         services.AddScoped<IApprovalOutcomeHandler, PermanentIssueApprovalHandler>();
         services.AddScoped<IApprovalStepObserver, PermanentIssueStepObserver>();
         services.AddScoped<IDocumentEventHandler, PermanentIssueReturnHandler>();
         services.AddScoped<IPostingCheck>(sp => sp.GetRequiredService<TechnicalAcceptanceGate>());
+        services.AddScoped<IPostingCheck>(sp => sp.GetRequiredService<DutyDrawGuard>());
 
         return services;
     }

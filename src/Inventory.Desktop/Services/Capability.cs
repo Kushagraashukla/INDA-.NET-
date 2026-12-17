@@ -91,6 +91,15 @@ public enum Capability
     /// <summary><c>amm.account</c> on the working unit (the Ammunition Custodian portal).</summary>
     AmmunitionAccount,
 
+    /// <summary><c>duty.raise</c> on the working unit (the Company Havildar's duty indents, W2).</summary>
+    DutyRaise,
+
+    /// <summary><c>duty.issue</c> on the working unit (the Kote NCO's duty issue and return desk, W2).</summary>
+    DutyIssue,
+
+    /// <summary><c>duty.verify</c> on the working unit (the Kote JCO's counter-check and day-close, W2).</summary>
+    DutyVerify,
+
     /// <summary>The account is linked to a person record (a soldier sees their own items on charge).</summary>
     OwnCharge,
 }

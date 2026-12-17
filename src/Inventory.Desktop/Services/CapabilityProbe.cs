@@ -58,6 +58,9 @@ public sealed class CapabilityProbe(InventoryApi api)
         Add(Capability.HandoverWitness, On("hnd.witness"));
         Add(Capability.RosterManage, On("dmd.roster.manage"));
         Add(Capability.AmmunitionAccount, On("amm.account"));
+        Add(Capability.DutyRaise, On("duty.raise") || On("duty.acknowledge"));
+        Add(Capability.DutyIssue, On("duty.issue"));
+        Add(Capability.DutyVerify, On("duty.verify"));
         Add(Capability.OwnCharge, profile.PersonId is not null);
         return result;
     }

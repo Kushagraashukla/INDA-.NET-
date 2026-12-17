@@ -15,7 +15,8 @@ namespace Inventory.Application.Modules.Transactions;
 /// Approved document → APPROVED and posted by the System actor in the decision's transaction
 /// (§8.2 step 5); rejected document → REJECTED, back to the maker.
 /// </summary>
-public sealed class DocumentApprovalHandler(ITransactionData data, PostingEngine engine, SystemActor systemActor) : IApprovalOutcomeHandler
+public sealed class DocumentApprovalHandler(
+    ITransactionData data, PostingEngine engine, SystemActor systemActor, IApprovalData approvalData, IEnumerable<IDocumentEventHandler> handlers) : IApprovalOutcomeHandler
 {
     public string SubjectType => ApprovalSubjects.Document;
 
@@ -33,6 +34,15 @@ public sealed class DocumentApprovalHandler(ITransactionData data, PostingEngine
         ArgumentNullException.ThrowIfNull(request);
         var document = Guard.Found(await data.FindDocumentAsync(request.SubjectId, cancellationToken).ConfigureAwait(false), "Document", request.SubjectId);
         document.StatusCode = DocumentStatuses.Rejected;
+
+        // Modules that track state across the approval (W2 duty issue/return) must hear that it was refused; the approver's reason is
+        // the remark of the last decided step. The decision itself (who, when) stays in the approval history.
+        var steps = await approvalData.GetRequestStepsTrackedAsync(request.Id, cancellationToken).ConfigureAwait(false);
+        var reason = steps.Where(s => s.DecisionCode is not null).MaxBy(s => s.StepNo)?.Remarks;
+        foreach (var handler in handlers)
+        {
+            await handler.OnRejectedAsync(document, reason, cancellationToken).ConfigureAwait(false);
+        }
     }
 }
 

@@ -43,6 +43,12 @@ public static class PermissionCatalog
     public const string HandoverWitness = "hnd.witness";
     public const string HandoverAccount = "hnd.account";
 
+    // W2 daily duty issue and return: narrow permissions, so no one needs the general document-post permission.
+    public const string DutyRaise = "duty.raise";
+    public const string DutyIssue = "duty.issue";
+    public const string DutyVerify = "duty.verify";
+    public const string DutyAcknowledge = "duty.acknowledge";
+
     /// <summary>Every permission: code, owning module code (T19 check list) and description.</summary>
     public static IReadOnlyList<(string Code, string Module, string Description)> All { get; } =
     [
@@ -80,6 +86,10 @@ public static class PermissionCatalog
         (HandoverAcknowledge, "DMD", "Record the soldier's acknowledgement of custody at the counter (Kote NCO, W1 step 12)"),
         (HandoverWitness, "DMD", "Witness the soldier's acknowledgement at the handover (Company Havildar, W1 step 12)"),
         (HandoverAccount, "DMD", "Record the primary account entry for an issued item (Quartermaster, W1 step 13)"),
+        (DutyRaise, "DMD", "Raise, correct, submit and cancel a daily duty indent for the unit's soldiers (Company Havildar, W2 step 1)"),
+        (DutyIssue, "DMD", "Prepare duty issues and returns by serial, record return condition and interim handovers (Kote NCO, W2 steps 3 and 6)"),
+        (DutyVerify, "DMD", "Counter-check duty issues and returns against the indent and close the duty day (Kote JCO, W2 steps 4, 6 and 7)"),
+        (DutyAcknowledge, "DMD", "Record a soldier's acknowledgement of duty receipt at the counter (Company Havildar, W2 step 5)"),
         (MaintenanceCertify, "MNT", "Certify serviceability: ask for return to service or close a case as not rectifiable (armourer / technical authority only; Kote SOP #137)"),
     ];
 }

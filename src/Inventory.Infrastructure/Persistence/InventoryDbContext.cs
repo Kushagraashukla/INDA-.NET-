@@ -188,7 +188,23 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
 
     public DbSet<IssueHandover> IssueHandovers => Set<IssueHandover>();
 
+    // W2 daily duty issue and return
+    public DbSet<DutyIndent> DutyIndents => Set<DutyIndent>();
+
+    public DbSet<DutyIndentLine> DutyIndentLines => Set<DutyIndentLine>();
+
+    public DbSet<DutyIssueLine> DutyIssueLines => Set<DutyIssueLine>();
+
+    public DbSet<DutyHandover> DutyHandovers => Set<DutyHandover>();
+
+    public DbSet<DutyDayClose> DutyDayCloses => Set<DutyDayClose>();
+
     public DbSet<IssueEvent> IssueEvents => Set<IssueEvent>();
+
+    // W3 return request (unapproved engineering draft: T1-P1 pending)
+    public DbSet<ReturnRequest> ReturnRequests => Set<ReturnRequest>();
+
+    public DbSet<ReturnLine> ReturnLines => Set<ReturnLine>();
 
     public DbSet<ApproverDelegation> ApproverDelegations => Set<ApproverDelegation>();
 

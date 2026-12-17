@@ -443,6 +443,38 @@ public sealed class PermanentIssueWorkflowTests
     }
 
     [Fact]
+    public async Task Accounting_an_item_that_was_already_returned_does_not_reopen_the_closed_permanent_issue()
+    {
+        await using var e = await Env.CreateAsync();
+        var (demandId, requestId) = await RaiseAndSubmitAsync(e);
+        await ApproveThroughCoAsync(e, demandId, requestId, e.SerialA);
+        var handoverId = (await OkAsync(e["knco"].PostAsync($"/api/permanent-issues/{demandId}/voucher", null, Ct))).GetGuid();
+        await OkAsync(e["armourer"].PostAsJsonAsync($"/api/issue-handovers/{handoverId}/serviceability", new { serviceable = true }, Ct));
+        await OkAsync(e["kjco"].PostAsJsonAsync($"/api/issue-handovers/{handoverId}/verify", new { }, Ct));
+        await OkAsync(e["knco"].PostAsJsonAsync($"/api/issue-handovers/{handoverId}/acknowledge", new { }, Ct));
+        await OkAsync(e["hav"].PostAsJsonAsync($"/api/issue-handovers/{handoverId}/witness", new { }, Ct));
+        Assert.Equal("ISSUED", await StageAsync(e, demandId));
+
+        // The item comes back before the Quartermaster has entered it in the account.
+        Guid assignmentId;
+        Guid issueLineId;
+        await using (var context = e.World.Host.NewContext())
+        {
+            var handover = await context.IssueHandovers.SingleAsync(h => h.Id == handoverId, Ct);
+            assignmentId = handover.AssignmentId;
+            issueLineId = await context.DocumentLines.Where(l => l.DocumentId == handover.DocumentId).Select(l => l.Id).SingleAsync(Ct);
+        }
+
+        var created = await e.World.Host.RunAsync<Inventory.Application.Modules.Assignments.AssignmentService, DocumentCreated>(
+            s => s.CreateReturnAsync(assignmentId, e.World.Now, [new Inventory.Application.Modules.Assignments.ReturnLineInput(issueLineId, 1)], Ct));
+        await e.World.Host.RunAsync<DocumentService, SubmissionResult>(s => s.SubmitAsync(created.DocumentId, Ct));
+        Assert.Equal("CLOSED", await StageAsync(e, demandId));
+
+        await OkAsync(e["qm"].PostAsJsonAsync($"/api/issue-handovers/{handoverId}/account", new { }, Ct));
+        Assert.Equal("CLOSED", await StageAsync(e, demandId));
+    }
+
+    [Fact]
     public async Task The_Kote_JCO_cannot_reserve_a_serial_that_is_unserviceable_or_before_the_Company_Commander_approves()
     {
         await using var e = await Env.CreateAsync();
@@ -523,6 +555,63 @@ public sealed class PermanentIssueWorkflowTests
         Assert.Equal("RELEASED", detail.GetProperty("reservation").GetProperty("stateCode").GetString());
         Assert.Equal("EXPIRED", detail.GetProperty("order").GetProperty("statusCode").GetString());
         Assert.Equal("dmd.handover.stage", await CodeAsync(e["knco"].PostAsync($"/api/permanent-issues/{demandId}/voucher", null, Ct)));
+    }
+
+    /// <summary>The HAV tracking list (the grid's source), not the detail view.</summary>
+    private static async Task<JsonElement> ListItemAsync(Env e, Guid demandId)
+    {
+        var list = await OkAsync(e["hav"].GetAsync($"/api/permanent-issues?unitId={e.World.Core.AlphaCompany.Id}&take=50", Ct));
+        return list.EnumerateArray().Single(i => i.GetProperty("demandId").GetGuid() == demandId);
+    }
+
+    [Fact]
+    public async Task A_return_reason_is_shown_to_the_HAV_only_while_the_demand_is_returned_and_not_after_it_is_sent_again()
+    {
+        await using var e = await Env.CreateAsync();
+        var (demandId, requestId) = await RaiseAndSubmitAsync(e);
+        await OkAsync(Decide(e, "coyjco", requestId, "REJECTED", "Entitlement basis unclear"));
+
+        var returned = await ListItemAsync(e, demandId);
+        Assert.Equal("RETURNED-TO-HAV", returned.GetProperty("stageCode").GetString());
+        Assert.Contains("Entitlement basis unclear", returned.GetProperty("lastReason").GetString(), StringComparison.Ordinal);
+
+        await OkAsync(e["hav"].PostAsync($"/api/permanent-issues/{demandId}/submit", null, Ct));
+        var resent = await ListItemAsync(e, demandId);
+        Assert.Equal("RAISED", resent.GetProperty("stageCode").GetString());
+        Assert.Equal(JsonValueKind.Null, resent.GetProperty("lastReason").ValueKind);
+    }
+
+    [Fact]
+    public async Task An_expired_order_shows_its_expiry_reason_and_not_an_earlier_return_reason()
+    {
+        await using var e = await Env.CreateAsync();
+        await using (var context = e.World.Host.NewContext())
+        {
+            var setting = await context.Settings.SingleOrDefaultAsync(s => s.SettingKey == SettingKeys.IssueOrderValidityDays, Ct);
+            if (setting is null)
+            {
+                context.Settings.Add(new Setting { SettingKey = SettingKeys.IssueOrderValidityDays, SettingValue = "3", ValueTypeCode = SettingValueTypes.String });
+            }
+            else
+            {
+                setting.SettingValue = "3";
+            }
+
+            await context.SaveChangesAsync(Ct);
+        }
+
+        var (demandId, firstRequest) = await RaiseAndSubmitAsync(e);
+        await OkAsync(Decide(e, "coyjco", firstRequest, "REJECTED", "Entitlement basis unclear"));
+        var resent = await OkAsync(e["hav"].PostAsync($"/api/permanent-issues/{demandId}/submit", null, Ct));
+        await ApproveThroughCoAsync(e, demandId, resent.GetProperty("approvalRequestId").GetGuid(), e.SerialA);
+
+        e.World.Host.Clock.UtcNow = e.World.Host.Clock.UtcNow.AddDays(4);
+        await e.ReSignInAsync("hav");
+        var expired = await ListItemAsync(e, demandId);
+        Assert.Equal("EXPIRED", expired.GetProperty("stageCode").GetString());
+        var reason = expired.GetProperty("lastReason").GetString();
+        Assert.Contains("passed its validity", reason, StringComparison.Ordinal);
+        Assert.DoesNotContain("Entitlement basis unclear", reason, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -167,4 +167,11 @@ public interface IDocumentEventHandler
     Task OnPostedAsync(TransactionDocument document, IReadOnlyList<DocumentLine> lines, CancellationToken cancellationToken);
 
     Task OnCancelledAsync(TransactionDocument document, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The approver rejected the document (status already REJECTED, nothing posted). <paramref name="reason"/> is the approver's remark.
+    /// Optional: a handler that does not track state across the approval ignores it, so no existing handler changes. A handler that
+    /// does must be safe against being called twice for the same document.
+    /// </summary>
+    Task OnRejectedAsync(TransactionDocument document, string? reason, CancellationToken cancellationToken) => Task.CompletedTask;
 }

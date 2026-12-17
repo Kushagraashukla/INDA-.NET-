@@ -44,6 +44,10 @@ public sealed class SystemSeeder(
         (SettingKeys.SopVersion, "1.0", SettingValueTypes.String, "Version of the unit SOP"),
         (SettingKeys.IssueOrderValidityDays, "", SettingValueTypes.String, "Days an Issue Order stays valid (W1 step 8): NOT CONFIRMED by the unit; empty = orders do not expire and are flagged"),
         (SettingKeys.UrgentTimerHours, "", SettingValueTypes.String, "Hours within which an URGENT permanent-issue demand should be decided: NOT CONFIRMED by the unit; empty = no timer"),
+        (SettingKeys.DutyReturnCutoffTime, "", SettingValueTypes.String, "W2: local time (HH:mm) by which duty items must be back; NOT CONFIRMED by the unit; empty = no cut-off, nothing is flagged overdue"),
+        (SettingKeys.DutyEscalateToCommanderMinutes, "", SettingValueTypes.String, "W2: minutes after the cut-off before an unreturned item is escalated from the Kote JCO to the Company Commander; NOT CONFIRMED; empty = no escalation"),
+        (SettingKeys.DutyEscalateToQuartermasterMinutes, "", SettingValueTypes.String, "W2: minutes after the cut-off before an unreturned item is escalated to the Quartermaster; NOT CONFIRMED; empty = no escalation"),
+        (SettingKeys.TrainingMaxCustodyDays, "", SettingValueTypes.String, "W2: how many days training items may stay out; NOT CONFIRMED by the unit; empty = training is not forced to return the same day and no deadline is applied"),
         (SettingKeys.EscalateAfterDays, "3", SettingValueTypes.Integer, "Days a pending item waits before it is escalated to the quartermaster"),
         (SettingKeys.EscalateToCoAfterDays, "7", SettingValueTypes.Integer, "Days a pending item waits before it is escalated to the commanding officer"),
         (SettingKeys.LossInquiryDays, "3", SettingValueTypes.Integer, "Days a reported loss may wait before an inquiry is requested (flagged by the audit checks)"),
@@ -106,7 +110,8 @@ public sealed class SystemSeeder(
         _newPermissions.Clear();
         foreach (var code in new[] { PermissionCatalog.MaintenanceCertify, PermissionCatalog.TrainingRecord, PermissionCatalog.PrivateArmsRecord, PermissionCatalog.AmmunitionAccount, PermissionCatalog.BoardOrder,
             PermissionCatalog.DemandReserve, PermissionCatalog.DemandUrgent, PermissionCatalog.RosterManage, PermissionCatalog.HandoverPrepare,
-            PermissionCatalog.HandoverVerify, PermissionCatalog.HandoverAcknowledge, PermissionCatalog.HandoverWitness, PermissionCatalog.HandoverAccount })
+            PermissionCatalog.HandoverVerify, PermissionCatalog.HandoverAcknowledge, PermissionCatalog.HandoverWitness, PermissionCatalog.HandoverAccount,
+            PermissionCatalog.DutyRaise, PermissionCatalog.DutyIssue, PermissionCatalog.DutyVerify, PermissionCatalog.DutyAcknowledge })
         {
             if (await identity.FindPermissionAsync(code, cancellationToken).ConfigureAwait(false) is null)
             {
@@ -250,9 +255,9 @@ public sealed class SystemSeeder(
             [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.DocumentPost, PermissionCatalog.AssignmentManage,
              PermissionCatalog.ReconciliationRecord, PermissionCatalog.ReportGenerate, PermissionCatalog.PeriodManage, PermissionCatalog.HandoverAccount]),
         ("KOTE_CO", "Battalion CO (Kote)", PortalCodes.KoteOperations, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.ReportGenerate]),
-        ("KOTE_JCO", "Battalion JCO (Kote)", PortalCodes.KoteOperations, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.ReconciliationRecord, PermissionCatalog.DemandReserve, PermissionCatalog.HandoverVerify]),
+        ("KOTE_JCO", "Battalion JCO (Kote)", PortalCodes.KoteOperations, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.ReconciliationRecord, PermissionCatalog.DemandReserve, PermissionCatalog.HandoverVerify, PermissionCatalog.DutyVerify]),
         ("KOTE_NCO", "Battalion NCO (Kote)", PortalCodes.KoteOperations,
-            [PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.AssignmentManage, PermissionCatalog.PersonnelManage, PermissionCatalog.HandoverPrepare, PermissionCatalog.HandoverAcknowledge]),
+            [PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.AssignmentManage, PermissionCatalog.PersonnelManage, PermissionCatalog.HandoverPrepare, PermissionCatalog.HandoverAcknowledge, PermissionCatalog.DutyIssue]),
         ("ARMOURER", "Armourer", PortalCodes.Armourer, [PermissionCatalog.StockView, PermissionCatalog.MaintenanceRecord, PermissionCatalog.MaintenanceCertify, PermissionCatalog.TrainingRecord]),
         ("COY_COMMANDER", "Company Commander", PortalCodes.Company, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView]),
         ("COY_JCO", "Company JCO", PortalCodes.Company, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView]),
@@ -273,7 +278,7 @@ public sealed class SystemSeeder(
             [PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.ReconciliationRecord, PermissionCatalog.TrainingRecord, PermissionCatalog.AmmunitionAccount]),
         ("PRIVATE_ARMS_CUSTODIAN", "Private arms custodian", PortalCodes.PrivateArms, [PermissionCatalog.StockView, PermissionCatalog.PrivateArmsRecord]),
         ("STOREMAN", "Storeman / QM staff", PortalCodes.Quartermaster, [PermissionCatalog.StockView, PermissionCatalog.DocumentCreate]),
-        ("SUBUNIT_HAVILDAR", "Sub-unit Havildar", PortalCodes.Company, [PermissionCatalog.StockView, PermissionCatalog.DemandRaise, PermissionCatalog.HandoverWitness]),
+        ("SUBUNIT_HAVILDAR", "Sub-unit Havildar", PortalCodes.Company, [PermissionCatalog.StockView, PermissionCatalog.DemandRaise, PermissionCatalog.HandoverWitness, PermissionCatalog.DutyRaise, PermissionCatalog.DutyAcknowledge]),
         ("SOLDIER", "Individual soldier", PortalCodes.Soldier, []),
     ];
 
@@ -299,6 +304,12 @@ public sealed class SystemSeeder(
         ("BN_SUB_MAJOR", StepActions.Prepare),
         ("BN_2IC", StepActions.Review),
         ("BN_CO", StepActions.Approve),
+    ];
+
+    /// <summary>W2 indent approval: the Company Commander (standing order for a nominated JCO is not confirmed, so none is assumed).</summary>
+    internal static readonly (string RoleCode, string Action)[] DutyIndentChain =
+    [
+        ("COY_COMMANDER", StepActions.Approve),
     ];
 
     private async Task<int> SeedPortalProfilesAndDemandChainAsync(CancellationToken ct)
@@ -373,6 +384,23 @@ public sealed class SystemSeeder(
             added++;
             var stepNo = 0;
             foreach (var (roleCode, action) in PermanentIssueChain)
+            {
+                data.Add(new ApprovalRuleStep { RuleId = rule.Id, StepNo = ++stepNo, RequiredRoleId = roleIds[roleCode], StepActionCode = action });
+                added++;
+            }
+        }
+
+        if (!await data.ApprovalRuleExistsAsync(ApprovalActions.DutyIndent, ct).ConfigureAwait(false))
+        {
+            var rule = new ApprovalRule
+            {
+                ActionCode = ApprovalActions.DutyIndent, RequiresApproval = true, EffectiveFrom = RulesEffectiveFrom,
+                Remarks = "W2 daily duty indent: Company Commander (Tier A standing authority and any nominated JCO are NOT CONFIRMED; none is assumed)",
+            };
+            data.Add(rule);
+            added++;
+            var stepNo = 0;
+            foreach (var (roleCode, action) in DutyIndentChain)
             {
                 data.Add(new ApprovalRuleStep { RuleId = rule.Id, StepNo = ++stepNo, RequiredRoleId = roleIds[roleCode], StepActionCode = action });
                 added++;

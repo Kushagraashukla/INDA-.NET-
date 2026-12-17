@@ -378,9 +378,11 @@ internal sealed class PermanentIssueData(InventoryDbContext db, IClock clock, IA
         var waiting = pending.GroupBy(x => x.SubjectId).ToDictionary(g => g.Key, g => g.OrderBy(x => x.StepNo).First().RoleCode);
 
         // Last reason: the latest remark attached to a RETURNED / REJECTED decision, else the latest returned event.
-        var reasons = await db.IssueEvents.AsNoTracking().Where(e => demandIds.Contains(e.DemandId) && e.Remarks != null && (e.EventCode == "RETURNED" || e.EventCode == "REJECTED" || e.EventCode == "CANCELLED" || e.EventCode == "EXPIRED"))
+        var reasons = await db.IssueEvents.AsNoTracking().Where(e => demandIds.Contains(e.DemandId) && e.Remarks != null && (e.EventCode == "RETURNED" || e.EventCode == "REJECTED" || e.EventCode == "CANCELLED" || e.EventCode == "ORDER_EXPIRED"))
             .OrderBy(e => e.OccurredAt).ToListAsync(cancellationToken).ConfigureAwait(false);
         var lastReason = reasons.GroupBy(e => e.DemandId).ToDictionary(g => g.Key, g => g.Last().Remarks);
+        // A reason belongs to the demand only while it is in the state the reason explains (not after it was corrected and resent).
+        static bool ShowsReason(string stage) => stage is PermanentIssueStages.Returned or PermanentIssueStages.Cancelled or PermanentIssueStages.Expired;
 
         // No delegate flag: nobody can currently decide the waiting step.
         var flagged = new Dictionary<Guid, bool>();
@@ -409,7 +411,7 @@ internal sealed class PermanentIssueData(InventoryDbContext db, IClock clock, IA
                 p.ItemTypeId, type.ItemCode, type.Nomenclature, p.StageCode, d.StatusCode, p.IsUrgent, p.UrgentDueAt,
                 p.IsUrgent && p.UrgentDueAt is { } due && due < now && p.StageCode is not (PermanentIssueStages.Issued or PermanentIssueStages.Accounted or PermanentIssueStages.Closed),
                 p.IdenticalItemHeld, d.CreatedAt, d.SubmittedAt, d.MakerUserId, makers.GetValueOrDefault(d.MakerUserId), waiting.GetValueOrDefault(d.Id),
-                flagged.GetValueOrDefault(d.Id), lastReason.GetValueOrDefault(d.Id), handover?.Id, handover?.StatusCode, orders.GetValueOrDefault(d.Id));
+                flagged.GetValueOrDefault(d.Id), ShowsReason(p.StageCode) ? lastReason.GetValueOrDefault(d.Id) : null, handover?.Id, handover?.StatusCode, orders.GetValueOrDefault(d.Id));
         }).ToList();
     }
 }

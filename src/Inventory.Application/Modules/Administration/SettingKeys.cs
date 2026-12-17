@@ -81,6 +81,18 @@ public static class SettingKeys
     /// <summary>Hours within which an URGENT permanent-issue demand should be decided. Not set = not confirmed: no timer is applied.</summary>
     public const string UrgentTimerHours = "URGENT_TIMER_HOURS";
 
+    /// <summary>W2: local time (HH:mm) by which duty items are due back. Not set = no cut-off is applied.</summary>
+    public const string DutyReturnCutoffTime = "DUTY_RETURN_CUTOFF_TIME";
+
+    /// <summary>W2: minutes after the cut-off before an unreturned item goes to the Company Commander. Not set = not escalated.</summary>
+    public const string DutyEscalateToCommanderMinutes = "DUTY_ESCALATE_TO_COMMANDER_MINUTES";
+
+    /// <summary>W2: minutes after the cut-off before an unreturned item goes to the Quartermaster. Not set = not escalated.</summary>
+    public const string DutyEscalateToQuartermasterMinutes = "DUTY_ESCALATE_TO_QUARTERMASTER_MINUTES";
+
+    /// <summary>W2: days training items may stay out. Not set = no training deadline is applied.</summary>
+    public const string TrainingMaxCustodyDays = "TRAINING_MAX_CUSTODY_DAYS";
+
     public const string LossInquiryDays = "LOSS_INQUIRY_DAYS";
     public const int LossInquiryDaysSeed = 3;
 

@@ -231,7 +231,12 @@ public sealed class IssueHandoverService(
                 handover.AccountedAt = clock.UtcNow;
                 handover.AccountReference = document.DocumentNumber;
                 handover.StatusCode = HandoverStatuses.Accounted;
-                issue.StageCode = PermanentIssueStages.Accounted;
+                // An item already returned (W3) before the entry was made keeps its CLOSED stage; the account entry is still recorded.
+                if (issue.StageCode != PermanentIssueStages.Closed)
+                {
+                    issue.StageCode = PermanentIssueStages.Accounted;
+                }
+
                 Log(demand.Id, "ACCOUNTED", user, issue.StageCode, $"Voucher {handover.VoucherNumber}, entry {document.DocumentNumber}. {Guard.Optional(remarks)}".TrimEnd());
                 await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
                 return true;

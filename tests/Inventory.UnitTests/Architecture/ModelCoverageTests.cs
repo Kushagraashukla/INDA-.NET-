@@ -81,7 +81,7 @@ public sealed class ModelCoverageTests
             .ToHashSet();
 
         Assert.All(context.Model.GetEntityTypes(), e => Assert.Contains(e.ClrType, dbSetTypes));
-        Assert.Equal(83, context.Model.GetEntityTypes().Count());
+        Assert.Equal(90, context.Model.GetEntityTypes().Count());
     }
 
     [Fact]
