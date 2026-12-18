@@ -275,7 +275,13 @@ public sealed class PostingEngine(
         }
     }
 
-    /// <summary>A reversal negates every ledger entry of the original document (§4.6.1).</summary>
+    /// <summary>
+    /// A reversal negates every ledger entry of the original document (§4.6.1). A serialized line that the original moved with exactly one
+    /// exit and one entry of equal quantity (return, duty in, issue, transfer, ...) is reversed as ONE movement from the entry position
+    /// back to the exit position, mirroring how it was posted. Planned as two separate movements the re-entry would precede the exit it
+    /// depends on, and the serialized timeline (§7.2.5) would refuse the item as being in two places at once. The timeline rule itself is
+    /// unchanged. Quantity, lot and any other shape keep the per-entry reversal.
+    /// </summary>
     private async Task PlanReversalAsync(
         TransactionDocument document, IReadOnlyList<DocumentLine> lines, Dictionary<Guid, int> used, List<Movement> movements, CancellationToken cancellationToken)
     {
@@ -283,9 +289,37 @@ public sealed class PostingEngine(
         var original = Guard.Found(await data.FindDocumentAsync(originalId, cancellationToken).ConfigureAwait(false), "Document", originalId);
         Guard.Rule(original.StatusCode == DocumentStatuses.Posted, "trx.reversal.not_posted", "Only a posted document can be reversed.");
         var lineByOriginal = lines.ToDictionary(l => l.RelatedLineId!.Value);
-        foreach (var entry in await data.GetLedgerEntriesAsync(originalId, cancellationToken).ConfigureAwait(false))
+        var ledger = await data.GetLedgerEntriesAsync(originalId, cancellationToken).ConfigureAwait(false);
+        var paired = new HashSet<long>();
+        foreach (var entry in ledger)
         {
             var line = lineByOriginal[entry.DocumentLineId];
+            if (paired.Contains(entry.EntrySeq))
+            {
+                continue;
+            }
+
+            if (line.SerializedItemId is not null)
+            {
+                var siblings = ledger.Where(e => e.DocumentLineId == entry.DocumentLineId).ToList();
+                if (siblings.Count == 2 && siblings.Count(e => e.QuantityDelta < 0) == 1 && siblings.Sum(e => e.QuantityDelta) == 0)
+                {
+                    var exit = siblings.Single(e => e.QuantityDelta < 0);
+                    var enter = siblings.Single(e => e.QuantityDelta > 0);
+                    var pairHolding = await data.FindHoldingAsync(enter.Facets, cancellationToken).ConfigureAwait(false);
+                    var pairAvailable = pairHolding is null ? 0 : pairHolding.Quantity - used.GetValueOrDefault(pairHolding.Id);
+                    Guard.Rule(
+                        pairAvailable >= enter.QuantityDelta,
+                        "trx.reversal.stock_moved",
+                        $"Line {line.LineNo}: the stock this document moved has moved on since; reverse the later documents first.");
+                    used[pairHolding!.Id] = used.GetValueOrDefault(pairHolding.Id) + enter.QuantityDelta;
+                    movements.Add(new Movement(line, pairHolding, enter.Facets, exit.Facets, enter.QuantityDelta));
+                    paired.Add(exit.EntrySeq);
+                    paired.Add(enter.EntrySeq);
+                    continue;
+                }
+            }
+
             if (entry.QuantityDelta < 0)
             {
                 movements.Add(new Movement(line, null, null, entry.Facets, -entry.QuantityDelta));

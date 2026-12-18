@@ -60,6 +60,8 @@ public static class DependencyInjection
         services.AddScoped<Modules.Registration.SoldierService>();
         services.AddScoped<TechnicalAcceptanceGate>();
         services.AddScoped<DutyDrawGuard>();
+        services.AddScoped<ServiceabilityPostingGuard>();
+        services.AddScoped<ReversalServiceabilityGuard>();
         services.AddScoped<TrainingService>();
         services.AddScoped<WorkflowQueries>();
 
@@ -99,6 +101,8 @@ public static class DependencyInjection
         services.AddScoped<IDocumentEventHandler, PermanentIssueReturnHandler>();
         services.AddScoped<IPostingCheck>(sp => sp.GetRequiredService<TechnicalAcceptanceGate>());
         services.AddScoped<IPostingCheck>(sp => sp.GetRequiredService<DutyDrawGuard>());
+        services.AddScoped<IPostingCheck>(sp => sp.GetRequiredService<ServiceabilityPostingGuard>());
+        services.AddScoped<IPostingCheck>(sp => sp.GetRequiredService<ReversalServiceabilityGuard>());
 
         return services;
     }
