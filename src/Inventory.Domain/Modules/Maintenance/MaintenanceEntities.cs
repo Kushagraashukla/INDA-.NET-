@@ -58,6 +58,9 @@ public sealed class ChecklistItem
     public string ResponseTypeCode { get; set; } = ChecklistResponseTypes.PassFail;
 
     public bool IsMandatory { get; set; } = true;
+
+    /// <summary>Checklist category (<c>VerificationCategories</c>) for Inspection &amp; Verification templates; null for equipment-inspection items.</summary>
+    public string? CategoryCode { get; set; }
 }
 
 /// <summary>Planned periodic inspection (table <c>mnt_schedule</c>, T45).</summary>

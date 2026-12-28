@@ -20,6 +20,12 @@ public sealed class InventoryApi(ApiClient client)
     public Task<LoginResponse> SignInAsync(string username, string password, CancellationToken ct) =>
         client.PostAsync<LoginResponse>("api/session", new LoginRequest(username, password), ct);
 
+    // Testing only: exist only when the API runs in Development with Dev:QuickLogin on (otherwise 404).
+    public Task<List<DevAccount>> DevAccountsAsync(CancellationToken ct) => client.GetAsync<List<DevAccount>>("api/dev/accounts", ct);
+
+    public Task<LoginResponse> DevSignInAsync(string username, CancellationToken ct) =>
+        client.PostAsync<LoginResponse>("api/dev/session", new DevLoginRequest(username), ct);
+
     public Task SignOutAsync(CancellationToken ct) => client.DeleteAsync("api/session", ct);
 
     public Task ChangePasswordAsync(string currentPassword, string newPassword, CancellationToken ct) =>
@@ -264,6 +270,63 @@ public sealed class InventoryApi(ApiClient client)
     public Task<IssueDesk> IssueDeskAsync(Guid unitId, CancellationToken ct) => client.GetAsync<IssueDesk>($"api/portals/issue-desk?unitId={Id(unitId)}", ct);
 
     public Task<AmmunitionPortal> AmmunitionPortalAsync(Guid unitId, CancellationToken ct) => client.GetAsync<AmmunitionPortal>($"api/portals/ammunition?unitId={Id(unitId)}", ct);
+
+    // ---- Ammunition Accounts (W8) ----
+    public Task<IReadOnlyList<AmmTypeItem>> AmmTypesAsync(CancellationToken ct) => client.GetAsync<IReadOnlyList<AmmTypeItem>>("api/ammunition/types", ct);
+
+    public Task<AmmOverview> AmmOverviewAsync(Guid unitId, CancellationToken ct) => client.GetAsync<AmmOverview>($"api/ammunition/overview?unitId={Id(unitId)}", ct);
+
+    public Task<IReadOnlyList<AmmPerson>> AmmReceivingAuthoritiesAsync(Guid unitId, CancellationToken ct) =>
+        client.GetAsync<IReadOnlyList<AmmPerson>>($"api/ammunition/receiving-authorities?unitId={Id(unitId)}", ct);
+
+    public Task<IReadOnlyList<AmmRequirementItem>> AmmRequirementsAsync(Guid unitId, CancellationToken ct) =>
+        client.GetAsync<IReadOnlyList<AmmRequirementItem>>($"api/ammunition/requirements?unitId={Id(unitId)}", ct);
+
+    public Task<AmmRequirementDetail> AmmRequirementAsync(Guid id, CancellationToken ct) => client.GetAsync<AmmRequirementDetail>($"api/ammunition/requirements/{Id(id)}", ct);
+
+    public Task<IdResponse> AmmSubmitRequirementAsync(AmmSubmitRequirement command, CancellationToken ct) => client.PostAsync<IdResponse>("api/ammunition/requirements", command, ct);
+
+    public Task AmmResubmitRequirementAsync(Guid id, AmmSubmitRequirement command, CancellationToken ct) => client.PostAsync($"api/ammunition/requirements/{Id(id)}/resubmit", command, ct);
+
+    public Task AmmCancelRequirementAsync(Guid id, string reason, CancellationToken ct) => client.PostAsync($"api/ammunition/requirements/{Id(id)}/cancel", new { reason }, ct);
+
+    public Task AmmApproveAsync(Guid id, string? remarks, CancellationToken ct) => client.PostAsync($"api/ammunition/requirements/{Id(id)}/approve", new { remarks }, ct);
+
+    public Task AmmReturnAsync(Guid id, string reason, CancellationToken ct) => client.PostAsync($"api/ammunition/requirements/{Id(id)}/return", new { reason }, ct);
+
+    public Task<IdResponse> AmmIssueAsync(AmmIssueRounds command, CancellationToken ct) => client.PostAsync<IdResponse>("api/ammunition/issue", command, ct);
+
+    public Task AmmAcknowledgeAsync(Guid id, int quantityReceived, string? remarks, IReadOnlyList<AmmDocumentInput>? documents, CancellationToken ct) =>
+        client.PostAsync($"api/ammunition/requirements/{Id(id)}/acknowledge", new { quantityReceived, remarks, documents }, ct);
+
+    public Task AmmPostActivityAsync(AmmPostActivity command, CancellationToken ct) => client.PostAsync("api/ammunition/post-activity", command, ct);
+
+    public Task<IReadOnlyList<AmmAccountItem>> AmmAccountsAsync(Guid unitId, CancellationToken ct) =>
+        client.GetAsync<IReadOnlyList<AmmAccountItem>>($"api/ammunition/accounts?unitId={Id(unitId)}", ct);
+
+    public Task<AmmAccountDetail> AmmAccountAsync(Guid id, CancellationToken ct) => client.GetAsync<AmmAccountDetail>($"api/ammunition/accounts/{Id(id)}", ct);
+
+    public Task<IdResponse> AmmCreateAccountAsync(Guid unitId, Guid itemTypeId, string? lotReference, CancellationToken ct) =>
+        client.PostAsync<IdResponse>("api/ammunition/accounts", new { unitId, itemTypeId, lotReference }, ct);
+
+    public Task<IdResponse> AmmReceiptAsync(AmmRecordReceipt command, CancellationToken ct) => client.PostAsync<IdResponse>("api/ammunition/receipts", command, ct);
+
+    public Task<AmmReferenceResponse> AmmTransferAsync(AmmRecordTransfer command, CancellationToken ct) => client.PostAsync<AmmReferenceResponse>("api/ammunition/transfers", command, ct);
+
+    public Task<IReadOnlyList<AmmReconciliationItem>> AmmReconciliationsAsync(Guid unitId, CancellationToken ct) =>
+        client.GetAsync<IReadOnlyList<AmmReconciliationItem>>($"api/ammunition/reconciliations?unitId={Id(unitId)}", ct);
+
+    public Task<AmmReconciliationDetail> AmmReconciliationAsync(Guid id, CancellationToken ct) => client.GetAsync<AmmReconciliationDetail>($"api/ammunition/reconciliations/{Id(id)}", ct);
+
+    public Task<IdResponse> AmmDeclareBalanceAsync(AmmDeclareBalance command, CancellationToken ct) => client.PostAsync<IdResponse>("api/ammunition/reconciliations", command, ct);
+
+    public Task<AmmStatusResponse> AmmCompareAsync(Guid id, string? remarks, CancellationToken ct) => client.PostAsync<AmmStatusResponse>($"api/ammunition/reconciliations/{Id(id)}/compare", new { remarks }, ct);
+
+    public Task<AmmStatusResponse> AmmCheckAsync(Guid id, int checkedBalance, string? remarks, CancellationToken ct) =>
+        client.PostAsync<AmmStatusResponse>($"api/ammunition/reconciliations/{Id(id)}/check", new { checkedBalance, remarks }, ct);
+
+    /// <summary>One of the three printable documents: <c>voucher</c> and <c>expenditure</c> by requirement id, <c>balance</c> by account id.</summary>
+    public Task<DownloadedFile> AmmDocumentAsync(string kind, Guid id, CancellationToken ct) => client.DownloadAsync($"api/ammunition/documents/{Uri.EscapeDataString(kind)}/{Id(id)}", ct);
 
     public Task<SoldierSummary> SoldierSummaryAsync(Guid personId, CancellationToken ct) => client.GetAsync<SoldierSummary>($"api/soldiers/{Id(personId)}/summary", ct);
 
@@ -525,4 +588,115 @@ public sealed class InventoryApi(ApiClient client)
 
     public Task<BackupManifest> RestoreBackupAsync(string fileName, string confirmFileName, CancellationToken ct, string? idempotencyKey = null) =>
         client.PostAsync<BackupManifest>("api/admin/backups/restore", new RestoreRequest(fileName, confirmFileName), ct, idempotencyKey);
+
+    // ---- Inspection & verification ----
+    public Task<IReadOnlyList<VerTypeItem>> VerTypesAsync(CancellationToken ct) => client.GetAsync<IReadOnlyList<VerTypeItem>>("api/verification/types", ct);
+
+    public Task<VerOverview> VerOverviewAsync(Guid unitId, CancellationToken ct) => client.GetAsync<VerOverview>($"api/verification/overview?unitId={Id(unitId)}", ct);
+
+    public Task<IReadOnlyList<AppointmentListItem>> VerAppointmentsAsync(Guid unitId, CancellationToken ct) => client.GetAsync<IReadOnlyList<AppointmentListItem>>($"api/verification/appointments?unitId={Id(unitId)}", ct);
+
+    public Task<IReadOnlyList<VerPerson>> VerPeopleAsync(Guid unitId, CancellationToken ct) => client.GetAsync<IReadOnlyList<VerPerson>>($"api/verification/people?unitId={Id(unitId)}", ct);
+
+    public Task<IReadOnlyList<VerScheduleItem>> VerSchedulesAsync(Guid unitId, CancellationToken ct) => client.GetAsync<IReadOnlyList<VerScheduleItem>>($"api/verification/schedules?unitId={Id(unitId)}", ct);
+
+    public Task<IdResponse> CreateVerScheduleAsync(CreateVerSchedule command, CancellationToken ct) => client.PostAsync<IdResponse>("api/verification/schedules", command, ct);
+
+    public Task SuspendVerScheduleAsync(Guid id, bool suspended, string reason, CancellationToken ct) =>
+        client.PostAsync($"api/verification/schedules/{Id(id)}/suspend", new { suspended, reason }, ct);
+
+    public Task<VerGenerationResult> VerGenerateAsync(Guid unitId, CancellationToken ct) => client.PostAsync<VerGenerationResult>("api/verification/generate", new { unitId }, ct);
+
+    public Task<IReadOnlyList<VerExceptionItem>> VerExceptionsAsync(Guid unitId, bool openOnly, CancellationToken ct) =>
+        client.GetAsync<IReadOnlyList<VerExceptionItem>>($"api/verification/exceptions?unitId={Id(unitId)}&openOnly={(openOnly ? "true" : "false")}", ct);
+
+    public Task ResolveVerExceptionAsync(Guid id, CancellationToken ct) => client.PostAsync($"api/verification/exceptions/{Id(id)}/resolve", null, ct);
+
+    public Task<IdResponse> RequestVerSpecialAsync(RequestVerSpecial command, CancellationToken ct) => client.PostAsync<IdResponse>("api/verification/special", command, ct);
+
+    public Task<IReadOnlyList<VerOccurrenceItem>> VerOccurrencesAsync(Guid unitId, string view, string? search, CancellationToken ct) =>
+        client.GetAsync<IReadOnlyList<VerOccurrenceItem>>($"api/verification/occurrences?unitId={Id(unitId)}&view={Uri.EscapeDataString(view)}"
+            + (string.IsNullOrWhiteSpace(search) ? string.Empty : $"&search={Uri.EscapeDataString(search)}"), ct);
+
+    /// <summary>The inspection history: every inspection of the unit, narrowed by status, type, frequency, due-date range and free text.</summary>
+    public Task<IReadOnlyList<VerOccurrenceItem>> VerOccurrenceHistoryAsync(
+        Guid unitId, string? search, string? statusCode, Guid? typeId, string? frequencyCode, DateOnly? from, DateOnly? to, CancellationToken ct)
+    {
+        var url = $"api/verification/occurrences?unitId={Id(unitId)}&view=all";
+        if (!string.IsNullOrWhiteSpace(search)) { url += $"&search={Uri.EscapeDataString(search.Trim())}"; }
+        if (!string.IsNullOrWhiteSpace(statusCode)) { url += $"&status={Uri.EscapeDataString(statusCode)}"; }
+        if (typeId is { } t) { url += $"&typeId={Id(t)}"; }
+        if (!string.IsNullOrWhiteSpace(frequencyCode)) { url += $"&frequency={Uri.EscapeDataString(frequencyCode)}"; }
+        if (from is { } f) { url += $"&from={f:yyyy-MM-dd}"; }
+        if (to is { } e) { url += $"&to={e:yyyy-MM-dd}"; }
+        return client.GetAsync<IReadOnlyList<VerOccurrenceItem>>(url, ct);
+    }
+
+    public Task<VerOccurrenceDetail> VerOccurrenceAsync(Guid id, CancellationToken ct) => client.GetAsync<VerOccurrenceDetail>($"api/verification/occurrences/{Id(id)}", ct);
+
+    public Task<VerContext> VerContextAsync(Guid id, CancellationToken ct) => client.GetAsync<VerContext>($"api/verification/occurrences/{Id(id)}/context", ct);
+
+    public Task<IReadOnlyList<VerCandidate>> VerCandidatesAsync(Guid id, CancellationToken ct) => client.GetAsync<IReadOnlyList<VerCandidate>>($"api/verification/occurrences/{Id(id)}/candidates", ct);
+
+    public Task<IReadOnlyList<VerCandidate>> VerInspectorCandidatesAsync(Guid unitId, Guid inspectionTypeId, CancellationToken ct) =>
+        client.GetAsync<IReadOnlyList<VerCandidate>>($"api/verification/inspector-candidates?unitId={Id(unitId)}&typeId={Id(inspectionTypeId)}", ct);
+
+    public Task VerAssignAsync(Guid id, Guid inspectorUserId, string? reason, CancellationToken ct) =>
+        client.PostAsync($"api/verification/occurrences/{Id(id)}/assign", new { inspectorUserId, reason }, ct);
+
+    public Task VerCancelAsync(Guid id, string reason, CancellationToken ct) => client.PostAsync($"api/verification/occurrences/{Id(id)}/cancel", new { reason }, ct);
+
+    public Task VerStartAsync(Guid id, CancellationToken ct) => client.PostAsync($"api/verification/occurrences/{Id(id)}/start", null, ct);
+
+    public Task VerSaveResponsesAsync(Guid id, IReadOnlyList<VerResponseInput> responses, string? summaryRemarks, CancellationToken ct) =>
+        client.PostAsync($"api/verification/occurrences/{Id(id)}/responses", new { responses, summaryRemarks }, ct);
+
+    public Task VerSubmitAsync(Guid id, CancellationToken ct) => client.PostAsync($"api/verification/occurrences/{Id(id)}/submit", null, ct);
+
+    public Task VerStartReviewAsync(Guid id, CancellationToken ct) => client.PostAsync($"api/verification/occurrences/{Id(id)}/review/start", null, ct);
+
+    public Task VerReturnReportAsync(Guid id, string reason, CancellationToken ct) => client.PostAsync($"api/verification/occurrences/{Id(id)}/review/return", new { reason }, ct);
+
+    public Task VerAcceptReportAsync(Guid id, string? remarks, CancellationToken ct) => client.PostAsync($"api/verification/occurrences/{Id(id)}/review/accept", new { remarks }, ct);
+
+    public Task VerCloseAsync(Guid id, CancellationToken ct) => client.PostAsync($"api/verification/occurrences/{Id(id)}/close", null, ct);
+
+    public Task<IReadOnlyList<VerObservationItem>> VerObservationsAsync(Guid? unitId, string view, string? search, CancellationToken ct) =>
+        client.GetAsync<IReadOnlyList<VerObservationItem>>($"api/verification/observations?view={Uri.EscapeDataString(view)}"
+            + (unitId is { } u ? $"&unitId={Id(u)}" : string.Empty) + (string.IsNullOrWhiteSpace(search) ? string.Empty : $"&search={Uri.EscapeDataString(search)}"), ct);
+
+    public Task<IdResponse> VerSaveObservationAsync(SaveVerObservation command, CancellationToken ct) => client.PostAsync<IdResponse>("api/verification/observations", command, ct);
+
+    public Task VerWithdrawObservationAsync(Guid id, string reason, CancellationToken ct) => client.PostAsync($"api/verification/observations/{Id(id)}/withdraw", new { reason }, ct);
+
+    public Task VerAssignOwnerAsync(Guid id, Guid ownerUserId, DateOnly targetDate, CancellationToken ct) =>
+        client.PostAsync($"api/verification/observations/{Id(id)}/owner", new { ownerUserId, targetDate }, ct);
+
+    public Task VerStartActionAsync(Guid id, CancellationToken ct) => client.PostAsync($"api/verification/observations/{Id(id)}/start", null, ct);
+
+    public Task VerSubmitClosureAsync(Guid id, string remarks, string evidenceReference, CancellationToken ct) =>
+        client.PostAsync($"api/verification/observations/{Id(id)}/closure", new { remarks, evidenceReference }, ct);
+
+    public Task VerStartVerificationAsync(Guid id, CancellationToken ct) => client.PostAsync($"api/verification/observations/{Id(id)}/verification/start", null, ct);
+
+    public Task VerVerifyClosureAsync(Guid id, string? remarks, CancellationToken ct) => client.PostAsync($"api/verification/observations/{Id(id)}/verify", new { remarks }, ct);
+
+    public Task VerReturnActionAsync(Guid id, string reason, CancellationToken ct) => client.PostAsync($"api/verification/observations/{Id(id)}/return", new { reason }, ct);
+
+    public Task VerReopenAsync(Guid id, string reason, CancellationToken ct) => client.PostAsync($"api/verification/observations/{Id(id)}/reopen", new { reason }, ct);
+
+    public Task<IReadOnlyList<VerAuthorityItem>> VerAuthoritiesAsync(CancellationToken ct) => client.GetAsync<IReadOnlyList<VerAuthorityItem>>("api/verification/authorities", ct);
+
+    public Task<IdResponse> RecordVerAuthorityAsync(RecordVerAuthority command, CancellationToken ct) => client.PostAsync<IdResponse>("api/verification/authorities", command, ct);
+
+    public Task WithdrawVerAuthorityAsync(Guid id, string reason, CancellationToken ct) => client.PostAsync($"api/verification/authorities/{Id(id)}/withdraw", new { reason }, ct);
+
+    public Task VerProgressAsync(Guid id, string note, CancellationToken ct) => client.PostAsync($"api/verification/observations/{Id(id)}/progress", new { note }, ct);
+
+    public Task<IReadOnlyList<VerEventItem>> VerObservationHistoryAsync(Guid id, CancellationToken ct) =>
+        client.GetAsync<IReadOnlyList<VerEventItem>>($"api/verification/observations/{Id(id)}/history", ct);
+
+    public Task<IReadOnlyList<VerReportRow>> VerReportAsync(Guid unitId, string? frequency, string? status, bool openObservationsOnly, CancellationToken ct) =>
+        client.GetAsync<IReadOnlyList<VerReportRow>>($"api/verification/report?unitId={Id(unitId)}" + (string.IsNullOrWhiteSpace(frequency) ? string.Empty : $"&frequency={Uri.EscapeDataString(frequency)}")
+            + (string.IsNullOrWhiteSpace(status) ? string.Empty : $"&status={Uri.EscapeDataString(status)}") + (openObservationsOnly ? "&openObservationsOnly=true" : string.Empty), ct);
 }

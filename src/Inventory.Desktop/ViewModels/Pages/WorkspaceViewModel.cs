@@ -62,12 +62,14 @@ public sealed record WorkRow(WorkTask Task)
         "DISPATCH" => L.Format("Task.Dispatch", Task.Reference),
         "ACCEPTANCE" => L.Format("Task.Acceptance", Task.Reference),
         "SOP_REVIEW" => L.Format("Task.SopReview", Task.Reference),
+        "AMMUNITION" => L.Format("Task.Ammunition", L[$"Amm.Next.{Task.ActionCode}"], Task.Reference, Task.Title ?? string.Empty),
+        var k when InspectionTaskRow.IsInspection(Task) => L.Format("Task.Inspection", L[$"Ins.Next.{Task.ActionCode}"], Task.Reference, Task.Title ?? L[$"Ins.Kind.{k}"]),
         _ => Task.Reference,
     };
 
     public string Where => Task.PortalCode is { } p ? L["Portal." + p] : string.Empty;
 
-    public string Status => Task.CanActNow ? L["Task.Status.Now"] : L["Task.Status.Other"];
+    public string Status => Task.CanActNow ? L["Task.Status.Now"] : L[InspectionTaskRow.IsInspection(Task) ? "Ins.Status.Following" : "Task.Status.Other"];
 }
 
 /// <summary>
@@ -164,13 +166,21 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     {
         null => Task.CompletedTask,
         { SubjectType: "dmd_demand" } t => NavigateAsync(PageKey.Demand, t.SubjectId),
+        { Kind: "AMMUNITION" } t => NavigateAsync(PageKey.AmmunitionAccounts, new AmmunitionTarget(t.SubjectType, t.SubjectId)),
         { Kind: "DISPATCH" } => NavigateAsync(PageKey.IncomingDispatches),
         { Kind: "ACCEPTANCE" } => NavigateAsync(PageKey.Inspections),
         { Kind: "SOP_REVIEW" } => NavigateAsync(PageKey.Settings),
+        { } t when InspectionTaskRow.IsInspection(t) => OpenInspectionTaskAsync(t),
         { SubjectType: "trx_document", Kind: not "APPROVAL" } t => NavigateAsync(PageKey.DocumentDetail, t.SubjectId),
         { Kind: "APPROVAL" } t => NavigateAsync(PageKey.Approvals, t.SubjectId),
         _ => NavigateAsync(PageKey.Approvals),
     };
+
+    private Task OpenInspectionTaskAsync(WorkTask task)
+    {
+        var (key, parameter) = InspectionTaskRoute.For(task, Session.IsCoordinatorPortal);
+        return NavigateAsync(key, parameter);
+    }
 
     private void BuildTasks()
     {

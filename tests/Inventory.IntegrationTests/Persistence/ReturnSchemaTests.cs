@@ -401,7 +401,7 @@ public sealed class ReturnSchemaTests
         using var db = await SchemaTestDatabase.CreateAsync(Ct);
         long Count(IEnumerable<Dictionary<string, object?>> rows) => (long)rows.Single()["n"]!;
         const string tables = "SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '\\_\\_%' ESCAPE '\\'";
-        Assert.Equal(98L, Count(await db.QueryAsync(tables, Ct)));
+        Assert.Equal(105L, Count(await db.QueryAsync(tables, Ct)));
 
         await using (var context = db.NewContext())
         {
@@ -417,7 +417,7 @@ public sealed class ReturnSchemaTests
             await context.Database.MigrateAsync(Ct);
         }
 
-        Assert.Equal(98L, Count(await db.QueryAsync(tables, Ct)));
+        Assert.Equal(105L, Count(await db.QueryAsync(tables, Ct)));
         Assert.Equal(2L, Count(await db.QueryAsync("SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name LIKE 'dmd_return_%'", Ct)));
         Assert.Equal(7L, Count(await db.QueryAsync("SELECT count(*) AS n FROM sqlite_master WHERE type = 'index' AND name LIKE '%dmd_return_%' AND name NOT LIKE 'sqlite_autoindex%'", Ct)));
     }

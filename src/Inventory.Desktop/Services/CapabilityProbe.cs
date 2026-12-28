@@ -58,9 +58,21 @@ public sealed class CapabilityProbe(InventoryApi api)
         Add(Capability.HandoverWitness, On("hnd.witness"));
         Add(Capability.RosterManage, On("dmd.roster.manage"));
         Add(Capability.AmmunitionAccount, On("amm.account"));
+        Add(Capability.AmmunitionRequire, On("amm.require"));
+        Add(Capability.AmmunitionLedger, On("amm.view") || On("amm.account") || On("amm.reconcile") || On("amm.verify"));
+        Add(Capability.AmmunitionAny, On("amm.require") || On("amm.approve") || On("amm.receive") || On("amm.view") || On("amm.account") || On("amm.reconcile") || On("amm.verify"));
         Add(Capability.DutyRaise, On("duty.raise") || On("duty.acknowledge"));
         Add(Capability.DutyIssue, On("duty.issue"));
         Add(Capability.DutyVerify, On("duty.verify"));
+        Add(Capability.VerificationCoordinate, On("ver.coordinate"));
+        Add(Capability.VerificationInspect, On("ver.inspect"));
+        Add(Capability.VerificationReview, On("ver.review"));
+        Add(Capability.VerificationSchedule, On("ver.schedule.manage"));
+        Add(Capability.VerificationSpecial, On("ver.special"));
+        Add(Capability.VerificationView, On("ver.view"));
+        Add(Capability.VerificationVerify, On("ver.verify"));
+        Add(Capability.VerificationOwnActions, On("ver.action.own"));
+        Add(Capability.VerificationAuthority, On("ver.authority.manage"));
         Add(Capability.OwnCharge, profile.PersonId is not null);
         return result;
     }

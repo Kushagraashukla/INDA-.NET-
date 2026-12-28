@@ -62,6 +62,54 @@ public sealed partial class SignInViewModel(InventoryApi api, ApiSession session
         }
     }
 
+    /// <summary>Testing only: accounts offered for one-click sign-in (empty unless the API enables quick login).</summary>
+    public System.Collections.ObjectModel.ObservableCollection<DevAccount> DevAccounts { get; } = [];
+
+    public async Task LoadDevAccountsAsync(CancellationToken ct)
+    {
+        try
+        {
+            var accounts = await api.DevAccountsAsync(ct);
+            DevAccounts.Clear();
+            foreach (var account in accounts)
+            {
+                DevAccounts.Add(account);
+            }
+        }
+        catch (ApiException)
+        {
+            DevAccounts.Clear(); // quick login not enabled on this API: normal sign-in only
+        }
+    }
+
+    [RelayCommand]
+    private async Task QuickSignInAsync(string? username, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(username))
+        {
+            return;
+        }
+
+        Error = null;
+        try
+        {
+            var result = await api.DevSignInAsync(username, ct);
+            if (result.Token is null)
+            {
+                return;
+            }
+
+            Username = username;
+            session.Start(result.Token);
+            Notice = null;
+            SignedIn?.Invoke(this, result);
+        }
+        catch (ApiException ex)
+        {
+            Error = UserMessage.From(ex);
+        }
+    }
+
     private bool CanSignIn() => !string.IsNullOrWhiteSpace(Username) && !string.IsNullOrEmpty(Password);
 
     public void Reset()

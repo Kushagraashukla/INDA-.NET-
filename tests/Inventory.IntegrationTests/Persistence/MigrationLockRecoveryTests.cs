@@ -116,7 +116,7 @@ public sealed class MigrationLockRecoveryTests
 
         var result = await host.InitializeAsync();
 
-        Assert.Equal(5, result.AppliedMigrations.Count);
+        Assert.Equal(11, result.AppliedMigrations.Count);
         Assert.NotNull(result.PreMigrationBackup);
         SqliteConnection.ClearAllPools();
         Assert.Equal(0, Scalar(folder.FilePath, "SELECT COUNT(*) FROM \"__EFMigrationsLock\";"));

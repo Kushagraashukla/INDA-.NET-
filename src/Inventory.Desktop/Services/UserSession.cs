@@ -38,6 +38,13 @@ public sealed partial class UserSession : ObservableObject
 
     public bool Can(Capability capability) => Capabilities.Contains(capability);
 
+    /// <summary>
+    /// The dedicated Inspection Coordinator profile: schedules, generates and assigns, but does not itself inspect, review, own corrective actions
+    /// or verify (those accounts keep the general Inspection &amp; verification page).
+    /// </summary>
+    public bool IsCoordinatorPortal => Can(Capability.VerificationCoordinate)
+        && !Can(Capability.VerificationInspect) && !Can(Capability.VerificationReview) && !Can(Capability.VerificationVerify) && !Can(Capability.VerificationOwnActions);
+
     /// <summary>The company-havildar profile: raises demands and indents but does not record stock.</summary>
     public bool IsCompanyHavildar => !Can(Capability.RecordStock) && (Can(Capability.DemandRaise) || Can(Capability.DutyRaise));
 

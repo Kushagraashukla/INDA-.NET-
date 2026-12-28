@@ -66,6 +66,12 @@ public static class DependencyInjection
         services.AddScoped<RepairLegLookup>();
         services.AddScoped<IDocumentEventHandler, RepairLegReversalHandler>();
         services.AddScoped<TrainingService>();
+        services.AddScoped<Modules.Inspections.VerificationAuthorityResolver>();
+        services.AddScoped<Modules.Inspections.VerificationService>();
+        services.AddScoped<Modules.Inspections.VerificationQueries>();
+        services.AddScoped<Modules.Inspections.VerificationSeeder>();
+        services.AddScoped<Modules.Ammunition.AmmunitionService>();
+        services.AddScoped<Modules.Ammunition.AmmunitionQueries>();
         services.AddScoped<WorkflowQueries>();
 
         // Events up the module stack: approval outcomes and document postings (ADR-02).

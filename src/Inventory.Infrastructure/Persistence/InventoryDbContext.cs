@@ -196,6 +196,39 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
 
     public DbSet<IssueHandover> IssueHandovers => Set<IssueHandover>();
 
+    // Inspection & Verification
+    public DbSet<Domain.Modules.Inspections.VerificationSchedule> VerificationSchedules => Set<Domain.Modules.Inspections.VerificationSchedule>();
+
+    public DbSet<Domain.Modules.Inspections.VerificationOccurrence> VerificationOccurrences => Set<Domain.Modules.Inspections.VerificationOccurrence>();
+
+    public DbSet<Domain.Modules.Inspections.VerificationResponse> VerificationResponses => Set<Domain.Modules.Inspections.VerificationResponse>();
+
+    public DbSet<Domain.Modules.Inspections.VerificationObservation> VerificationObservations => Set<Domain.Modules.Inspections.VerificationObservation>();
+
+    public DbSet<Domain.Modules.Inspections.VerificationEvent> VerificationEvents => Set<Domain.Modules.Inspections.VerificationEvent>();
+
+    public DbSet<Domain.Modules.Ammunition.AmmunitionAccount> AmmunitionAccounts => Set<Domain.Modules.Ammunition.AmmunitionAccount>();
+
+    public DbSet<Domain.Modules.Ammunition.AmmunitionRequirement> AmmunitionRequirements => Set<Domain.Modules.Ammunition.AmmunitionRequirement>();
+
+    public DbSet<Domain.Modules.Ammunition.AmmunitionApproval> AmmunitionApprovals => Set<Domain.Modules.Ammunition.AmmunitionApproval>();
+
+    public DbSet<Domain.Modules.Ammunition.AmmunitionEntry> AmmunitionEntries => Set<Domain.Modules.Ammunition.AmmunitionEntry>();
+
+    public DbSet<Domain.Modules.Ammunition.AmmunitionAcknowledgement> AmmunitionAcknowledgements => Set<Domain.Modules.Ammunition.AmmunitionAcknowledgement>();
+
+    public DbSet<Domain.Modules.Ammunition.AmmunitionDocumentRef> AmmunitionDocumentRefs => Set<Domain.Modules.Ammunition.AmmunitionDocumentRef>();
+
+    public DbSet<Domain.Modules.Ammunition.AmmunitionReconciliation> AmmunitionReconciliations => Set<Domain.Modules.Ammunition.AmmunitionReconciliation>();
+
+    public DbSet<Domain.Modules.Ammunition.AmmunitionIndependentCheck> AmmunitionIndependentChecks => Set<Domain.Modules.Ammunition.AmmunitionIndependentCheck>();
+
+    public DbSet<Domain.Modules.Ammunition.AmmunitionEvent> AmmunitionEvents => Set<Domain.Modules.Ammunition.AmmunitionEvent>();
+
+    public DbSet<Domain.Modules.Inspections.VerificationException> VerificationExceptions => Set<Domain.Modules.Inspections.VerificationException>();
+
+    public DbSet<Domain.Modules.Inspections.VerificationAuthority> VerificationAuthorities => Set<Domain.Modules.Inspections.VerificationAuthority>();
+
     // W2 daily duty issue and return
     public DbSet<DutyIndent> DutyIndents => Set<DutyIndent>();
 

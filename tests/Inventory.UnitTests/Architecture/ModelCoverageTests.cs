@@ -44,6 +44,8 @@ public sealed class ModelCoverageTests
         ["Audit"] = "aud_",
         ["Reporting"] = "rpt_",
         ["Demands"] = "dmd_",
+        ["Inspections"] = "ver_",
+        ["Ammunition"] = "amm_",
     };
 
     private static InventoryDbContext NewContext() =>
@@ -81,7 +83,7 @@ public sealed class ModelCoverageTests
             .ToHashSet();
 
         Assert.All(context.Model.GetEntityTypes(), e => Assert.Contains(e.ClrType, dbSetTypes));
-        Assert.Equal(98, context.Model.GetEntityTypes().Count());
+        Assert.Equal(114, context.Model.GetEntityTypes().Count());
     }
 
     [Fact]

@@ -53,6 +53,7 @@ public static class PageRegistry
         [PageKey.HavPortal] = typeof(HavPortalViewModel),
         [PageKey.IssueDesk] = typeof(IssueDeskViewModel),
         [PageKey.AmmunitionPortal] = typeof(AmmunitionPortalViewModel),
+        [PageKey.AmmunitionAccounts] = typeof(AmmunitionAccountsViewModel),
         [PageKey.DutyIndents] = typeof(DutyIndentPortalViewModel),
         [PageKey.DutyDesk] = typeof(DutyDeskViewModel),
         [PageKey.DutyVerification] = typeof(DutyVerificationViewModel),
@@ -62,6 +63,16 @@ public static class PageRegistry
         [PageKey.IncomingDispatches] = typeof(IncomingDispatchesViewModel),
         [PageKey.Person] = typeof(PersonViewModel),
         [PageKey.MyCharge] = typeof(PersonViewModel),
+        [PageKey.Verification] = typeof(VerificationViewModel),
+        [PageKey.InspectionRequests] = typeof(InspectionRequestsViewModel),
+        [PageKey.CoordOverview] = typeof(CoordinatorViewModel),
+        [PageKey.CoordGenerate] = typeof(CoordinatorViewModel),
+        [PageKey.CoordHistory] = typeof(CoordinatorViewModel),
+        [PageKey.CoordAwaiting] = typeof(CoordinatorViewModel),
+        [PageKey.CoordInProgress] = typeof(CoordinatorViewModel),
+        [PageKey.CoordReview] = typeof(CoordinatorViewModel),
+        [PageKey.CoordReturned] = typeof(CoordinatorViewModel),
+        [PageKey.CoordExceptions] = typeof(CoordinatorViewModel),
     };
 
     public static IEnumerable<Type> AllTypes => Types.Values.Distinct();

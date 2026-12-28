@@ -91,6 +91,15 @@ public enum Capability
     /// <summary><c>amm.account</c> on the working unit (the Ammunition Custodian portal).</summary>
     AmmunitionAccount,
 
+    /// <summary>Any <c>amm.*</c> permission on the working unit (the Ammunition Accounts module, W8).</summary>
+    AmmunitionAny,
+
+    /// <summary><c>amm.require</c> on the working unit (the Training Authority's requirement and expenditure authority).</summary>
+    AmmunitionRequire,
+
+    /// <summary>Any of <c>amm.view</c>, <c>amm.account</c>, <c>amm.reconcile</c>, <c>amm.verify</c> (see accounts, ledger and balance statements).</summary>
+    AmmunitionLedger,
+
     /// <summary><c>duty.raise</c> on the working unit (the Company Havildar's duty indents, W2).</summary>
     DutyRaise,
 
@@ -102,4 +111,31 @@ public enum Capability
 
     /// <summary>The account is linked to a person record (a soldier sees their own items on charge).</summary>
     OwnCharge,
+
+    /// <summary><c>ver.coordinate</c> on the working unit (assign inspections to inspectors).</summary>
+    VerificationCoordinate,
+
+    /// <summary><c>ver.inspect</c> on the working unit (carry out inspections).</summary>
+    VerificationInspect,
+
+    /// <summary><c>ver.review</c> on the working unit (review inspection reports and verify closure of actions).</summary>
+    VerificationReview,
+
+    /// <summary><c>ver.schedule.manage</c> on the working unit (manage inspection schedules).</summary>
+    VerificationSchedule,
+
+    /// <summary><c>ver.special</c> on the working unit (request a special inspection).</summary>
+    VerificationSpecial,
+
+    /// <summary><c>ver.view</c> on the working unit (read the inspection register and reports).</summary>
+    VerificationView,
+
+    /// <summary><c>ver.verify</c> on the working unit (verify, return or confirm closure of corrective actions).</summary>
+    VerificationVerify,
+
+    /// <summary><c>ver.action.own</c> on the working unit (My Actions: only the corrective actions assigned to the user).</summary>
+    VerificationOwnActions,
+
+    /// <summary><c>ver.authority.manage</c> (record and withdraw the authority / appointment configuration).</summary>
+    VerificationAuthority,
 }

@@ -73,6 +73,7 @@ internal sealed class ChecklistItemConfiguration : IEntityTypeConfiguration<Chec
         builder.Property(e => e.ResponseTypeCode).HasTextColumn("response_type_code")
             .HasDefaultValue(ChecklistResponseTypes.PassFail).ValueGeneratedNever();
         builder.HasBooleanColumn(e => e.IsMandatory, "is_mandatory", true);
+        builder.Property(e => e.CategoryCode).HasTextColumn("category_code");
 
         builder.HasCheck("item_no", "item_no > 0");
         builder.HasCodeCheck("response_type_code", ChecklistResponseTypes.All);

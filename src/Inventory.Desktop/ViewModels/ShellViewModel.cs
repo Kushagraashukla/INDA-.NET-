@@ -75,6 +75,7 @@ public sealed partial class NavEntry(NavItem item) : ObservableObject
         [PageKey.IncomingDispatches] = "Nav.Tip.IncomingDispatches",
         [PageKey.MyCharge] = "Nav.Tip.MyCharge",
         [PageKey.AmmunitionPortal] = "Nav.Tip.AmmunitionPortal",
+        [PageKey.AmmunitionAccounts] = "Nav.Tip.AmmunitionAccounts",
         [PageKey.Approvals] = "Nav.Tip.Approvals",
     };
 
@@ -258,6 +259,10 @@ public sealed partial class ShellViewModel : ObservableObject
             IsConnected = true;
             Mode = setup.SetupPending ? ShellMode.Setup : ShellMode.SignIn;
             SignIn.Username ??= _preferences.Current.LastUsername;
+            if (!setup.SetupPending)
+            {
+                await SignIn.LoadDevAccountsAsync(ct);
+            }
         }
         catch (ApiException)
         {

@@ -183,6 +183,8 @@ internal static class ApiEndpoints
         MapAssignmentsAndApprovals(api);
         MapMaintenance(api);
         MapReconciliation(api);
+        api.MapVerificationEndpoints();
+        api.MapAmmunitionEndpoints();
         MapReports(api);
         MapAdministration(api);
         return endpoints;

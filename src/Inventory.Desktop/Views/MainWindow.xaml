@@ -171,19 +171,57 @@
             <StackPanel Visibility="{Binding DataContext.Mode, ElementName=Root, Converter={StaticResource EqualsToVisible}, ConverterParameter=SignIn}" DataContext="{Binding SignIn}" KeyboardNavigation.TabNavigation="Cycle">
               <c:MessageBar Message="{Binding Notice}" />
               <c:MessageBar Message="{Binding Error}" />
-              <c:FormField Label="{l:T SignIn.Username}" IsRequired="True">
-                <TextBox x:Name="UsernameBox" Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}" MinHeight="44" AutomationProperties.Name="{l:T SignIn.Username}" />
-              </c:FormField>
-              <c:FormField Label="{l:T SignIn.Password}" IsRequired="True">
-                <PasswordBox x:Name="PasswordBox" MinHeight="44" PasswordChanged="OnSignInPasswordChanged" AutomationProperties.Name="{l:T SignIn.Password}" />
-              </c:FormField>
-              <Button Style="{StaticResource Button.Primary.Large}" Command="{Binding SignInCommand}" IsDefault="True" HorizontalAlignment="Stretch" Margin="0,8,0,0" AutomationProperties.Name="{l:T SignIn.Button}">
-                <Grid>
-                  <TextBlock Text="{l:T SignIn.Button}" Visibility="{Binding SignInCommand.IsRunning, Converter={StaticResource BoolToCollapsed}}" />
-                  <TextBlock Text="{l:T SignIn.Busy}" Visibility="{Binding SignInCommand.IsRunning, Converter={StaticResource BoolToVisible}}" />
-                </Grid>
-              </Button>
-              <TextBlock Style="{StaticResource Text.Caption}" Text="{l:T SignIn.Help}" Margin="0,18,0,0" />
+              <!-- Normal sign-in: hidden while the testing account picker is available. -->
+              <StackPanel>
+                <StackPanel.Style>
+                  <Style TargetType="StackPanel">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding DevAccounts.Count}" Value="0">
+                        <Setter Property="Visibility" Value="Visible" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </StackPanel.Style>
+                <c:FormField Label="{l:T SignIn.Username}" IsRequired="True">
+                  <TextBox x:Name="UsernameBox" Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}" MinHeight="44" AutomationProperties.Name="{l:T SignIn.Username}" />
+                </c:FormField>
+                <c:FormField Label="{l:T SignIn.Password}" IsRequired="True">
+                  <PasswordBox x:Name="PasswordBox" MinHeight="44" PasswordChanged="OnSignInPasswordChanged" AutomationProperties.Name="{l:T SignIn.Password}" />
+                </c:FormField>
+                <Button Style="{StaticResource Button.Primary.Large}" Command="{Binding SignInCommand}" IsDefault="True" HorizontalAlignment="Stretch" Margin="0,8,0,0" AutomationProperties.Name="{l:T SignIn.Button}">
+                  <Grid>
+                    <TextBlock Text="{l:T SignIn.Button}" Visibility="{Binding SignInCommand.IsRunning, Converter={StaticResource BoolToCollapsed}}" />
+                    <TextBlock Text="{l:T SignIn.Busy}" Visibility="{Binding SignInCommand.IsRunning, Converter={StaticResource BoolToVisible}}" />
+                  </Grid>
+                </Button>
+                <TextBlock Style="{StaticResource Text.Caption}" Text="{l:T SignIn.Help}" Margin="0,18,0,0" />
+              </StackPanel>
+              <!-- TESTING ONLY: shown only when the API runs in Development with Dev:QuickLogin on. -->
+              <StackPanel>
+                <StackPanel.Style>
+                  <Style TargetType="StackPanel">
+                    <Setter Property="Visibility" Value="Visible" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding DevAccounts.Count}" Value="0">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </StackPanel.Style>
+                <c:FormField Label="Portal / user (testing - no password)" IsRequired="True">
+                  <ComboBox ItemsSource="{Binding DevAccounts}" SelectedValuePath="Username" SelectedValue="{Binding Username, Mode=TwoWay}" MinHeight="44" AutomationProperties.Name="Portal">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate>
+                        <TextBlock>
+                          <Run Text="{Binding Username, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  -  " /><Run Text="{Binding DisplayName, Mode=OneWay}" />
+                        </TextBlock>
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </c:FormField>
+                <Button Style="{StaticResource Button.Primary.Large}" Command="{Binding QuickSignInCommand}" CommandParameter="{Binding Username}" IsDefault="True" HorizontalAlignment="Stretch" Margin="0,8,0,0" Content="{l:T SignIn.Button}" />
+              </StackPanel>
             </StackPanel>
 
             <!-- Change password -->

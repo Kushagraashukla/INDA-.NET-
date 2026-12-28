@@ -84,7 +84,8 @@ public sealed record RequestStepRow(int StepNo, string StepActionCode, string? R
 /// <summary>Something waiting for the signed-in user.</summary>
 public sealed record WorkTask(
     string Kind, string SubjectType, Guid SubjectId, string Reference, string ActionCode, string? StepActionCode, string? PortalCode,
-    string? RequiredRoleCode, Guid ScopeUnitId, bool CanActNow, DateTime Since);
+    string? RequiredRoleCode, Guid ScopeUnitId, bool CanActNow, DateTime Since,
+    string? Title = null, string? StageCode = null, DateOnly? DueDate = null, string? Detail = null);
 
 /// <summary>
 /// Demand reads and the workflow guidance/task engine. Read rules: a demand is visible to holders of
@@ -99,6 +100,8 @@ public sealed class WorkflowQueries(
     TechnicalAcceptanceGate acceptance,
     IAccessControl access,
     IAdministrationReader administration,
+    Inventory.Application.Modules.Inspections.VerificationQueries verification,
+    Inventory.Application.Modules.Ammunition.AmmunitionQueries ammunition,
     IClock clock)
 {
     private static readonly string[] DemandReaders = [PermissionCatalog.DemandRaise, PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView];
@@ -330,6 +333,17 @@ public sealed class WorkflowQueries(
                     break;
                 }
             }
+        }
+
+        foreach (var t in await verification.TasksAsync(cancellationToken).ConfigureAwait(false))
+        {
+            tasks.Add(new WorkTask(t.Kind, t.SubjectType, t.SubjectId, t.Reference, t.ActionCode, null, PortalCodes.InspectionAudit, null, t.UnitId, t.CanActNow, t.Since,
+                t.Title, t.StageCode, t.DueDate, t.Detail));
+        }
+
+        foreach (var t in await ammunition.TasksAsync(cancellationToken).ConfigureAwait(false))
+        {
+            tasks.Add(new WorkTask("AMMUNITION", t.SubjectType, t.SubjectId, t.Reference, t.ActionCode, null, PortalCodes.Ammunition, null, t.UnitId, t.CanActNow, t.Since, t.Title, t.StageCode, null, t.Detail));
         }
 
         return [.. tasks.OrderByDescending(t => t.CanActNow).ThenBy(t => t.Since)];

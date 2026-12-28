@@ -106,7 +106,7 @@ public sealed class InstallationTests
         var result = await host.InitializeAsync();
 
         Assert.True(result.Created);
-        Assert.Equal(25, result.AppliedMigrations.Count);
+        Assert.Equal(31, result.AppliedMigrations.Count);
         Assert.True(result.SetupPending);
         Assert.True(File.Exists(host.Location.SetupTokenFile));
         Assert.True(await host.QueryAsync(db => db.SecurityEvents.AnyAsync(e => e.EventTypeCode == SecurityEventTypes.MigrationApplied, Ct)));
@@ -119,7 +119,7 @@ public sealed class InstallationTests
 
         // Provisional portal profiles (pending unit confirmation) and the demand chain of the brief, one step per profile.
         var profiles = await host.QueryAsync(db => db.Roles.Where(r => r.PortalCode != null).ToListAsync(Ct));
-        Assert.Equal(25, profiles.Count); // 13 portal profiles + 12 Kote SOP appointments
+        Assert.Equal(28, profiles.Count); // 13 portal profiles + 12 Kote SOP appointments + the inspection coordinator + the two provisional ammunition-accounts roles
         Assert.DoesNotContain(profiles, r => r.RoleCode == "COY_HAVILDAR");
 
         // Kote SOP §2: each appointment is its own role; the supervisory duty roles can view and report but never post or account (REQ-03-07).
@@ -264,7 +264,7 @@ public sealed class BackupRestoreTests
         Assert.True(verification.IsValid, string.Join("; ", verification.Problems));
         Assert.Equal(manifest.FileName, Assert.Single(list).FileName);
         Assert.Equal(BackupKinds.Manual, manifest.Kind);
-        Assert.Equal("20261223063256_AddCategoryAssignmentModeObjects", manifest.SchemaVersion);
+        Assert.Equal("20261225185300_AddAmmunitionAccountsObjects", manifest.SchemaVersion);
         Assert.Equal(await SettingAsync(host, SettingKeys.InstallationId), manifest.InstallationId);
         Assert.True(File.Exists(Path.Combine(host.Location.DefaultBackupDirectory, manifest.FileName)));
         Assert.Empty(Directory.GetFiles(host.Location.DefaultBackupDirectory, "*.partial"));

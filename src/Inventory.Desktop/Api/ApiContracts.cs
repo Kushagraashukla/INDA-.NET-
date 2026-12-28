@@ -29,6 +29,10 @@ public sealed record LoginRequest(string Username, string Password);
 
 public sealed record LoginResponse(Guid UserId, bool MustChangePassword, string? Token);
 
+public sealed record DevAccount(string Username, string DisplayName);
+
+public sealed record DevLoginRequest(string Username);
+
 public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 
 public sealed record SetupStatusResponse(bool SetupPending);
@@ -380,7 +384,8 @@ public sealed record GuidanceStep(int No, string Code, string State, string? Rol
 
 public sealed record WorkTask(
     string Kind, string SubjectType, Guid SubjectId, string Reference, string ActionCode, string? StepActionCode, string? PortalCode,
-    string? RequiredRoleCode, Guid ScopeUnitId, bool CanActNow, DateTime Since);
+    string? RequiredRoleCode, Guid ScopeUnitId, bool CanActNow, DateTime Since,
+    string? Title = null, string? StageCode = null, DateOnly? DueDate = null, string? Detail = null);
 
 public sealed record StepEligibility(bool CanDecideNow, string? Reason);
 

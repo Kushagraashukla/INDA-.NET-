@@ -93,6 +93,9 @@ public static class SettingKeys
     /// <summary>W2: days training items may stay out. Not set = no training deadline is applied.</summary>
     public const string TrainingMaxCustodyDays = "TRAINING_MAX_CUSTODY_DAYS";
 
+    /// <summary>W8: codes of the Item Catalogue categories (comma-separated; each includes its sub-categories) that hold ammunition types. Not set = not confirmed: no ammunition type is offered.</summary>
+    public const string AmmunitionCategoryCodes = "AMMUNITION_CATEGORY_CODES";
+
     public const string LossInquiryDays = "LOSS_INQUIRY_DAYS";
     public const int LossInquiryDaysSeed = 3;
 

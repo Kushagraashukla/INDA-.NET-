@@ -33,6 +33,12 @@ public static class PermissionCatalog
     public const string TrainingRecord = "trn.record";
     public const string PrivateArmsRecord = "pvt.record";
     public const string AmmunitionAccount = "amm.account";
+    public const string AmmunitionRequire = "amm.require";
+    public const string AmmunitionApprove = "amm.approve";
+    public const string AmmunitionReceive = "amm.receive";
+    public const string AmmunitionReconcile = "amm.reconcile";
+    public const string AmmunitionVerify = "amm.verify";
+    public const string AmmunitionView = "amm.view";
     public const string BoardOrder = "rec.board.order";
     public const string DemandReserve = "dmd.reserve";
     public const string DemandUrgent = "dmd.urgent";
@@ -48,6 +54,18 @@ public static class PermissionCatalog
     public const string DutyIssue = "duty.issue";
     public const string DutyVerify = "duty.verify";
     public const string DutyAcknowledge = "duty.acknowledge";
+
+    // Inspection & Verification: three separate responsibilities. Holding one never implies another; independence rules are enforced in the service.
+    public const string VerificationCoordinate = "ver.coordinate";
+    public const string VerificationInspect = "ver.inspect";
+    public const string VerificationReview = "ver.review";
+    public const string VerificationPrecheck = "ver.precheck";
+    public const string VerificationSchedule = "ver.schedule.manage";
+    public const string VerificationSpecial = "ver.special";
+    public const string VerificationView = "ver.view";
+    public const string VerificationVerify = "ver.verify";
+    public const string VerificationOwnActions = "ver.action.own";
+    public const string VerificationAuthority = "ver.authority.manage";
 
     /// <summary>Every permission: code, owning module code (T19 check list) and description.</summary>
     public static IReadOnlyList<(string Code, string Module, string Description)> All { get; } =
@@ -77,6 +95,12 @@ public static class PermissionCatalog
         (PrivateArmsRecord, "REC", "Register privately owned arms and record their deposit and withdrawal (Kote SOP W-20)"),
         (BoardOrder, "REC", "Order a board or investigation: only the commanding officer's order opens one (Kote SOP REQ-03-06)"),
         (AmmunitionAccount, "TRX", "Post receipts, issues, returns and transfers of ammunition: the ammunition account is kept by the ammunition custodian only (Kote SOP #68, REQ-03-03)"),
+        (AmmunitionRequire, "TRX", "Training authority: submit an ammunition requirement with its expenditure authority and supporting documents"),
+        (AmmunitionApprove, "TRX", "Company commander: sub-unit accountability sign-off of an ammunition requirement"),
+        (AmmunitionReceive, "TRX", "Receiving authority: acknowledge ammunition issued against a requirement"),
+        (AmmunitionReconcile, "TRX", "Quartermaster: compare an ammunition account with the custodian's declared balance (any difference raises W7)"),
+        (AmmunitionVerify, "TRX", "Designated independent check of a matched ammunition reconciliation"),
+        (AmmunitionView, "TRX", "View ammunition accounts, requirements, reconciliations and their documents"),
         (TrainingRecord, "MNT", "Record training firings: orders, pre/post-training inspections, issue and return of rounds, reconciliation"),
         (DemandReserve, "DMD", "Reserve (and release) a serviceable free serial against a permanent-issue demand (Kote JCO, W1 step 4)"),
         (DemandUrgent, "DMD", "Mark a permanent-issue demand URGENT (Subedar Major, W1 step 6)"),
@@ -91,5 +115,15 @@ public static class PermissionCatalog
         (DutyVerify, "DMD", "Counter-check duty issues and returns against the indent and close the duty day (Kote JCO, W2 steps 4, 6 and 7)"),
         (DutyAcknowledge, "DMD", "Record a soldier's acknowledgement of duty receipt at the counter (Company Havildar, W2 step 5)"),
         (MaintenanceCertify, "MNT", "Certify serviceability: ask for return to service or close a case as not rectifiable (armourer / technical authority only; Kote SOP #137)"),
+        (VerificationCoordinate, "MNT", "Inspection coordinator: assign and reassign inspectors, watch due and overdue inspections, assign action owners"),
+        (VerificationInspect, "MNT", "Conduct assigned inspections: complete the checklist, record observations and submit the report"),
+        (VerificationPrecheck, "MNT", "Initial authority: check the documents, registers and records of assigned inspections and forward them to the inspector"),
+        (VerificationReview, "MNT", "Reviewing authority: accept or return inspection reports and verify closure of corrective actions"),
+        (VerificationSchedule, "MNT", "Maintain inspection schedules (type, frequency, scope, responsible appointment)"),
+        (VerificationSpecial, "MNT", "Order a special or independent inspection"),
+        (VerificationView, "MNT", "View the inspection register, observations and inspection reports of the unit"),
+        (VerificationVerify, "MNT", "Verifying authority: verify, return or confirm closure of corrective actions (never one's own)"),
+        (VerificationOwnActions, "MNT", "My Actions: open and update only the corrective actions assigned to oneself"),
+        (VerificationAuthority, "MNT", "Record and withdraw the inspection authority / appointment configuration from approved orders"),
     ];
 }

@@ -1,0 +1,590 @@
+<!-- W8 Ammunition Accounts: one role-aware page (requirements, accounts and ledger, reconciliation). Administrative accounting only. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:l="clr-namespace:Inventory.Desktop.Localization"
+                    xmlns:c="clr-namespace:Inventory.Desktop.Views.Components"
+                    xmlns:p="clr-namespace:Inventory.Desktop.ViewModels.Pages">
+
+  <!-- Supporting document references (title + where it is kept) typed in with a record. -->
+  <DataTemplate DataType="{x:Type p:AmmDocumentEntry}">
+    <StackPanel>
+      <TextBlock Text="{l:T Amm.Docs.Label}" Style="{StaticResource Text.Label}" Margin="0,0,0,4" />
+      <Grid Margin="0,0,0,4">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBox Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" Tag="{l:T Amm.Docs.Title}" MaxLength="200" Margin="0,0,8,0" AutomationProperties.Name="{l:T Amm.Docs.Title}" />
+        <TextBox Grid.Column="1" Text="{Binding Reference, UpdateSourceTrigger=PropertyChanged}" Tag="{l:T Amm.Docs.Reference}" MaxLength="200" Margin="0,0,8,0" AutomationProperties.Name="{l:T Amm.Docs.Reference}" />
+        <Button Grid.Column="2" Style="{StaticResource Button.Secondary}" Content="{l:T Amm.Docs.Add}" Command="{Binding AddCommand}" />
+      </Grid>
+      <ItemsControl ItemsSource="{Binding Items}" Margin="0,0,0,4">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <StackPanel Orientation="Horizontal" Margin="0,2">
+              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+              <TextBlock Text=" — " />
+              <TextBlock Text="{Binding Reference}" />
+              <Button Style="{StaticResource Button.Link}" Content="{l:T Amm.Docs.Remove}" Margin="12,0,0,0"
+                      Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type p:AmmunitionAccountsViewModel}">
+    <c:StatePanel State="{Binding State}" Error="{Binding LoadError}" RetryCommand="{Binding RefreshCommand}"
+                  EmptyTitle="{l:T Amm.Empty.Title}" EmptyText="{l:T Amm.Empty.Text}" EmptyGlyph="&#xE8EF;">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+          <c:MessageBar Message="{Binding ActionMessage}" />
+
+          <!-- The single clear next action for whoever is signed in -->
+          <Border Style="{StaticResource Panel}" Background="{DynamicResource Brush.SageTint}" BorderBrush="{DynamicResource Brush.Sage}" Margin="0,0,0,16">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Text="&#xE8EF;" Style="{StaticResource Icon}" FontSize="20" Foreground="{DynamicResource Brush.Sage}" Margin="0,0,12,0" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Text="{l:T Amm.Banner.Title}" Style="{StaticResource Text.Overline}" />
+                <TextBlock Text="{Binding NextBanner}" Style="{StaticResource Text.Strong}" TextWrapping="Wrap" AutomationProperties.Name="{l:T Amm.Banner.Title}" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Orientation="Horizontal" DataContext="{Binding Overview}" VerticalAlignment="Center">
+                <StackPanel Margin="24,0,0,0"><TextBlock Text="{l:T Amm.Ov.Open}" Style="{StaticResource Text.Label}" /><TextBlock Text="{Binding OpenRequirements}" Style="{StaticResource Text.Title}" /></StackPanel>
+                <StackPanel Margin="24,0,0,0"><TextBlock Text="{l:T Amm.Ov.Accounts}" Style="{StaticResource Text.Label}" /><TextBlock Text="{Binding AccountsCount}" Style="{StaticResource Text.Title}" /></StackPanel>
+                <StackPanel Margin="24,0,0,0"><TextBlock Text="{l:T Amm.Ov.Recon}" Style="{StaticResource Text.Label}" /><TextBlock Text="{Binding PendingReconciliations}" Style="{StaticResource Text.Title}" /></StackPanel>
+                <StackPanel Margin="24,0,0,0"><TextBlock Text="{l:T Amm.Ov.W7}" Style="{StaticResource Text.Label}" /><TextBlock Text="{Binding OpenDiscrepancies}" Style="{StaticResource Text.Title}" /></StackPanel>
+              </StackPanel>
+            </Grid>
+          </Border>
+
+          <!-- Tabs -->
+          <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+            <Button Style="{StaticResource Button.Tab}" Tag="{Binding ShowRequirements}" Content="{l:T Amm.Tab.Requirements}" Command="{Binding OpenTabCommand}" CommandParameter="requirements" Margin="0,0,8,0" />
+            <Button Style="{StaticResource Button.Tab}" Tag="{Binding ShowNew}" Content="{l:T Amm.Tab.New}" Command="{Binding OpenTabCommand}" CommandParameter="new" Margin="0,0,8,0"
+                    Visibility="{Binding CanRequire, Converter={StaticResource BoolToVisible}}" />
+            <Button Style="{StaticResource Button.Tab}" Tag="{Binding ShowAccounts}" Content="{l:T Amm.Tab.Accounts}" Command="{Binding OpenTabCommand}" CommandParameter="accounts" Margin="0,0,8,0"
+                    Visibility="{Binding CanSeeLedger, Converter={StaticResource BoolToVisible}}" />
+            <Button Style="{StaticResource Button.Tab}" Tag="{Binding ShowReconciliations}" Content="{l:T Amm.Tab.Reconciliations}" Command="{Binding OpenTabCommand}" CommandParameter="reconciliations"
+                    Visibility="{Binding CanSeeLedger, Converter={StaticResource BoolToVisible}}" />
+          </StackPanel>
+
+          <!-- ================= New / revised requirement (stage 1) ================= -->
+          <Border Style="{StaticResource Panel}" Margin="0,0,0,16" Visibility="{Binding ShowNew, Converter={StaticResource BoolToVisible}}">
+            <StackPanel>
+              <TextBlock Text="{l:T Amm.New.Title}" Style="{StaticResource Text.Subtitle}" Margin="0,0,0,4" />
+              <TextBlock Text="{l:T Amm.New.Hint}" Style="{StaticResource Text.Hint}" TextWrapping="Wrap" Margin="0,0,0,12" />
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <c:FormField Label="{l:T Amm.Field.Type}" Hint="{Binding TypesHint}" IsRequired="True" Margin="0,0,16,12">
+                  <ComboBox ItemsSource="{Binding Types}" SelectedItem="{Binding FormType}" DisplayMemberPath="Name" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Amm.Field.Type}" />
+                </c:FormField>
+                <c:FormField Grid.Column="1" Label="{l:T Amm.Field.Quantity}" IsRequired="True" Margin="0,0,0,12">
+                  <TextBox Text="{Binding FormQuantity, UpdateSourceTrigger=PropertyChanged}" MaxLength="9" AutomationProperties.Name="{l:T Amm.Field.Quantity}" />
+                </c:FormField>
+                <c:FormField Grid.Row="1" Label="{l:T Amm.Field.Purpose}" IsRequired="True" Margin="0,0,16,12">
+                  <TextBox Text="{Binding FormPurpose, UpdateSourceTrigger=PropertyChanged}" MaxLength="300" AutomationProperties.Name="{l:T Amm.Field.Purpose}" />
+                </c:FormField>
+                <c:FormField Grid.Row="1" Grid.Column="1" Label="{l:T Amm.Field.ActivityDate}" IsRequired="True" Margin="0,0,0,12">
+                  <DatePicker SelectedDate="{Binding FormDate}" HorizontalAlignment="Left" MinWidth="220" AutomationProperties.Name="{l:T Amm.Field.ActivityDate}" />
+                </c:FormField>
+                <c:FormField Grid.Row="2" Label="{l:T Amm.Field.Authority}" Hint="{l:T Amm.Field.Authority.Hint}" IsRequired="True" Margin="0,0,16,12">
+                  <TextBox Text="{Binding FormAuthority, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" AutomationProperties.Name="{l:T Amm.Field.Authority}" />
+                </c:FormField>
+                <c:FormField Grid.Row="2" Grid.Column="1" Label="{l:T Amm.Field.Receiver}" Hint="{l:T Amm.Field.Receiver.Hint}" IsRequired="True" Margin="0,0,0,12">
+                  <ComboBox ItemsSource="{Binding Receivers}" SelectedItem="{Binding FormReceiver}" DisplayMemberPath="DisplayName" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Amm.Field.Receiver}" />
+                </c:FormField>
+              </Grid>
+              <ContentControl Content="{Binding FormDocuments}" Focusable="False" Margin="0,0,0,8" />
+              <TextBlock c:UiBehaviors.RevealOnText="True" Text="{Binding FormProblem}" Foreground="{DynamicResource Brush.Danger}" Margin="0,0,0,8" />
+              <StackPanel Orientation="Horizontal">
+                <Button Style="{StaticResource Button.Primary}" Content="{l:T Amm.New.Submit}" Command="{Binding SubmitRequirementCommand}" Margin="0,0,8,0"
+                        Visibility="{Binding IsRevising, Converter={StaticResource BoolToCollapsed}}" />
+                <Button Style="{StaticResource Button.Primary}" Content="{l:T Amm.New.Resubmit}" Command="{Binding SubmitRequirementCommand}" Margin="0,0,8,0"
+                        Visibility="{Binding IsRevising, Converter={StaticResource BoolToVisible}}" />
+                <Button Style="{StaticResource Button.Secondary}" Content="{l:T Common.Cancel}" Command="{Binding OpenTabCommand}" CommandParameter="requirements" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- ================= Requirements (stages 1-5) ================= -->
+          <StackPanel Visibility="{Binding ShowRequirements, Converter={StaticResource BoolToVisible}}">
+            <Border Style="{StaticResource Panel.Flush}" Margin="0,0,0,16">
+              <DataGrid ItemsSource="{Binding Requirements}" SelectedItem="{Binding SelectedRequirement}" MaxHeight="300" AutomationProperties.Name="{l:T Amm.Tab.Requirements}">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Item.Number}" Width="130" />
+                  <DataGridTextColumn Header="{l:T Column.Item}" Binding="{Binding Item.ItemName}" Width="*" />
+                  <DataGridTextColumn Header="{l:T Column.Quantity}" Binding="{Binding Quantities}" Width="110" />
+                  <DataGridTextColumn Header="{l:T Column.Status}" Binding="{Binding Status}" Width="150" />
+                  <DataGridTextColumn Header="{l:T Amm.Col.Holder}" Binding="{Binding Holder}" Width="*" />
+                  <DataGridTextColumn Header="{l:T Amm.Col.Next}" Binding="{Binding Next}" Width="*" />
+                  <DataGridTextColumn Header="" Binding="{Binding ActionMark}" Width="90" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </Border>
+            <TextBlock Text="{l:T Amm.Requirements.Hint}" Style="{StaticResource Text.Hint}" Margin="0,-8,0,16"
+                       Visibility="{Binding HasRequirement, Converter={StaticResource BoolToCollapsed}}" />
+
+            <!-- Selected requirement: summary and the one next action; history is behind View details -->
+            <StackPanel Visibility="{Binding HasRequirement, Converter={StaticResource BoolToVisible}}">
+              <Border Style="{StaticResource Panel}" Margin="0,0,0,12">
+                <StackPanel>
+                  <TextBlock Text="{Binding SelectedRequirement.Item.Number}" Style="{StaticResource Text.Reference}" />
+                  <TextBlock Text="{Binding RequirementSummary}" TextWrapping="Wrap" Margin="0,4,0,8" AutomationProperties.Name="{l:T Amm.Section.Detail}" />
+                  <TextBlock Text="{Binding RequirementW7}" Foreground="{DynamicResource Brush.Danger}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8"
+                             Visibility="{Binding RequirementW7, Converter={StaticResource NullToCollapsed}}" />
+                  <StackPanel Orientation="Horizontal">
+                    <Button Style="{StaticResource Button.Print}" Content="{l:T Amm.Print.Voucher}" Command="{Binding PrintRequirementCommand}" CommandParameter="voucher" Margin="0,0,8,0" IsEnabled="{Binding CanPrintVoucher}" />
+                    <Button Style="{StaticResource Button.Print}" Content="{l:T Amm.Print.Expenditure}" Command="{Binding PrintRequirementCommand}" CommandParameter="expenditure" IsEnabled="{Binding CanPrintExpenditure}" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
+              <TextBlock c:UiBehaviors.RevealOnText="True" Text="{Binding ActionProblem}" Foreground="{DynamicResource Brush.Danger}" Margin="0,0,0,8" />
+
+              <!-- Stage 2: Company Commander -->
+              <Border Style="{StaticResource Panel}" Margin="0,0,0,12" Visibility="{Binding IsApprove, Converter={StaticResource BoolToVisible}}">
+                <StackPanel>
+                  <TextBlock Text="{l:T Amm.Act.Approve.Title}" Style="{StaticResource Text.Subtitle}" Margin="0,0,0,4" />
+                  <TextBlock Text="{l:T Amm.Hint.APPROVE}" Style="{StaticResource Text.Hint}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                  <c:FormField Label="{l:T Amm.Field.Remarks}" Margin="0,0,0,8">
+                    <TextBox Text="{Binding ApproveRemarks, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Amm.Field.Remarks}" />
+                  </c:FormField>
+                  <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="{l:T Amm.Act.Approve}" Command="{Binding ApproveCommand}" Margin="0,0,0,12" />
+                  <c:FormField Label="{l:T Amm.Field.ReturnReason}" IsRequired="True" Margin="0,0,0,8">
+                    <TextBox Text="{Binding ReturnReason, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Amm.Field.ReturnReason}" />
+                  </c:FormField>
+                  <Button Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left" Content="{l:T Amm.Act.Return}" Command="{Binding ReturnToSubmitterCommand}" />
+                </StackPanel>
+              </Border>
+
+              <!-- Returned to the Training Authority -->
+              <Border Style="{StaticResource Panel}" Margin="0,0,0,12" Visibility="{Binding IsRevise, Converter={StaticResource BoolToVisible}}">
+                <StackPanel>
+                  <TextBlock Text="{l:T Amm.Act.Revise.Title}" Style="{StaticResource Text.Subtitle}" Margin="0,0,0,4" />
+                  <TextBlock Text="{Binding SelectedRequirement.Item.DecisionRemarks}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                  <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="{l:T Amm.Act.Revise}" Command="{Binding StartReviseCommand}" />
+                </StackPanel>
+              </Border>
+
+              <!-- Stage 3: Ammunition Custodian issues -->
+              <Border Style="{StaticResource Panel}" Margin="0,0,0,12" Visibility="{Binding IsIssue, Converter={StaticResource BoolToVisible}}">
+                <StackPanel>
+                  <TextBlock Text="{l:T Amm.Act.Issue.Title}" Style="{StaticResource Text.Subtitle}" Margin="0,0,0,4" />
+                  <TextBlock Text="{l:T Amm.Hint.ISSUE}" Style="{StaticResource Text.Hint}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                  <Grid Margin="0,0,0,4">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <c:FormField Label="{l:T Amm.Field.Account}" Hint="{Binding IssueAccountsHint}" IsRequired="True" Margin="0,0,16,12">
+                      <ComboBox ItemsSource="{Binding IssueAccounts}" SelectedItem="{Binding IssueAccount}" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Amm.Field.Account}">
+                        <ComboBox.ItemTemplate>
+                          <DataTemplate>
+                            <StackPanel Orientation="Horizontal">
+                              <TextBlock Text="{Binding Item.AccountNumber}" FontWeight="SemiBold" />
+                              <TextBlock Text=" · " />
+                              <TextBlock Text="{Binding Lot}" />
+                              <TextBlock Text=" · " />
+                              <TextBlock Text="{Binding Item.Balance}" />
+                            </StackPanel>
+                          </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                      </ComboBox>
+                    </c:FormField>
+                    <c:FormField Grid.Column="1" Label="{l:T Amm.Field.IssueQuantity}" IsRequired="True" Margin="0,0,0,12">
+                      <TextBox Text="{Binding IssueQuantity, UpdateSourceTrigger=PropertyChanged}" MaxLength="9" AutomationProperties.Name="{l:T Amm.Field.IssueQuantity}" />
+                    </c:FormField>
+                  </Grid>
+                  <c:FormField Label="{l:T Amm.Field.Remarks}" Margin="0,0,0,8">
+                    <TextBox Text="{Binding IssueRemarks, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Amm.Field.Remarks}" />
+                  </c:FormField>
+                  <ContentControl Content="{Binding IssueDocuments}" Focusable="False" Margin="0,0,0,8" />
+                  <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="{l:T Amm.Act.Issue}" Command="{Binding IssueCommand}" />
+                </StackPanel>
+              </Border>
+
+              <!-- Stage 4: Receiving Authority acknowledges -->
+              <Border Style="{StaticResource Panel}" Margin="0,0,0,12" Visibility="{Binding IsAcknowledge, Converter={StaticResource BoolToVisible}}">
+                <StackPanel>
+                  <TextBlock Text="{l:T Amm.Act.Ack.Title}" Style="{StaticResource Text.Subtitle}" Margin="0,0,0,4" />
+                  <TextBlock Text="{l:T Amm.Hint.ACKNOWLEDGE}" Style="{StaticResource Text.Hint}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                  <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <c:FormField Label="{l:T Amm.Field.QuantityReceived}" IsRequired="True" Margin="0,0,16,0">
+                      <TextBox Text="{Binding AckQuantity, UpdateSourceTrigger=PropertyChanged}" MaxLength="9" AutomationProperties.Name="{l:T Amm.Field.QuantityReceived}" />
+                    </c:FormField>
+                    <c:FormField Grid.Column="1" Label="{l:T Amm.Field.Remarks}">
+                      <TextBox Text="{Binding AckRemarks, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Amm.Field.Remarks}" />
+                    </c:FormField>
+                  </Grid>
+                  <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="{l:T Amm.Act.Acknowledge}" Command="{Binding AcknowledgeCommand}" />
+                </StackPanel>
+              </Border>
+
+              <!-- Stage 5: Custodian records expenditure and return -->
+              <Border Style="{StaticResource Panel}" Margin="0,0,0,12" Visibility="{Binding IsPostActivity, Converter={StaticResource BoolToVisible}}">
+                <StackPanel>
+                  <TextBlock Text="{l:T Amm.Act.Post.Title}" Style="{StaticResource Text.Subtitle}" Margin="0,0,0,4" />
+                  <TextBlock Text="{l:T Amm.Hint.POST_ACTIVITY}" Style="{StaticResource Text.Hint}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                  <Grid Margin="0,0,0,4">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <c:FormField Label="{l:T Amm.Field.Expended}" IsRequired="True" Margin="0,0,16,12">
+                      <TextBox Text="{Binding Expended, UpdateSourceTrigger=PropertyChanged}" MaxLength="9" AutomationProperties.Name="{l:T Amm.Field.Expended}" />
+                    </c:FormField>
+                    <c:FormField Grid.Column="1" Label="{l:T Amm.Field.Returned}" IsRequired="True" Margin="0,0,0,12">
+                      <TextBox Text="{Binding Returned, UpdateSourceTrigger=PropertyChanged}" MaxLength="9" AutomationProperties.Name="{l:T Amm.Field.Returned}" />
+                    </c:FormField>
+                  </Grid>
+                  <c:FormField Label="{l:T Amm.Field.Remarks}" Margin="0,0,0,8">
+                    <TextBox Text="{Binding PostRemarks, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Amm.Field.Remarks}" />
+                  </c:FormField>
+                  <ContentControl Content="{Binding PostDocuments}" Focusable="False" Margin="0,0,0,8" />
+                  <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="{l:T Amm.Act.Post}" Command="{Binding PostActivityCommand}" />
+                </StackPanel>
+              </Border>
+
+              <!-- Stage 6 starts from the account -->
+              <Border Style="{StaticResource Panel}" Margin="0,0,0,12" Visibility="{Binding IsDeclare, Converter={StaticResource BoolToVisible}}">
+                <StackPanel>
+                  <TextBlock Text="{l:T Amm.Act.Declare.Title}" Style="{StaticResource Text.Subtitle}" Margin="0,0,0,4" />
+                  <TextBlock Text="{l:T Amm.Hint.DECLARE}" Style="{StaticResource Text.Hint}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                  <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="{l:T Amm.Act.GoDeclare}" Command="{Binding GoToDeclareCommand}" />
+                </StackPanel>
+              </Border>
+
+              <!-- Withdraw (Training Authority only, before issue) -->
+              <Expander Header="{l:T Amm.Act.Withdraw.Title}" Margin="0,0,0,12" Visibility="{Binding CanWithdraw, Converter={StaticResource BoolToVisible}}">
+                <StackPanel Margin="0,8,0,0">
+                  <c:FormField Label="{l:T Amm.Field.WithdrawReason}" IsRequired="True" Margin="0,0,0,8">
+                    <TextBox Text="{Binding WithdrawReason, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Amm.Field.WithdrawReason}" />
+                  </c:FormField>
+                  <Button Style="{StaticResource Button.DangerOutline}" HorizontalAlignment="Left" Content="{l:T Amm.Act.Withdraw}" Command="{Binding WithdrawCommand}" />
+                </StackPanel>
+              </Expander>
+
+              <!-- View details: everything on record, in order -->
+              <Expander Header="{l:T Amm.Section.Records}" Margin="0,0,0,16">
+                <StackPanel Margin="0,8,0,0">
+                  <TextBlock Text="{l:T Amm.Section.Approvals}" Style="{StaticResource Text.Overline}" Margin="0,0,0,4" />
+                  <ItemsControl ItemsSource="{Binding RequirementApprovals}" Margin="0,0,0,8" />
+                  <TextBlock Text="{Binding AcknowledgementText}" Margin="0,0,0,8" Visibility="{Binding AcknowledgementText, Converter={StaticResource NullToCollapsed}}" />
+                  <TextBlock Text="{l:T Amm.Section.Documents}" Style="{StaticResource Text.Overline}" Margin="0,0,0,4" />
+                  <ItemsControl ItemsSource="{Binding RequirementDocuments}" Margin="0,0,0,8">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate><TextBlock Text="{Binding Line}" TextWrapping="Wrap" /></DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Text="{l:T Amm.Section.Entries}" Style="{StaticResource Text.Overline}" Margin="0,0,0,4" />
+                  <Border Style="{StaticResource Panel.Flush}" Margin="0,0,0,8">
+                    <DataGrid ItemsSource="{Binding RequirementEntries}" MaxHeight="200" AutomationProperties.Name="{l:T Amm.Section.Entries}">
+                      <DataGrid.Columns>
+                        <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Item.EntryNumber}" Width="140" />
+                        <DataGridTextColumn Header="{l:T Amm.Col.Kind}" Binding="{Binding Kind}" Width="*" />
+                        <DataGridTextColumn Header="{l:T Column.Quantity}" Binding="{Binding Signed}" Width="90" />
+                        <DataGridTextColumn Header="{l:T Amm.Col.RecordedBy}" Binding="{Binding Item.RecordedByName}" Width="*" />
+                        <DataGridTextColumn Header="{l:T Column.When}" Binding="{Binding Recorded}" Width="160" />
+                      </DataGrid.Columns>
+                    </DataGrid>
+                  </Border>
+                  <TextBlock Text="{l:T Amm.Section.History}" Style="{StaticResource Text.Overline}" Margin="0,0,0,4" />
+                  <Border Style="{StaticResource Panel.Flush}">
+                    <DataGrid ItemsSource="{Binding RequirementEvents}" MaxHeight="240" AutomationProperties.Name="{l:T Amm.Section.History}">
+                      <DataGrid.Columns>
+                        <DataGridTextColumn Header="{l:T Column.When}" Binding="{Binding When}" Width="160" />
+                        <DataGridTextColumn Header="{l:T Amm.Col.Action}" Binding="{Binding Action}" Width="150" />
+                        <DataGridTextColumn Header="{l:T Amm.Col.By}" Binding="{Binding Item.ActorName}" Width="140" />
+                        <DataGridTextColumn Header="{l:T Amm.Col.Detail}" Binding="{Binding Item.Detail}" Width="*" />
+                      </DataGrid.Columns>
+                    </DataGrid>
+                  </Border>
+                </StackPanel>
+              </Expander>
+            </StackPanel>
+          </StackPanel>
+
+          <!-- ================= Accounts and ledger ================= -->
+          <StackPanel Visibility="{Binding ShowAccounts, Converter={StaticResource BoolToVisible}}">
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,12" Visibility="{Binding CanKeepAccounts, Converter={StaticResource BoolToVisible}}">
+              <Button Style="{StaticResource Button.Secondary}" Content="{l:T Amm.Acct.New}" Command="{Binding OpenAccountModeCommand}" CommandParameter="new" Margin="0,0,8,0" />
+            </StackPanel>
+
+            <Border Style="{StaticResource Panel}" Margin="0,0,0,12" Visibility="{Binding ShowNewAccount, Converter={StaticResource BoolToVisible}}">
+              <StackPanel>
+                <TextBlock Text="{l:T Amm.Acct.New}" Style="{StaticResource Text.Subtitle}" Margin="0,0,0,4" />
+                <TextBlock Text="{l:T Amm.Acct.New.Hint}" Style="{StaticResource Text.Hint}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <c:FormField Label="{l:T Amm.Field.Type}" Hint="{Binding TypesHint}" IsRequired="True" Margin="0,0,16,12">
+                    <ComboBox ItemsSource="{Binding AccountTypes}" SelectedItem="{Binding NewAccountType}" DisplayMemberPath="Name" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Amm.Field.Type}" />
+                  </c:FormField>
+                  <c:FormField Grid.Column="1" Label="{l:T Amm.Field.Lot}" Hint="{l:T Amm.Field.Lot.Hint}" Margin="0,0,0,12">
+                    <TextBox Text="{Binding NewAccountLot, UpdateSourceTrigger=PropertyChanged}" MaxLength="100" AutomationProperties.Name="{l:T Amm.Field.Lot}" />
+                  </c:FormField>
+                </Grid>
+                <TextBlock c:UiBehaviors.RevealOnText="True" Text="{Binding ActionProblem}" Foreground="{DynamicResource Brush.Danger}" Margin="0,0,0,8" />
+                <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="{l:T Amm.Acct.Open}" Command="{Binding CreateAccountCommand}" />
+              </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Panel.Flush}" Margin="0,0,0,16">
+              <DataGrid ItemsSource="{Binding Accounts}" SelectedItem="{Binding SelectedAccount}" MaxHeight="260" AutomationProperties.Name="{l:T Amm.Tab.Accounts}">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="{l:T Amm.Col.Account}" Binding="{Binding Item.AccountNumber}" Width="140" />
+                  <DataGridTextColumn Header="{l:T Column.Item}" Binding="{Binding Item.ItemName}" Width="2*" />
+                  <DataGridTextColumn Header="{l:T Amm.Field.Lot}" Binding="{Binding Lot}" Width="*" />
+                  <DataGridTextColumn Header="{l:T Amm.Col.Balance}" Binding="{Binding Item.Balance}" Width="100" />
+                  <DataGridTextColumn Header="{l:T Amm.Col.Outstanding}" Binding="{Binding Item.OutstandingWithActivity}" Width="120" />
+                  <DataGridTextColumn Header="{l:T Amm.Col.OpenRecon}" Binding="{Binding Item.OpenReconciliationNumber}" Width="*" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </Border>
+            <TextBlock Text="{l:T Amm.Accounts.Hint}" Style="{StaticResource Text.Hint}" Margin="0,-8,0,16" Visibility="{Binding HasAccount, Converter={StaticResource BoolToCollapsed}}" />
+
+            <StackPanel Visibility="{Binding HasAccount, Converter={StaticResource BoolToVisible}}">
+              <Border Style="{StaticResource Panel}" Margin="0,0,0,12">
+                <StackPanel>
+                  <TextBlock Text="{Binding AccountSummary}" TextWrapping="Wrap" Margin="0,0,0,8" AutomationProperties.Name="{l:T Amm.Section.Detail}" />
+                  <StackPanel Orientation="Horizontal">
+                    <Button Style="{StaticResource Button.Print}" Content="{l:T Amm.Print.Balance}" Command="{Binding PrintBalanceCommand}" Margin="0,0,16,0" />
+                    <StackPanel Orientation="Horizontal" Visibility="{Binding CanKeepAccounts, Converter={StaticResource BoolToVisible}}">
+                      <Button Style="{StaticResource Button.Secondary}" Content="{l:T Amm.Acct.Receipt}" Command="{Binding OpenAccountModeCommand}" CommandParameter="receipt" Margin="0,0,8,0" />
+                      <Button Style="{StaticResource Button.Secondary}" Content="{l:T Amm.Acct.Transfer}" Command="{Binding OpenAccountModeCommand}" CommandParameter="transfer" Margin="0,0,8,0" />
+                      <Button Style="{StaticResource Button.Secondary}" Content="{l:T Amm.Acct.Declare}" Command="{Binding OpenAccountModeCommand}" CommandParameter="declare" />
+                    </StackPanel>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
+              <!-- receipt -->
+              <Border Style="{StaticResource Panel}" Margin="0,0,0,12" Visibility="{Binding ShowReceipt, Converter={StaticResource BoolToVisible}}">
+                <StackPanel>
+                  <TextBlock Text="{l:T Amm.Acct.Receipt}" Style="{StaticResource Text.Subtitle}" Margin="0,0,0,8" />
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <c:FormField Label="{l:T Amm.Field.Quantity}" IsRequired="True" Margin="0,0,16,12">
+                      <TextBox Text="{Binding ReceiptQuantity, UpdateSourceTrigger=PropertyChanged}" MaxLength="9" AutomationProperties.Name="{l:T Amm.Field.Quantity}" />
+                    </c:FormField>
+                    <c:FormField Grid.Column="1" Label="{l:T Amm.Field.ReceiptAuthority}" IsRequired="True" Margin="0,0,0,12">
+                      <TextBox Text="{Binding ReceiptAuthority, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" AutomationProperties.Name="{l:T Amm.Field.ReceiptAuthority}" />
+                    </c:FormField>
+                  </Grid>
+                  <c:FormField Label="{l:T Amm.Field.Remarks}" Margin="0,0,0,8">
+                    <TextBox Text="{Binding ReceiptRemarks, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Amm.Field.Remarks}" />
+                  </c:FormField>
+                  <ContentControl Content="{Binding ReceiptDocuments}" Focusable="False" Margin="0,0,0,8" />
+                  <TextBlock c:UiBehaviors.RevealOnText="True" Text="{Binding ActionProblem}" Foreground="{DynamicResource Brush.Danger}" Margin="0,0,0,8" />
+                  <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="{l:T Amm.Act.Receipt}" Command="{Binding RecordReceiptCommand}" />
+                </StackPanel>
+              </Border>
+
+              <!-- transfer -->
+              <Border Style="{StaticResource Panel}" Margin="0,0,0,12" Visibility="{Binding ShowTransfer, Converter={StaticResource BoolToVisible}}">
+                <StackPanel>
+                  <TextBlock Text="{l:T Amm.Acct.Transfer}" Style="{StaticResource Text.Subtitle}" Margin="0,0,0,8" />
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <c:FormField Label="{l:T Amm.Field.TransferTo}" IsRequired="True" Margin="0,0,16,12">
+                      <ComboBox ItemsSource="{Binding TransferTargets}" SelectedItem="{Binding TransferTarget}" DisplayMemberPath="Item.AccountNumber" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Amm.Field.TransferTo}" />
+                    </c:FormField>
+                    <c:FormField Grid.Column="1" Label="{l:T Amm.Field.Quantity}" IsRequired="True" Margin="0,0,0,12">
+                      <TextBox Text="{Binding TransferQuantity, UpdateSourceTrigger=PropertyChanged}" MaxLength="9" AutomationProperties.Name="{l:T Amm.Field.Quantity}" />
+                    </c:FormField>
+                    <c:FormField Grid.Row="1" Label="{l:T Amm.Field.Authority}" IsRequired="True" Margin="0,0,16,12">
+                      <TextBox Text="{Binding TransferAuthority, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" AutomationProperties.Name="{l:T Amm.Field.Authority}" />
+                    </c:FormField>
+                    <c:FormField Grid.Row="1" Grid.Column="1" Label="{l:T Amm.Field.Remarks}" Margin="0,0,0,12">
+                      <TextBox Text="{Binding TransferRemarks, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Amm.Field.Remarks}" />
+                    </c:FormField>
+                  </Grid>
+                  <ContentControl Content="{Binding TransferDocuments}" Focusable="False" Margin="0,0,0,8" />
+                  <TextBlock c:UiBehaviors.RevealOnText="True" Text="{Binding ActionProblem}" Foreground="{DynamicResource Brush.Danger}" Margin="0,0,0,8" />
+                  <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="{l:T Amm.Act.Transfer}" Command="{Binding RecordTransferCommand}" />
+                </StackPanel>
+              </Border>
+
+              <!-- declare closing balance: stage 6, Custodian -->
+              <Border Style="{StaticResource Panel}" Margin="0,0,0,12" Visibility="{Binding ShowDeclare, Converter={StaticResource BoolToVisible}}">
+                <StackPanel>
+                  <TextBlock Text="{l:T Amm.Acct.Declare}" Style="{StaticResource Text.Subtitle}" Margin="0,0,0,4" />
+                  <TextBlock Text="{l:T Amm.Hint.DECLARE}" Style="{StaticResource Text.Hint}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <c:FormField Label="{l:T Amm.Field.PeriodFrom}" IsRequired="True" Margin="0,0,16,12">
+                      <DatePicker SelectedDate="{Binding PeriodFrom}" HorizontalAlignment="Left" MinWidth="180" AutomationProperties.Name="{l:T Amm.Field.PeriodFrom}" />
+                    </c:FormField>
+                    <c:FormField Grid.Column="1" Label="{l:T Amm.Field.PeriodTo}" IsRequired="True" Margin="0,0,16,12">
+                      <DatePicker SelectedDate="{Binding PeriodTo}" HorizontalAlignment="Left" MinWidth="180" AutomationProperties.Name="{l:T Amm.Field.PeriodTo}" />
+                    </c:FormField>
+                    <c:FormField Grid.Column="2" Label="{l:T Amm.Field.DeclaredBalance}" IsRequired="True" Margin="0,0,0,12">
+                      <TextBox Text="{Binding DeclaredBalance, UpdateSourceTrigger=PropertyChanged}" MaxLength="9" AutomationProperties.Name="{l:T Amm.Field.DeclaredBalance}" />
+                    </c:FormField>
+                  </Grid>
+                  <c:FormField Label="{l:T Amm.Field.Remarks}" Margin="0,0,0,8">
+                    <TextBox Text="{Binding DeclareRemarks, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Amm.Field.Remarks}" />
+                  </c:FormField>
+                  <ContentControl Content="{Binding DeclareDocuments}" Focusable="False" Margin="0,0,0,8" />
+                  <TextBlock c:UiBehaviors.RevealOnText="True" Text="{Binding ActionProblem}" Foreground="{DynamicResource Brush.Danger}" Margin="0,0,0,8" />
+                  <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="{l:T Amm.Act.Declare}" Command="{Binding DeclareBalanceCommand}" />
+                </StackPanel>
+              </Border>
+
+              <TextBlock Text="{l:T Amm.Section.Ledger}" Style="{StaticResource Text.Overline}" Margin="0,0,0,8" />
+              <Border Style="{StaticResource Panel.Flush}" Margin="0,0,0,16">
+                <DataGrid ItemsSource="{Binding AccountEntries}" MaxHeight="300" AutomationProperties.Name="{l:T Amm.Section.Ledger}">
+                  <DataGrid.Columns>
+                    <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Item.EntryNumber}" Width="140" />
+                    <DataGridTextColumn Header="{l:T Amm.Col.Kind}" Binding="{Binding Kind}" Width="*" />
+                    <DataGridTextColumn Header="{l:T Column.Quantity}" Binding="{Binding Signed}" Width="90" />
+                    <DataGridTextColumn Header="{l:T Amm.Col.Balance}" Binding="{Binding Item.RunningBalance}" Width="90" />
+                    <DataGridTextColumn Header="{l:T Amm.Col.Authority}" Binding="{Binding Item.AuthorityReference}" Width="*" />
+                    <DataGridTextColumn Header="{l:T Amm.Col.Requirement}" Binding="{Binding Item.RequirementNumber}" Width="*" />
+                    <DataGridTextColumn Header="{l:T Column.When}" Binding="{Binding Recorded}" Width="160" />
+                  </DataGrid.Columns>
+                </DataGrid>
+              </Border>
+            </StackPanel>
+          </StackPanel>
+
+          <!-- ================= Reconciliation (stage 6) and W7 ================= -->
+          <StackPanel Visibility="{Binding ShowReconciliations, Converter={StaticResource BoolToVisible}}">
+            <Border Style="{StaticResource Panel.Flush}" Margin="0,0,0,16">
+              <DataGrid ItemsSource="{Binding Reconciliations}" SelectedItem="{Binding SelectedReconciliation}" MaxHeight="260" AutomationProperties.Name="{l:T Amm.Tab.Reconciliations}">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Item.Number}" Width="140" />
+                  <DataGridTextColumn Header="{l:T Amm.Col.Account}" Binding="{Binding Item.AccountNumber}" Width="140" />
+                  <DataGridTextColumn Header="{l:T Amm.Col.Period}" Binding="{Binding Period}" Width="*" />
+                  <DataGridTextColumn Header="{l:T Amm.Col.Declared}" Binding="{Binding Item.DeclaredBalance}" Width="90" />
+                  <DataGridTextColumn Header="{l:T Amm.Col.Difference}" Binding="{Binding Difference}" Width="90" />
+                  <DataGridTextColumn Header="{l:T Column.Status}" Binding="{Binding Status}" Width="130" />
+                  <DataGridTextColumn Header="{l:T Amm.Col.W7}" Binding="{Binding Discrepancy}" Width="*" />
+                  <DataGridTextColumn Header="{l:T Amm.Col.Next}" Binding="{Binding Next}" Width="*" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </Border>
+            <TextBlock Text="{l:T Amm.Recon.Hint}" Style="{StaticResource Text.Hint}" Margin="0,-8,0,16" Visibility="{Binding HasReconciliation, Converter={StaticResource BoolToCollapsed}}" />
+
+            <StackPanel Visibility="{Binding HasReconciliation, Converter={StaticResource BoolToVisible}}">
+              <Border Style="{StaticResource Panel}" Margin="0,0,0,12">
+                <StackPanel>
+                  <TextBlock Text="{Binding SelectedReconciliation.Item.Number}" Style="{StaticResource Text.Reference}" />
+                  <TextBlock Text="{Binding ReconciliationSummary}" TextWrapping="Wrap" Margin="0,4,0,8" AutomationProperties.Name="{l:T Amm.Section.Detail}" />
+                  <!-- W7: the existing discrepancy register is opened, not duplicated -->
+                  <Border Background="{DynamicResource Brush.DangerTint}" BorderBrush="{DynamicResource Brush.DangerBorder}" BorderThickness="1" CornerRadius="4" Padding="12,8" Margin="0,0,0,8"
+                          Visibility="{Binding HasReconciliationW7, Converter={StaticResource BoolToVisible}}">
+                    <StackPanel>
+                      <TextBlock Text="{l:T Amm.W7.Title}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Danger}" />
+                      <TextBlock Text="{Binding ReconciliationW7}" TextWrapping="Wrap" Margin="0,2,0,6" />
+                      <TextBlock Text="{l:T Amm.W7.Hint}" Style="{StaticResource Text.Hint}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                      <Button Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left" Content="{l:T Amm.W7.Open}" Command="{Binding OpenW7Command}"
+                              Visibility="{Binding CanOpenW7, Converter={StaticResource BoolToVisible}}" />
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </Border>
+
+              <TextBlock c:UiBehaviors.RevealOnText="True" Text="{Binding ActionProblem}" Foreground="{DynamicResource Brush.Danger}" Margin="0,0,0,8" />
+
+              <!-- Quartermaster compares with the custodian's records -->
+              <Border Style="{StaticResource Panel}" Margin="0,0,0,12" Visibility="{Binding IsCompare, Converter={StaticResource BoolToVisible}}">
+                <StackPanel>
+                  <TextBlock Text="{l:T Amm.Act.Compare.Title}" Style="{StaticResource Text.Subtitle}" Margin="0,0,0,4" />
+                  <TextBlock Text="{l:T Amm.Hint.COMPARE}" Style="{StaticResource Text.Hint}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                  <c:FormField Label="{l:T Amm.Field.Remarks}" Margin="0,0,0,8">
+                    <TextBox Text="{Binding CompareRemarks, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Amm.Field.Remarks}" />
+                  </c:FormField>
+                  <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="{l:T Amm.Act.Compare}" Command="{Binding CompareCommand}" />
+                </StackPanel>
+              </Border>
+
+              <!-- Independent check by the designated authority -->
+              <Border Style="{StaticResource Panel}" Margin="0,0,0,12" Visibility="{Binding IsCheck, Converter={StaticResource BoolToVisible}}">
+                <StackPanel>
+                  <TextBlock Text="{l:T Amm.Act.Check.Title}" Style="{StaticResource Text.Subtitle}" Margin="0,0,0,4" />
+                  <TextBlock Text="{l:T Amm.Hint.CHECK}" Style="{StaticResource Text.Hint}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                  <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <c:FormField Label="{l:T Amm.Field.CheckedBalance}" IsRequired="True" Margin="0,0,16,0">
+                      <TextBox Text="{Binding CheckedBalance, UpdateSourceTrigger=PropertyChanged}" MaxLength="9" AutomationProperties.Name="{l:T Amm.Field.CheckedBalance}" />
+                    </c:FormField>
+                    <c:FormField Grid.Column="1" Label="{l:T Amm.Field.Remarks}">
+                      <TextBox Text="{Binding CheckRemarks, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Amm.Field.Remarks}" />
+                    </c:FormField>
+                  </Grid>
+                  <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="{l:T Amm.Act.Check}" Command="{Binding CheckCommand}" />
+                </StackPanel>
+              </Border>
+
+              <Expander Header="{l:T Amm.Section.Records}" Margin="0,0,0,16">
+                <StackPanel Margin="0,8,0,0">
+                  <TextBlock Text="{l:T Amm.Section.Linked}" Style="{StaticResource Text.Overline}" Margin="0,0,0,4" />
+                  <Border Style="{StaticResource Panel.Flush}" Margin="0,0,0,8">
+                    <DataGrid ItemsSource="{Binding ReconciliationRequirements}" MaxHeight="180" AutomationProperties.Name="{l:T Amm.Section.Linked}">
+                      <DataGrid.Columns>
+                        <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Item.Number}" Width="140" />
+                        <DataGridTextColumn Header="{l:T Column.Item}" Binding="{Binding Item.ItemName}" Width="*" />
+                        <DataGridTextColumn Header="{l:T Column.Quantity}" Binding="{Binding Quantities}" Width="110" />
+                        <DataGridTextColumn Header="{l:T Column.Status}" Binding="{Binding Status}" Width="150" />
+                      </DataGrid.Columns>
+                    </DataGrid>
+                  </Border>
+                  <TextBlock Text="{l:T Amm.Section.History}" Style="{StaticResource Text.Overline}" Margin="0,0,0,4" />
+                  <Border Style="{StaticResource Panel.Flush}">
+                    <DataGrid ItemsSource="{Binding ReconciliationEvents}" MaxHeight="240" AutomationProperties.Name="{l:T Amm.Section.History}">
+                      <DataGrid.Columns>
+                        <DataGridTextColumn Header="{l:T Column.When}" Binding="{Binding When}" Width="160" />
+                        <DataGridTextColumn Header="{l:T Amm.Col.Action}" Binding="{Binding Action}" Width="150" />
+                        <DataGridTextColumn Header="{l:T Amm.Col.By}" Binding="{Binding Item.ActorName}" Width="140" />
+                        <DataGridTextColumn Header="{l:T Amm.Col.Detail}" Binding="{Binding Item.Detail}" Width="*" />
+                      </DataGrid.Columns>
+                    </DataGrid>
+                  </Border>
+                </StackPanel>
+              </Expander>
+            </StackPanel>
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+    </c:StatePanel>
+  </DataTemplate>
+</ResourceDictionary>

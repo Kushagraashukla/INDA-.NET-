@@ -23,6 +23,12 @@ public sealed class RepairSchemaMigrationTests
     private const string CategoryMode = "20261223060226_AddCategoryAssignmentMode";
     private const string CategoryModeObjects = "20261223063256_AddCategoryAssignmentModeObjects";
     private const string CaseItemTrigger = "trg_mnt_case_item_locked";
+    private const string Verification = "20261224194528_AddInspectionVerification";
+    private const string VerificationObjects = "20261224194600_AddInspectionVerificationObjects";
+    private const string TeamWorkflow = "20261225162842_AddInspectionTeamWorkflow";
+    private const string TeamWorkflowObjects = "20261225162900_AddInspectionTeamWorkflowObjects";
+    private const string Ammunition = "20261225185215_AddAmmunitionAccounts";
+    private const string AmmunitionObjects = "20261225185300_AddAmmunitionAccountsObjects";
 
     private static readonly string[] RepairTables =
     [
@@ -99,7 +105,7 @@ public sealed class RepairSchemaMigrationTests
             // Phase 1 pair only: the Phase 2 trigger-only migration (C-1) is tested separately below.
             await context.GetService<IMigrator>().MigrateAsync(Companion, Ct);
             Assert.False(context.Database.HasPendingModelChanges());
-            Assert.Equal([TriggerMigration, CategoryMode, CategoryModeObjects], await context.Database.GetPendingMigrationsAsync(Ct));
+            Assert.Equal([TriggerMigration, CategoryMode, CategoryModeObjects, Verification, VerificationObjects, TeamWorkflow, TeamWorkflowObjects, Ammunition, AmmunitionObjects], await context.Database.GetPendingMigrationsAsync(Ct));
             var applied = (await context.Database.GetAppliedMigrationsAsync(Ct)).ToList();
             Assert.Equal([Main, Companion], applied.TakeLast(2));
             Assert.Equal(Previous, applied[^3]);
@@ -160,7 +166,9 @@ public sealed class RepairSchemaMigrationTests
 
         // Every object that is not a repair object is byte-for-byte what it was.
         Assert.Empty(full.Where(kv => !kv.Key.Contains("mnt_repair", StringComparison.Ordinal) && !kv.Key.Contains(CaseItemTrigger, StringComparison.Ordinal)
-                && kv.Key is not ("table:inv_item_category" or "trigger:trg_inv_item_category_no_delete")) // the later AddCategoryAssignmentMode migration is rolled back too
+                && kv.Key is not ("table:inv_item_category" or "trigger:trg_inv_item_category_no_delete" or "table:mnt_checklist_item") // the later AddCategoryAssignmentMode and AddInspectionVerification migrations are rolled back too
+                && !kv.Key.Contains("ver_", StringComparison.Ordinal) // the inspection-verification tables and triggers go too
+                && !kv.Key.Contains("amm_", StringComparison.Ordinal)) // so do the ammunition-accounts tables and triggers
             .Where(kv => !down.TryGetValue(kv.Key, out var sql) || sql != kv.Value).Select(kv => kv.Key));
         await AssertIntegrityAsync(file);
 
@@ -218,7 +226,7 @@ public sealed class RepairSchemaMigrationTests
         await using (var context = Open(db.FilePath))
         {
             await context.GetService<IMigrator>().MigrateAsync(TriggerMigration, Ct);
-            Assert.Equal([CategoryMode, CategoryModeObjects], await context.Database.GetPendingMigrationsAsync(Ct));
+            Assert.Equal([CategoryMode, CategoryModeObjects, Verification, VerificationObjects, TeamWorkflow, TeamWorkflowObjects, Ammunition, AmmunitionObjects], await context.Database.GetPendingMigrationsAsync(Ct));
             Assert.Equal(TriggerMigration, (await context.Database.GetAppliedMigrationsAsync(Ct)).Last());
         }
 
