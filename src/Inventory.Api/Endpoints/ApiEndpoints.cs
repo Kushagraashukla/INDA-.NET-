@@ -74,6 +74,8 @@ internal sealed record DutyListQuery(Guid UnitId, string? Status);
 
 internal sealed record DutyAvailableQuery(Guid ItemTypeId);
 
+internal sealed record DutyUnitAvailableQuery(Guid UnitId, Guid ItemTypeId);
+
 internal sealed record DutyDayQuery(Guid UnitId, DateOnly? Date);
 
 internal sealed record DutyDocumentQuery(Guid? UnitId, Guid? Id, DateOnly? Date);
@@ -632,6 +634,11 @@ internal static class ApiEndpoints
             var (serials, lots) = await s.AvailableAsync(id, q.ItemTypeId, ct).ConfigureAwait(false);
             return Results.Ok(new { serials, lots });
         });
+        duty.MapGet("/available", async ([AsParameters] DutyUnitAvailableQuery q, DutyQueries s, CancellationToken ct) =>
+        {
+            var (serials, lots) = await s.AvailableForUnitAsync(q.UnitId, q.ItemTypeId, ct).ConfigureAwait(false);
+            return Results.Ok(new { serials, lots });
+        });
         duty.MapPost("/issues", (PrepareDutyIssue cmd, DutyService s, CancellationToken ct) => s.PrepareIssueAsync(cmd, ct));
         duty.MapGet("/issue-lines", ([AsParameters] DutyListQuery q, DutyQueries s, CancellationToken ct) =>
             s.IssueLinesAsync(q.UnitId, string.IsNullOrWhiteSpace(q.Status) ? null : q.Status.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), ct));
@@ -643,6 +650,8 @@ internal static class ApiEndpoints
             return Results.NoContent();
         });
         duty.MapPost("/returns", (PrepareDutyReturn cmd, DutyService s, CancellationToken ct) => s.PrepareReturnAsync(cmd, ct));
+        duty.MapPost("/direct-issues", (DirectDutyIssue cmd, DutyService s, CancellationToken ct) => s.DirectIssueAsync(cmd, ct));
+        duty.MapPost("/direct-returns", (DirectDutyReturn cmd, DutyService s, CancellationToken ct) => s.DirectReturnAsync(cmd, ct));
         duty.MapPost("/issue-lines/{id:guid}/verify-return", async (Guid id, VerifyDutyLineRequest r, DutyService s, CancellationToken ct) =>
             Results.Ok(new CodeResponse(await s.VerifyReturnAsync(id, r, ct).ConfigureAwait(false))));
         duty.MapPost("/issue-lines/{id:guid}/defect", async (Guid id, DutyDefectRequest r, DutyService s, CancellationToken ct) =>

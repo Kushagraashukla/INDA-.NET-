@@ -45,6 +45,10 @@ public sealed class DutyWorkflowTests
         ("armourer", "ARMOURER", PortalCodes.Armourer, false),
         ("soldier", "SOLDIER", PortalCodes.Soldier, false),
         ("qm", "QUARTERMASTER", PortalCodes.Quartermaster, false),
+        ("conco", "COY_NCO", PortalCodes.Company, true),
+        ("cojco", "COY_JCO", PortalCodes.Company, true),
+        ("bconco", "COY_NCO_B", PortalCodes.Company, true),
+        ("bcojco", "COY_JCO_B", PortalCodes.Company, true),
     ];
 
     private static readonly Dictionary<string, string[]> Permissions = new(StringComparer.Ordinal)
@@ -58,6 +62,10 @@ public sealed class DutyWorkflowTests
         ["armourer"] = [PermissionCatalog.StockView, PermissionCatalog.MaintenanceRecord, PermissionCatalog.MaintenanceCertify],
         ["soldier"] = [],
         ["qm"] = [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.DocumentPost],
+        ["conco"] = [PermissionCatalog.StockView, PermissionCatalog.DutyDirect],
+        ["cojco"] = [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.DutySheetApprove],
+        ["bconco"] = [PermissionCatalog.StockView, PermissionCatalog.DutyDirect],
+        ["bcojco"] = [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.DutySheetApprove],
     };
 
     private sealed class Env : IAsyncDisposable
@@ -133,7 +141,7 @@ public sealed class DutyWorkflowTests
 
                     context.Add(new UserRole
                     {
-                        UserId = account.Id, RoleId = roleEntity.Id, ScopeUnitId = company ? w.Core.AlphaCompany.Id : w.Core.Battalion.Id, IncludeSubunits = true, ValidFrom = ServiceTestHost.GrantStart,
+                        UserId = account.Id, RoleId = roleEntity.Id, ScopeUnitId = user.StartsWith('b') && user.Length > 5 ? w.Core.BravoCompany.Id : company ? w.Core.AlphaCompany.Id : w.Core.Battalion.Id, IncludeSubunits = true, ValidFrom = ServiceTestHost.GrantStart,
                     });
                 }
 
@@ -1252,5 +1260,185 @@ public sealed class DutyWorkflowTests
         Assert.Contains("kjco", returns);
         Assert.Contains("Damaged returns", damage);
         Assert.Equal("duty.document.kind", await CodeAsync(e["kjco"].GetAsync($"/api/duty/documents/nonsense?unitId={e.Alpha}", Ct)));
+    }
+
+    // ---- Company NCO direct issue / takeback and the Company JCO's day-sheet approval ---------------------------------------------------
+
+    private static Task<HttpResponseMessage> DirectIssue(Env e, string user, Guid unitId, Guid serialId, Guid? personId = null) =>
+        e[user].PostAsJsonAsync("/api/duty/direct-issues", new
+        {
+            unitId, personId = personId ?? e.World.Core.Rifleman.Id, itemTypeId = e.World.Core.Rifle.Id, storeId = e.World.Core.Store.Id, serializedItemId = (Guid?)serialId, quantity = 1,
+        }, Ct);
+
+    private static Task<HttpResponseMessage> DirectReturn(Env e, string user, Guid lineId, string serial, string condition = "SERVICEABLE") =>
+        e[user].PostAsJsonAsync("/api/duty/direct-returns", new { issueLineId = lineId, returnedSerialNumber = serial, conditionCode = condition, conditionRemarks = (string?)null }, Ct);
+
+    [Fact]
+    public async Task The_company_nco_issues_and_takes_back_without_any_other_person_approving_the_movement()
+    {
+        await using var e = await Env.CreateAsync();
+
+        var issued = await OkAsync(DirectIssue(e, "conco", e.Alpha, e.Rifle1));
+        var lineId = issued.GetProperty("issueLineId").GetGuid();
+        var indentId = (await OkAsync(e["conco"].GetAsync($"/api/duty/issue-lines?unitId={e.Alpha}", Ct))).EnumerateArray().Single(l => l.GetProperty("id").GetGuid() == lineId).GetProperty("indentId").GetGuid();
+
+        Assert.Equal("ISSUED", await StatusOfAsync(e, indentId, lineId));
+        Assert.Equal(HoldingPresences.OutOnDuty, (await HoldingOfAsync(e, e.Rifle1)).PresenceCode);
+        await using (var context = e.World.Host.NewContext())
+        {
+            Assert.True((await context.DutyIndents.SingleAsync(i => i.Id == indentId, Ct)).IsDirect);
+            Assert.Equal(0, await context.ApprovalRequests.CountAsync(r => r.SubjectId == indentId, Ct));
+            Assert.Null((await context.DutyIssueLines.SingleAsync(l => l.Id == lineId, Ct)).VerifiedByUserId);
+        }
+
+        await OkAsync(DirectReturn(e, "conco", lineId, "D-100"));
+
+        Assert.Equal("RETURNED", await StatusOfAsync(e, indentId, lineId));
+        Assert.Equal(HoldingPresences.InStore, (await HoldingOfAsync(e, e.Rifle1)).PresenceCode);
+        Assert.Equal("COMPLETED", (await OkAsync(e["conco"].GetAsync($"/api/duty/indents/{indentId}", Ct))).GetProperty("item").GetProperty("statusCode").GetString());
+    }
+
+    [Fact]
+    public async Task A_weapon_already_out_or_unserviceable_is_never_issued_directly()
+    {
+        await using var e = await Env.CreateAsync();
+        await using (var context = e.World.Host.NewContext())
+        {
+            (await context.SerializedItems.SingleAsync(s => s.Id == e.Rifle2, Ct)).ServiceabilityCode = Serviceabilities.Unserviceable;
+            await context.SaveChangesAsync(Ct);
+        }
+
+        await OkAsync(DirectIssue(e, "conco", e.Alpha, e.Rifle1));
+
+        Assert.Equal("duty.issue.duplicate_serial", await CodeAsync(DirectIssue(e, "conco", e.Alpha, e.Rifle1, e.World.Core.Signaller.Id)));
+        Assert.False((await DirectIssue(e, "conco", e.Alpha, e.Rifle2)).IsSuccessStatusCode, "An unserviceable weapon must not be issued.");
+        Assert.Equal(HoldingPresences.InStore, (await HoldingOfAsync(e, e.Rifle2)).PresenceCode);
+    }
+
+    [Fact]
+    public async Task A_wrong_serial_is_refused_at_takeback_and_nothing_is_posted()
+    {
+        await using var e = await Env.CreateAsync();
+        var lineId = (await OkAsync(DirectIssue(e, "conco", e.Alpha, e.Rifle1))).GetProperty("issueLineId").GetGuid();
+
+        var outcome = await OkAsync(DirectReturn(e, "conco", lineId, "D-999"));
+
+        Assert.False(outcome.GetProperty("accepted").GetBoolean());
+        Assert.Equal(HoldingPresences.OutOnDuty, (await HoldingOfAsync(e, e.Rifle1)).PresenceCode);
+        await using var context = e.World.Host.NewContext();
+        Assert.Equal(0, await context.Documents.CountAsync(d => d.DocumentKindCode == DocumentKinds.DutyIn, Ct));
+    }
+
+    [Fact]
+    public async Task Each_route_keeps_its_own_takeback_a_direct_issue_is_not_taken_back_at_the_kote_desk_and_the_reverse()
+    {
+        await using var e = await Env.CreateAsync();
+        var direct = (await OkAsync(DirectIssue(e, "conco", e.Alpha, e.Rifle1))).GetProperty("issueLineId").GetGuid();
+        var indentId = await ApprovedAsync(e);
+        var ordinary = await IssuedAsync(e, indentId, e.Rifle2, "D-200");
+
+        Assert.Equal("duty.return.route", await CodeAsync(Return(e, direct, "D-100")));
+        Assert.Equal("duty.return.route", await CodeAsync(DirectReturn(e, "conco", ordinary, "D-200")));
+        Assert.Equal("ISSUED", await StatusOfAsync(e, indentId, ordinary));
+    }
+
+    [Fact]
+    public async Task A_company_nco_works_only_in_their_own_company_and_with_their_own_soldiers()
+    {
+        await using var e = await Env.CreateAsync();
+
+        Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(DirectIssue(e, "bconco", e.Alpha, e.Rifle1)));
+        Assert.Equal("duty.direct.soldier", await CodeAsync(DirectIssue(e, "bconco", e.World.Core.BravoCompany.Id, e.Rifle1)));
+        Assert.Equal(HoldingPresences.InStore, (await HoldingOfAsync(e, e.Rifle1)).PresenceCode);
+    }
+
+    [Fact]
+    public async Task Higher_authorities_and_the_kote_desk_have_no_direct_issue_takeback_or_sheet_approval()
+    {
+        await using var e = await Env.CreateAsync();
+        var lineId = (await OkAsync(DirectIssue(e, "conco", e.Alpha, e.Rifle1))).GetProperty("issueLineId").GetGuid();
+        var day = await TodayAsync(e);
+
+        foreach (var user in new[] { "qm", "cdr", "hav", "knco", "cojco" })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(DirectIssue(e, user, e.Alpha, e.Rifle2)));
+        }
+
+        foreach (var user in new[] { "qm", "cdr", "hav", "knco", "cojco" })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(DirectReturn(e, user, lineId, "D-100")));
+        }
+
+        foreach (var user in new[] { "qm", "cdr", "hav", "knco", "conco" })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(e[user].PostAsJsonAsync("/api/duty/day-close", new { unitId = e.Alpha, dutyDate = day.ToString("yyyy-MM-dd"), dispositions = Array.Empty<object>() }, Ct)));
+        }
+
+        // read-only: the Quartermaster and the Commander see the company's activity.
+        Assert.Single((await OkAsync(e["qm"].GetAsync($"/api/duty/issue-lines?unitId={e.Alpha}", Ct))).EnumerateArray());
+        Assert.Single((await OkAsync(e["cdr"].GetAsync($"/api/duty/issue-lines?unitId={e.Alpha}", Ct))).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task The_company_jco_approves_only_their_own_companys_sheet_once_and_the_sheet_keeps_every_transaction()
+    {
+        await using var e = await Env.CreateAsync();
+        var first = (await OkAsync(DirectIssue(e, "conco", e.Alpha, e.Rifle1))).GetProperty("issueLineId").GetGuid();
+        var second = (await OkAsync(DirectIssue(e, "conco", e.Alpha, e.Rifle2, e.World.Core.Signaller.Id))).GetProperty("issueLineId").GetGuid();
+        await OkAsync(DirectReturn(e, "conco", first, "D-100"));
+        await OkAsync(DirectReturn(e, "conco", second, "D-200"));
+        var day = await TodayAsync(e);
+        var body = new { unitId = e.Alpha, dutyDate = day.ToString("yyyy-MM-dd"), dispositions = Array.Empty<object>(), remarks = "Checked" };
+
+        await OkAsync(e["cojco"].GetAsync($"/api/duty/day-close/sheet?unitId={e.Alpha}&date={day:yyyy-MM-dd}", Ct));
+        Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(e["bcojco"].GetAsync($"/api/duty/day-close/sheet?unitId={e.Alpha}&date={day:yyyy-MM-dd}", Ct)));
+        Assert.Equal(HttpStatusCode.Forbidden, await StatusAsync(e["bcojco"].PostAsJsonAsync("/api/duty/day-close", body, Ct)));
+        var closed = await OkAsync(e["cojco"].PostAsJsonAsync("/api/duty/day-close", body, Ct));
+
+        var record = await OkAsync(e["qm"].GetAsync($"/api/duty/day-closes/{closed.GetProperty("id").GetGuid()}", Ct));
+        Assert.Equal(2, record.GetProperty("close").GetProperty("totalIssueLines").GetInt32());
+        Assert.Equal(2, record.GetProperty("lines").GetArrayLength());
+        Assert.Equal("duty.dayclose.closed", await CodeAsync(e["cojco"].PostAsJsonAsync("/api/duty/day-close", body, Ct)));
+        Assert.Single((await OkAsync(e["qm"].GetAsync($"/api/duty/day-closes?unitId={e.Alpha}", Ct))).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task An_item_still_out_at_the_end_of_the_day_needs_a_reason_before_the_company_jco_can_approve_the_sheet()
+    {
+        await using var e = await Env.CreateAsync();
+        await OkAsync(DirectIssue(e, "conco", e.Alpha, e.Rifle1));
+        var day = await TodayAsync(e);
+
+        Assert.Equal("duty.dayclose.disposition_required", await CodeAsync(e["cojco"].PostAsJsonAsync("/api/duty/day-close", new { unitId = e.Alpha, dutyDate = day.ToString("yyyy-MM-dd"), dispositions = Array.Empty<object>() }, Ct)));
+    }
+
+    [Fact]
+    public async Task The_printed_daily_sheet_lists_every_transaction_and_tells_pending_from_approved()
+    {
+        await using var e = await Env.CreateAsync();
+        var first = (await OkAsync(DirectIssue(e, "conco", e.Alpha, e.Rifle1))).GetProperty("issueLineId").GetGuid();
+        await OkAsync(DirectIssue(e, "conco", e.Alpha, e.Rifle2, e.World.Core.Signaller.Id));
+        await OkAsync(DirectReturn(e, "conco", first, "D-100"));
+        var day = await TodayAsync(e);
+        var url = $"/api/duty/documents/daily-sheet?unitId={e.Alpha}&date={day:yyyy-MM-dd}";
+
+        var pending = await e["qm"].GetStringAsync(url, Ct);
+        Assert.Contains("PENDING APPROVAL", pending, StringComparison.Ordinal);
+        Assert.Contains("D-100", pending, StringComparison.Ordinal);
+        Assert.Contains("D-200", pending, StringComparison.Ordinal);
+        Assert.Contains("A4 landscape", pending, StringComparison.Ordinal);
+        Assert.Contains("signature", pending, StringComparison.Ordinal);
+
+        await OkAsync(e["cojco"].PostAsJsonAsync("/api/duty/day-close", new
+        {
+            unitId = e.Alpha, dutyDate = day.ToString("yyyy-MM-dd"),
+            dispositions = new[] { new { issueLineId = (await OkAsync(e["conco"].GetAsync($"/api/duty/issue-lines?unitId={e.Alpha}&status=ISSUED", Ct))).EnumerateArray().Single().GetProperty("id").GetGuid(), dispositionCode = "OUTSTANDING_WITH_REASON", reason = "Night guard continues" } },
+        }, Ct));
+
+        var approved = await e["qm"].GetStringAsync(url, Ct);
+        Assert.Contains("APPROVED", approved, StringComparison.Ordinal);
+        Assert.DoesNotContain("PENDING APPROVAL", approved, StringComparison.Ordinal);
+        Assert.Contains("cojco", approved, StringComparison.Ordinal);
+        Assert.Contains("D-100", approved, StringComparison.Ordinal);
     }
 }

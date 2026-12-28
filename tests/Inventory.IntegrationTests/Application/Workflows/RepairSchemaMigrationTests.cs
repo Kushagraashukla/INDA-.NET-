@@ -26,6 +26,7 @@ public sealed class RepairSchemaMigrationTests
     private const string Receipt = "20261224190456_AddReceiptWorkflow";
     private const string ReceiptAcceptance = "20261225045843_AddReceiptAcceptance";
     private const string ReceiptBoardTracking = "20261225114001_AddReceiptBoardAndTracking";
+    private const string DirectDuty = "20261228112023_AddDirectDutyIssue";
     private const string CaseItemTrigger = "trg_mnt_case_item_locked";
 
     private static readonly string[] RepairTables =
@@ -103,7 +104,7 @@ public sealed class RepairSchemaMigrationTests
             // Phase 1 pair only: the Phase 2 trigger-only migration (C-1) is tested separately below.
             await context.GetService<IMigrator>().MigrateAsync(Companion, Ct);
             Assert.False(context.Database.HasPendingModelChanges());
-            Assert.Equal([TriggerMigration, CategoryMode, CategoryModeObjects, WeaponAsset, Receipt, ReceiptAcceptance, ReceiptBoardTracking], await context.Database.GetPendingMigrationsAsync(Ct));
+            Assert.Equal([TriggerMigration, CategoryMode, CategoryModeObjects, WeaponAsset, Receipt, ReceiptAcceptance, ReceiptBoardTracking, DirectDuty], await context.Database.GetPendingMigrationsAsync(Ct));
             var applied = (await context.Database.GetAppliedMigrationsAsync(Ct)).ToList();
             Assert.Equal([Main, Companion], applied.TakeLast(2));
             Assert.Equal(Previous, applied[^3]);
@@ -163,7 +164,7 @@ public sealed class RepairSchemaMigrationTests
         }
 
         // Every object that is not a repair object is byte-for-byte what it was.
-        Assert.Empty(full.Where(kv => !kv.Key.Contains("mnt_repair", StringComparison.Ordinal) && !kv.Key.Contains(CaseItemTrigger, StringComparison.Ordinal)
+        Assert.Empty(full.Where(kv => kv.Key is not ("table:dmd_duty_indent" or "table:dmd_duty_issue_line") && !kv.Key.Contains("mnt_repair", StringComparison.Ordinal) && !kv.Key.Contains(CaseItemTrigger, StringComparison.Ordinal)
                 && kv.Key is not ("table:inv_item_category" or "trigger:trg_inv_item_category_no_delete")   // the later AddCategoryAssignmentMode migration is rolled back too
                 && kv.Key is not ("table:inv_item_type" or "table:inv_serialized_item") && !kv.Key.Contains("asset", StringComparison.Ordinal) && !kv.Key.Contains("chc_number", StringComparison.Ordinal)
                 && !kv.Key.Contains("rcp_", StringComparison.Ordinal)) // and so are AddWeaponAssetIdentity and AddReceiptWorkflow
@@ -224,7 +225,7 @@ public sealed class RepairSchemaMigrationTests
         await using (var context = Open(db.FilePath))
         {
             await context.GetService<IMigrator>().MigrateAsync(TriggerMigration, Ct);
-            Assert.Equal([CategoryMode, CategoryModeObjects, WeaponAsset, Receipt, ReceiptAcceptance, ReceiptBoardTracking], await context.Database.GetPendingMigrationsAsync(Ct));
+            Assert.Equal([CategoryMode, CategoryModeObjects, WeaponAsset, Receipt, ReceiptAcceptance, ReceiptBoardTracking, DirectDuty], await context.Database.GetPendingMigrationsAsync(Ct));
             Assert.Equal(TriggerMigration, (await context.Database.GetAppliedMigrationsAsync(Ct)).Last());
         }
 

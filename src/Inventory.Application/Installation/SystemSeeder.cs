@@ -111,7 +111,7 @@ public sealed class SystemSeeder(
         foreach (var code in new[] { PermissionCatalog.MaintenanceCertify, PermissionCatalog.TrainingRecord, PermissionCatalog.PrivateArmsRecord, PermissionCatalog.AmmunitionAccount, PermissionCatalog.BoardOrder,
             PermissionCatalog.DemandReserve, PermissionCatalog.DemandUrgent, PermissionCatalog.RosterManage, PermissionCatalog.HandoverPrepare,
             PermissionCatalog.HandoverVerify, PermissionCatalog.HandoverAcknowledge, PermissionCatalog.HandoverWitness, PermissionCatalog.HandoverAccount,
-            PermissionCatalog.DutyRaise, PermissionCatalog.DutyIssue, PermissionCatalog.DutyVerify, PermissionCatalog.DutyAcknowledge,
+            PermissionCatalog.DutyRaise, PermissionCatalog.DutyIssue, PermissionCatalog.DutyVerify, PermissionCatalog.DutyAcknowledge, PermissionCatalog.DutyDirect, PermissionCatalog.DutySheetApprove,
             PermissionCatalog.ReceiptRegister, PermissionCatalog.ReceiptEnter, PermissionCatalog.ReceiptAccept, PermissionCatalog.ReceiptCustody, PermissionCatalog.ReceiptCatalogueCreate })
         {
             if (await identity.FindPermissionAsync(code, cancellationToken).ConfigureAwait(false) is null)
@@ -261,9 +261,9 @@ public sealed class SystemSeeder(
             [PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.AssignmentManage, PermissionCatalog.PersonnelManage, PermissionCatalog.HandoverPrepare, PermissionCatalog.HandoverAcknowledge, PermissionCatalog.DutyIssue, PermissionCatalog.ReceiptEnter]),
         ("ARMOURER", "Armourer", PortalCodes.Armourer, [PermissionCatalog.StockView, PermissionCatalog.MaintenanceRecord, PermissionCatalog.MaintenanceCertify, PermissionCatalog.TrainingRecord]),
         ("COY_COMMANDER", "Company Commander", PortalCodes.Company, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView]),
-        ("COY_JCO", "Company JCO", PortalCodes.Company, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView]),
+        ("COY_JCO", "Company JCO", PortalCodes.Company, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.DutySheetApprove]),
         ("COY_NCO", "Company NCO", PortalCodes.Company,
-            [PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.AssignmentManage, PermissionCatalog.DemandRaise, PermissionCatalog.PersonnelManage]),
+            [PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.AssignmentManage, PermissionCatalog.DemandRaise, PermissionCatalog.PersonnelManage, PermissionCatalog.DutyDirect]),
 
         // Kote SOP appointments added by the SOP gap-fill (§2). Each is its own role; the supervisory duty roles can view and report but
         // never hold a posting or accounting permission (REQ-03-07). Permissions grow with the portals built for them.

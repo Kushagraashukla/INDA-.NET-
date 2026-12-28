@@ -2,12 +2,14 @@ using Inventory.Application.Common.Abstractions;
 using Inventory.Application.Common.Errors;
 using Inventory.Application.Common.Security;
 using Inventory.Application.Modules.Administration;
+using Inventory.Application.Modules.Organization;
 using Inventory.Domain.Modules.Demands;
 
 namespace Inventory.Application.Modules.Demands;
 
 /// <summary>Read side of W2: indents, issue lines, available serials, handovers, day-close sheets and the printable documents. Read access follows the duty roles.</summary>
-public sealed class DutyQueries(IDutyData data, IPermanentIssueData soldierData, IAccessControl access, IAdministrationReader administration, IClock clock)
+public sealed class DutyQueries(
+    IDutyData data, IPermanentIssueData soldierData, IOrganizationData organization, IAccessControl access, IAdministrationReader administration, IClock clock)
 {
     private static readonly string[] Readers =
     [
@@ -49,6 +51,14 @@ public sealed class DutyQueries(IDutyData data, IPermanentIssueData soldierData,
         await RequireAnyAsync(indent.UnitId, cancellationToken).ConfigureAwait(false);
         return (await data.ListAvailableSerialsAsync(indent.UnitId, itemTypeId, cancellationToken).ConfigureAwait(false),
             await data.ListAvailableLotsAsync(indent.UnitId, itemTypeId, cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>Serials (or lots) the company can draw for the Company NCO's direct issue: the same availability rules as for an indent line, without an indent.</summary>
+    public async Task<(IReadOnlyList<DutyAvailableSerial> Serials, IReadOnlyList<DutyAvailableLot> Lots)> AvailableForUnitAsync(Guid unitId, Guid itemTypeId, CancellationToken cancellationToken)
+    {
+        await RequireAnyAsync(unitId, cancellationToken).ConfigureAwait(false);
+        return (await data.ListAvailableSerialsAsync(unitId, itemTypeId, cancellationToken).ConfigureAwait(false),
+            await data.ListAvailableLotsAsync(unitId, itemTypeId, cancellationToken).ConfigureAwait(false));
     }
 
     public async Task<IReadOnlyList<DutyHandoverView>> HandoversAsync(Guid unitId, CancellationToken cancellationToken)
@@ -97,12 +107,25 @@ public sealed class DutyQueries(IDutyData data, IPermanentIssueData soldierData,
         var unitName = lines.FirstOrDefault()?.UnitName ?? string.Empty;
         return kind switch
         {
+            DutyDocumentKinds.DailySheet => DutyDocuments.DailySheet(
+                await BattalionNameAsync(unit, cancellationToken).ConfigureAwait(false), (await organization.FindUnitAsync(unit, cancellationToken).ConfigureAwait(false))?.Name ?? unitName, day,
+                lines.Where(l => On(l.IssuedAt) || On(l.ReturnedAt) || (l.IssuedAt is null && On(l.PreparedAt) && l.StatusCode is not (DutyIssueStatuses.Rejected or DutyIssueStatuses.Cancelled)))
+                    .OrderBy(l => l.IssuedAt ?? l.PreparedAt).ToList(),
+                (await data.ListDayClosesAsync(unit, cancellationToken).ConfigureAwait(false)).FirstOrDefault(c => c.DutyDate == day)),
             DutyDocumentKinds.IssueRegister => DutyDocuments.IssueRegister(unitName, day, lines.Where(l => On(l.IssuedAt) || (l.IssuedAt is null && On(l.PreparedAt))).OrderBy(l => l.PreparedAt).ToList()),
             DutyDocumentKinds.ReturnRegister => DutyDocuments.ReturnRegister(unitName, day, lines.Where(l => On(l.ReturnedAt) || On(l.ReturnVerifiedAt)).OrderBy(l => l.ReturnedAt).ToList()),
             DutyDocumentKinds.Outstanding => DutyDocuments.Outstanding(unitName, lines.Where(l => DutyIssueStatuses.IsOut(l.StatusCode)).OrderBy(l => l.IssuedAt).ToList()),
             DutyDocumentKinds.DamageSummary => DutyDocuments.DamageSummary(unitName, lines.Where(l => l.ReturnConditionCode == "DEFECT_REPORTED" || l.MismatchCount > 0 || l.DiscrepancyNumber is not null).ToList()),
             _ => throw new BusinessRuleException("duty.document.kind", "Unknown document."),
         };
+    }
+
+    /// <summary>The name of the topmost unit above the company, for the heading of the sheet.</summary>
+    private async Task<string> BattalionNameAsync(Guid unitId, CancellationToken cancellationToken)
+    {
+        var ancestors = await organization.GetAncestorIdsAsync(unitId, cancellationToken).ConfigureAwait(false);
+        var top = ancestors.Count > 0 ? ancestors[^1] : unitId;
+        return (await organization.FindUnitAsync(top, cancellationToken).ConfigureAwait(false))?.Name ?? string.Empty;
     }
 
     private static BusinessRuleException Missing(string what) => new("duty.document.argument", $"Give the {what} for this document.");

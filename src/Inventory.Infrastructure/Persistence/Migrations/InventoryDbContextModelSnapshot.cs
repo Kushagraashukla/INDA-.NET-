@@ -1271,6 +1271,11 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("indent_number");
 
+                    b.Property<bool>("IsDirect")
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_direct");
+
                     b.Property<Guid>("RaisedByUserId")
                         .HasColumnType("TEXT")
                         .HasColumnName("raised_by_user_id");
@@ -1316,6 +1321,8 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_dmd_duty_indent_duty_reference", "length(trim(duty_reference)) > 0");
 
                             t.HasCheckConstraint("ck_dmd_duty_indent_id_length", "length(id) = 36");
+
+                            t.HasCheckConstraint("ck_dmd_duty_indent_is_direct", "is_direct IN (0,1)");
 
                             t.HasCheckConstraint("ck_dmd_duty_indent_status_code", "status_code IN ('DRAFT','RAISED','APPROVED','RETURNED','REJECTED','CANCELLED','COMPLETED')");
 
@@ -1440,6 +1447,11 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("IndentLineId")
                         .HasColumnType("TEXT")
                         .HasColumnName("indent_line_id");
+
+                    b.Property<bool>("IsDirect")
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_direct");
 
                     b.Property<Guid>("IssueDocumentId")
                         .HasColumnType("TEXT")
@@ -1594,6 +1606,8 @@ namespace Inventory.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_dmd_duty_issue_line_id_length", "length(id) = 36");
 
+                            t.HasCheckConstraint("ck_dmd_duty_issue_line_is_direct", "is_direct IN (0,1)");
+
                             t.HasCheckConstraint("ck_dmd_duty_issue_line_item", "(serialized_item_id IS NOT NULL AND lot_id IS NULL AND quantity = 1) OR serialized_item_id IS NULL");
 
                             t.HasCheckConstraint("ck_dmd_duty_issue_line_maker_checker", "verified_by_user_id IS NULL OR verified_by_user_id <> prepared_by_user_id");
@@ -1606,7 +1620,7 @@ namespace Inventory.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_dmd_duty_issue_line_status_code", "status_code IN ('PREPARED','REJECTED','VERIFIED','ISSUED','HANDED_OVER','RETURN_PREPARED','RETURNED','CANCELLED')");
 
-                            t.HasCheckConstraint("ck_dmd_duty_issue_line_verified", "status_code IN ('PREPARED','REJECTED','CANCELLED') OR verified_by_user_id IS NOT NULL");
+                            t.HasCheckConstraint("ck_dmd_duty_issue_line_verified", "status_code IN ('PREPARED','REJECTED','CANCELLED') OR verified_by_user_id IS NOT NULL OR is_direct = 1");
                         });
                 });
 

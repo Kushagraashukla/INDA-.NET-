@@ -100,6 +100,12 @@ public enum Capability
     /// <summary><c>duty.verify</c> on the working unit (the Kote JCO's counter-check and day-close, W2).</summary>
     DutyVerify,
 
+    /// <summary><c>duty.direct</c>: the Company NCO's daily issue and takeback.</summary>
+    DutyDirect,
+
+    /// <summary><c>duty.sheet.approve</c>: the Company JCO's approval of the daily sheet.</summary>
+    DutySheetApprove,
+
     /// <summary><c>rcp.register</c> on the working unit (the Quartermaster registers expected receipts, Workflow 5).</summary>
     ReceiptRegister,
 

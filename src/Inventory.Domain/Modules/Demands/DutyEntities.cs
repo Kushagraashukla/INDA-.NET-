@@ -49,6 +49,12 @@ public sealed class DutyIndent
 
     public string? Remarks { get; set; }
 
+    /// <summary>
+    /// True for a routine daily issue recorded directly by the Company NCO (<c>duty.direct</c>): the indent is created already approved, for
+    /// that one issue, and never goes through the Havildar / Commander / Kote chain. False for every ordinary indent.
+    /// </summary>
+    public bool IsDirect { get; set; }
+
     public long RowVersion { get; set; } = 1;
 }
 
@@ -136,6 +142,9 @@ public sealed class DutyIssueLine
     public int Quantity { get; set; } = 1;
 
     public int ReturnedQuantity { get; set; }
+
+    /// <summary>True when the Company NCO recorded this issue directly (<c>duty.direct</c>): there is no Kote JCO counter-check, so no verifier is recorded.</summary>
+    public bool IsDirect { get; set; }
 
     public string StatusCode { get; set; } = DutyIssueStatuses.Prepared;
 

@@ -12,7 +12,8 @@ public sealed record DutyIndentSubmitted(Guid? ApprovalRequestId);
 
 public sealed record DutyIndentListItem(
     Guid Id, string IndentNumber, Guid UnitId, string UnitName, string ActivityTypeCode, string DutyReference, DateTime ExpectedIssueAt, DateTime? ExpectedReturnAt,
-    string StatusCode, string? RaisedByName, DateTime CreatedAt, DateTime? SubmittedAt, string? WaitingForRoleCode, string? LastReason, int LineCount, int IssuedLines, int OutstandingLines);
+    string StatusCode, string? RaisedByName, DateTime CreatedAt, DateTime? SubmittedAt, string? WaitingForRoleCode, string? LastReason, int LineCount, int IssuedLines, int OutstandingLines,
+    bool IsDirect = false);
 
 public sealed record DutyIndentLineView(
     Guid Id, int LineNo, Guid ItemTypeId, string ItemCode, string ItemName, bool IsSerialized, Guid PersonId, string PersonName, string PersonnelNumber,
@@ -25,11 +26,18 @@ public sealed record DutyIssueLineView(
     string? VerifyRemarks, DateTime? IssuedAt, string? AcknowledgedPersonName, DateTime? AcknowledgedAt, string? AcknowledgementRecordedByName, string? ReturnedByName,
     DateTime? ReturnedAt, string? ReturnVerifiedByName, DateTime? ReturnVerifiedAt, string? ReturnConditionCode, string? ConditionRemarks, Guid? DefectId, string? DefectNumber,
     string? DefectStatusCode, string? MismatchSerialNumber, DateTime? MismatchAt, int MismatchCount, string? DispositionCode, string? DispositionReason, string? DiscrepancyNumber,
-    string? HandoverToName, bool IsOverdue, string? RejectReason, bool NeedsApproval);
+    string? HandoverToName, bool IsOverdue, string? RejectReason, bool NeedsApproval, bool IsDirect = false);
 
 public sealed record DutyIndentDetail(
     DutyIndentListItem Item, string? Remarks, string? AuthorityReference, string? DecisionReason, string? CancelReason, IReadOnlyList<DutyIndentLineView> Lines,
     IReadOnlyList<IssueStageView> Stages, IReadOnlyList<DutyIssueLineView> IssueLines, IReadOnlyList<string> NextActions);
+
+/// <summary>The Company NCO's routine issue; the stock moves at once.</summary>
+public sealed record DirectDutyIssue(Guid UnitId, Guid PersonId, Guid ItemTypeId, Guid StoreId, Guid? SerializedItemId = null, Guid? LotId = null, int Quantity = 1);
+
+public sealed record DirectDutyIssued(Guid IssueLineId, string IndentNumber);
+
+public sealed record DirectDutyReturn(Guid IssueLineId, string? ReturnedSerialNumber, int? Quantity, string ConditionCode, string? ConditionRemarks);
 
 public sealed record DutyAvailableSerial(Guid SerializedItemId, string SerialNumber, Guid StoreId, string StoreName);
 

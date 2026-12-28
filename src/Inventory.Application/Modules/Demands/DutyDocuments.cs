@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using Inventory.Application.Common.Errors;
+using Inventory.Domain.Modules.Demands;
 
 namespace Inventory.Application.Modules.Demands;
 
@@ -16,7 +17,10 @@ public static class DutyDocumentKinds
     public const string DamageSummary = "damage-summary";
     public const string HandoverRecord = "handover-record";
 
-    public static IReadOnlyList<string> All { get; } = [IndentForm, IssueRegister, ReturnRegister, Outstanding, DayCloseSummary, DamageSummary, HandoverRecord];
+    /// <summary>The company's consolidated daily weapon issue and return sheet for one date (A4), approved or pending.</summary>
+    public const string DailySheet = "daily-sheet";
+
+    public static IReadOnlyList<string> All { get; } = [IndentForm, IssueRegister, ReturnRegister, Outstanding, DayCloseSummary, DamageSummary, HandoverRecord, DailySheet];
 }
 
 /// <summary>
@@ -124,6 +128,46 @@ public static class DutyDocuments
             ("Handover time", h.HandoverAt.ToString(Stamp, CultureInfo.InvariantCulture)), ("Reason", h.Reason), ("Recorded by", h.RecordedByName),
             ("Verified by (Kote JCO)", h.VerifiedByName), ("Verified at", h.VerifiedAt?.ToString(Stamp, CultureInfo.InvariantCulture)));
         Signatures(b, "Soldier", "Company Havildar", "Kote JCO");
+        return End(b);
+    }
+
+    /// <summary>
+    /// The company's consolidated daily sheet: every issue and return of the date with its times and the NCO who recorded it, whether the
+    /// Company JCO has approved it (name and time) and room for the wet signature. A sheet not yet approved is marked PENDING and says so.
+    /// </summary>
+    public static string DailySheet(string battalion, string unit, DateOnly day, IReadOnlyList<DutyIssueLineView> lines, DutyDayCloseView? approval)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        var b = new StringBuilder(
+            "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Daily weapon issue and return sheet</title><style>" +
+            "@page{size:A4 landscape;margin:12mm}body{font-family:Segoe UI,Arial,sans-serif;margin:0;color:#000;font-size:12px}" +
+            "h1{font-size:19px;margin:0}.org{font-size:13px;margin:2px 0 8px}.status{display:inline-block;border:2px solid #000;padding:3px 12px;font-weight:700;letter-spacing:1px;margin-left:12px}" +
+            ".status.ok{border-color:#1b5e20;color:#1b5e20}.status.wait{border-color:#8a5a00;color:#8a5a00}" +
+            "table{border-collapse:collapse;width:100%;margin-bottom:12px}td,th{border:1px solid #444;padding:5px 7px;text-align:left}th{background:#eee;font-size:11px}" +
+            "table.kv{width:auto}table.kv th{width:150px}table.kv td{min-width:120px}tr{page-break-inside:avoid}thead{display:table-header-group}" +
+            ".sig{display:inline-block;width:44%;margin:46px 4% 0 0;border-top:1px solid #000;padding-top:4px}.small{color:#333;font-size:11px}" +
+            "</style></head><body>");
+        var approved = approval is not null;
+        b.Append("<h1>Daily weapon issue and return sheet<span class=\"status ").Append(approved ? "ok\">APPROVED" : "wait\">PENDING APPROVAL").Append("</span></h1>");
+        b.Append("<div class=\"org\">").Append(WebUtility.HtmlEncode(battalion)).Append(" &mdash; ").Append(WebUtility.HtmlEncode(unit)).Append(" &mdash; ")
+            .Append(day.ToString("dddd, dd MMM yyyy", CultureInfo.InvariantCulture)).Append("</div>");
+        var issued = lines.Count(l => l.IssuedAt is not null);
+        var returned = lines.Count(l => l.StatusCode == "RETURNED");
+        var out_ = lines.Count(l => DutyIssueStatuses.IsOut(l.StatusCode));
+        var exceptions = lines.Count(l => l.ReturnConditionCode == "DEFECT_REPORTED" || l.MismatchCount > 0 || l.DiscrepancyNumber is not null || l.IsOverdue);
+        Rows(b, ("Issued", issued.ToString(CultureInfo.InvariantCulture)), ("Returned", returned.ToString(CultureInfo.InvariantCulture)),
+            ("Still out", out_.ToString(CultureInfo.InvariantCulture)), ("Exceptions", exceptions.ToString(CultureInfo.InvariantCulture)));
+        Table(b, ["No", "Soldier", "Weapon", "Serial / lot", "Issued (UTC)", "Returned (UTC)", "Recorded by (NCO)", "Status", "Remarks"],
+            lines.OrderBy(l => l.IssuedAt ?? l.PreparedAt).Select((l, i) => new[]
+            {
+                (i + 1).ToString(CultureInfo.InvariantCulture), $"{l.PersonName} ({l.PersonnelNumber})", l.ItemName, l.SerialNumber ?? l.LotNumber ?? "—", Time(l.IssuedAt), Time(l.ReturnedAt),
+                l.PreparedByName ?? "—", l.StatusCode.Replace('_', ' '),
+                string.Join("; ", new[] { l.ReturnConditionCode == "DEFECT_REPORTED" ? "Damaged: " + l.ConditionRemarks : null, l.DispositionReason, l.DiscrepancyNumber is null ? null : "Discrepancy " + l.DiscrepancyNumber }.Where(x => !string.IsNullOrWhiteSpace(x))),
+            }));
+        Rows(b, ("Verified by (Company JCO)", approval?.ClosedByName ?? "Not yet approved"), ("Approved on", approval?.ClosedAt.ToString(Stamp, CultureInfo.InvariantCulture) ?? "—"),
+            ("Remarks", approval?.Summary));
+        b.Append("<div class=\"sig\">Company JCO &mdash; name, rank and signature</div><div class=\"sig\">Date</div>");
+        b.Append("<div class=\"small\">Printed from the recorded transactions; nothing is typed in at print time.</div>");
         return End(b);
     }
 

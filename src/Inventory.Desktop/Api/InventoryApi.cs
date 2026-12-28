@@ -368,6 +368,15 @@ public sealed class InventoryApi(ApiClient client)
     public Task<DutyAvailable> DutyAvailableAsync(Guid indentId, Guid itemTypeId, CancellationToken ct) =>
         client.GetAsync<DutyAvailable>($"api/duty/indents/{Id(indentId)}/available?itemTypeId={Id(itemTypeId)}", ct);
 
+    public Task<DutyAvailable> DutyAvailableForUnitAsync(Guid unitId, Guid itemTypeId, CancellationToken ct) =>
+        client.GetAsync<DutyAvailable>($"api/duty/available?unitId={Id(unitId)}&itemTypeId={Id(itemTypeId)}", ct);
+
+    public Task<DirectDutyIssued> DirectDutyIssueAsync(DirectDutyIssue command, CancellationToken ct, string? idempotencyKey = null) =>
+        client.PostAsync<DirectDutyIssued>("api/duty/direct-issues", command, ct, idempotencyKey);
+
+    public Task<DutyReturnOutcome> DirectDutyReturnAsync(DirectDutyReturn command, CancellationToken ct) =>
+        client.PostAsync<DutyReturnOutcome>("api/duty/direct-returns", command, ct);
+
     public Task<DutyIssuePrepared> PrepareDutyIssueAsync(PrepareDutyIssue command, CancellationToken ct, string? idempotencyKey = null) =>
         client.PostAsync<DutyIssuePrepared>("api/duty/issues", command, ct, idempotencyKey);
 

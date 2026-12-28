@@ -92,6 +92,10 @@ public sealed record DutyIssueRow(DutyIssueLineView Line)
     public string Disposition => Line.DispositionCode is { } d ? Loc.Instance["DutyDisposition." + d] : string.Empty;
 
     public string IssuedAtText => Line.IssuedAt?.ToLocalTime().ToString("dd MMM, HHmm", Loc.Instance.Culture) ?? string.Empty;
+
+    public string ReturnedAtText => Line.ReturnedAt?.ToLocalTime().ToString("dd MMM, HHmm", Loc.Instance.Culture) ?? string.Empty;
+
+    public string Soldier => $"{Line.PersonName} ({Line.PersonnelNumber})";
 }
 
 /// <summary>The duty process bar of one indent: its steps, and the status label when the indent is off the main chain.</summary>
@@ -360,7 +364,7 @@ public sealed partial class DutyIndentPortalViewModel(PageContext context) : Pag
     private async Task ReloadIndentsAsync(CancellationToken ct)
     {
         var selectedId = Selected?.Item.Id;
-        var items = await Api.DutyIndentsAsync(UnitId, ct);
+        var items = (await Api.DutyIndentsAsync(UnitId, ct)).Where(i => !i.IsDirect).ToList();
         Items.Clear();
         foreach (var item in items)
         {
@@ -876,9 +880,9 @@ public sealed partial class DutyDeskViewModel(PageContext context) : PageViewMod
         SelectedCondition ??= Conditions[0];
         await LoadStoresAsync(ct);
         var selected = SelectedIndent?.Item.Id;
-        var indents = await Api.DutyIndentsAsync(UnitId, ct);
+        var indents = (await Api.DutyIndentsAsync(UnitId, ct)).Where(i => !i.IsDirect).ToList();
         Approved.Clear();
-        var lines = await Api.DutyIssueLinesAsync(UnitId, "PREPARED,VERIFIED,ISSUED,HANDED_OVER,RETURN_PREPARED,RETURNED", ct);
+        var lines = (await Api.DutyIssueLinesAsync(UnitId, "PREPARED,VERIFIED,ISSUED,HANDED_OVER,RETURN_PREPARED,RETURNED", ct)).Where(l => !l.IsDirect).ToList();
         foreach (var i in indents.Where(i => i.StatusCode == "APPROVED"))
         {
             var mine = lines.Where(l => l.IndentId == i.Id).Select(l => l.StatusCode).ToList();
@@ -1251,7 +1255,7 @@ public sealed partial class DutyVerificationViewModel(PageContext context) : Pag
 
     protected override async Task<bool> LoadAsync(CancellationToken ct)
     {
-        var lines = await Api.DutyIssueLinesAsync(UnitId, "PREPARED,VERIFIED,ISSUED,HANDED_OVER,RETURN_PREPARED", ct);
+        var lines = (await Api.DutyIssueLinesAsync(UnitId, "PREPARED,VERIFIED,ISSUED,HANDED_OVER,RETURN_PREPARED", ct)).Where(l => !l.IsDirect).ToList();
         var selected = Selected?.Line.Id;
         Pending.Clear();
         Out.Clear();
@@ -1455,7 +1459,11 @@ public sealed partial class DutyDayCloseViewModel(PageContext context) : PageVie
 
     public override string GroupKey => "Nav.Group.Demands";
 
-    public override string? SubtitleKey => "DutyClose.Subtitle";
+    public string CompanyName => UnitName;
+
+    /// <summary>Where the day's sheet stands: recording, waiting for the JCO, approved.</summary>
+    [ObservableProperty]
+    public partial DutyFlowView? Flow { get; set; }
 
     public IReadOnlyList<DutyOption> Dispositions { get; } = new[] { "OUTSTANDING_WITH_REASON", "DISCREPANCY" }.Select(c => DutyOption.Of("DutyDisposition.", c)).ToList();
 
@@ -1526,6 +1534,8 @@ public sealed partial class DutyDayCloseViewModel(PageContext context) : PageVie
     partial void OnSheetChanged(DutyDayCloseSheet? value)
     {
         Stats.Clear();
+        Flow = value is null ? null : DailyFlow.Build(value.IssuedLines, value.OutstandingLines, value.AlreadyClosed);
+        OnPropertyChanged(nameof(CompanyName));
         if (value is null)
         {
             return;

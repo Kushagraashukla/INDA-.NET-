@@ -478,7 +478,16 @@
         <StackPanel>
           <c:MessageBar Message="{Binding ActionMessage}" />
 
-          <!-- Which day, and printouts on the right -->
+          <!-- Company, day, where the sheet stands, and the print of the sheet -->
+          <DockPanel Margin="0,0,0,12" LastChildFill="False">
+            <StackPanel DockPanel.Dock="Left">
+              <TextBlock Text="{Binding CompanyName}" Style="{StaticResource Text.Title}" />
+            </StackPanel>
+            <Button DockPanel.Dock="Right" VerticalAlignment="Center" Style="{StaticResource Button.Print}" Content="{l:T DailyIssue.PrintSheet}" Command="{Binding PrintCommand}" CommandParameter="daily-sheet" />
+          </DockPanel>
+          <Border Style="{StaticResource Panel}" Margin="0,0,0,12" Padding="12,10" ToolTip="{l:T DailyFlow.Tip}">
+            <ContentControl Content="{Binding Flow}" Focusable="False" />
+          </Border>
           <DockPanel Margin="0,0,0,16" LastChildFill="False">
             <c:FormField DockPanel.Dock="Left" Label="{l:T DutyClose.Field.Day}" IsRequired="True" Margin="0">
               <DatePicker HorizontalAlignment="Left" SelectedDate="{Binding Day}" AutomationProperties.Name="{l:T DutyClose.Field.Day}" />
@@ -590,7 +599,7 @@
                 <TextBox Text="{Binding Remarks, UpdateSourceTrigger=PropertyChanged}" MaxLength="300" AutomationProperties.Name="{l:T DutyClose.Field.Remarks}" />
               </c:FormField>
               <TextBlock c:UiBehaviors.RevealOnText="True" Text="{Binding Problem}" Foreground="{DynamicResource Brush.Danger}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="{Binding NeedsDecision, Converter={StaticResource BoolToCollapsed}}" />
-              <Button Style="{StaticResource Button.Primary.Large}" HorizontalAlignment="Left" Content="{l:T DutyClose.Close}" Command="{Binding CloseCommand}" IsEnabled="{Binding CanClose}" />
+              <Button Style="{StaticResource Button.Primary.Large}" HorizontalAlignment="Left" Content="{l:T DutyClose.Close}" Command="{Binding CloseCommand}" IsEnabled="{Binding CanClose}" ToolTip="{l:T DutyClose.Subtitle}" />
             </StackPanel>
           </Border>
 
@@ -608,6 +617,229 @@
             </DataGrid>
           </Border>
           <Button Style="{StaticResource Button.Print}" Content="{l:T Print.DutyDayClose}" Command="{Binding PrintCommand}" CommandParameter="day-close" Visibility="{Binding SelectedClose, Converter={StaticResource NullToVisible}}" />
+        </StackPanel>
+      </ScrollViewer>
+    </c:StatePanel>
+  </DataTemplate>
+
+  <!-- Compact day numbers (shared by the daily pages) -->
+  <DataTemplate x:Key="DayStatTile" DataType="{x:Type p:DayStat}">
+    <Border Style="{StaticResource Panel}" MinWidth="120" Margin="0,0,10,0" Padding="14,8">
+      <StackPanel>
+        <TextBlock Text="{Binding Value}" FontSize="24" FontWeight="SemiBold">
+          <TextBlock.Style>
+            <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Base}">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsWarn}" Value="True">
+                  <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </TextBlock.Style>
+        </TextBlock>
+        <TextBlock Text="{Binding Label}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+  </DataTemplate>
+
+  <!-- ============================== Company NCO: daily weapon issue and takeback ============================== -->
+  <DataTemplate DataType="{x:Type p:DailyIssueViewModel}">
+    <c:StatePanel State="{Binding State}" Error="{Binding LoadError}" RetryCommand="{Binding RefreshCommand}">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <StackPanel Margin="0,0,8,8">
+          <c:MessageBar Message="{Binding ActionMessage}" />
+
+          <!-- Which company, which day, and the one print -->
+          <DockPanel Margin="0,0,0,12" LastChildFill="False">
+            <StackPanel DockPanel.Dock="Left">
+              <TextBlock Text="{Binding CompanyName}" Style="{StaticResource Text.Title}" />
+              <TextBlock Text="{Binding TodayText}" Style="{StaticResource Text.Secondary}" />
+            </StackPanel>
+            <Button DockPanel.Dock="Right" VerticalAlignment="Center" Style="{StaticResource Button.Print}" Content="{l:T DailyIssue.PrintSheet}" Command="{Binding PrintSheetCommand}" />
+          </DockPanel>
+
+          <!-- Where today's sheet stands -->
+          <Border Style="{StaticResource Panel}" Margin="0,0,0,12" Padding="12,10" ToolTip="{l:T DailyFlow.Tip}">
+            <StackPanel>
+              <ContentControl Content="{Binding Flow}" Focusable="False" />
+              <ItemsControl ItemsSource="{Binding Stats}" ItemTemplate="{StaticResource DayStatTile}" Focusable="False">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+
+          <WrapPanel Margin="0,0,0,12">
+            <Button Style="{StaticResource Button.Tab}" Tag="{Binding ShowIssue}" Content="{l:T DailyIssue.Tab.Issue}" Command="{Binding OpenSectionCommand}" CommandParameter="0" Margin="0,0,8,8" />
+            <Button Style="{StaticResource Button.Tab}" Tag="{Binding ShowTakeback}" Content="{Binding TakebackTabText}" Command="{Binding OpenSectionCommand}" CommandParameter="1" Margin="0,0,8,8" />
+            <Button Style="{StaticResource Button.Tab}" Tag="{Binding ShowToday}" Content="{Binding TodayTabText}" Command="{Binding OpenSectionCommand}" CommandParameter="2" Margin="0,0,8,8" />
+            <Button Style="{StaticResource Button.Tab}" Tag="{Binding ShowHistory}" Content="{l:T DailyIssue.Tab.History}" Command="{Binding OpenSectionCommand}" CommandParameter="3" Margin="0,0,8,8" />
+          </WrapPanel>
+
+          <!-- 1. Issue -->
+          <Grid Visibility="{Binding ShowIssue, Converter={StaticResource BoolToVisible}}" ToolTip="{l:T DailyIssue.Tip.Issue}">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="3*" />
+              <ColumnDefinition Width="16" />
+              <ColumnDefinition Width="2*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+              <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                <TextBox Width="280" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Tag="{l:T Hav.Field.Search}" AutomationProperties.Name="{l:T Hav.Field.Search}" Margin="0,0,8,0" ToolTip="{l:T DailyIssue.Tip.Soldiers}">
+                  <TextBox.InputBindings><KeyBinding Key="Return" Command="{Binding SearchSoldiersCommand}" /></TextBox.InputBindings>
+                </TextBox>
+                <Button Style="{StaticResource Button.Secondary}" Content="{l:T Common.Search}" Command="{Binding SearchSoldiersCommand}" />
+              </StackPanel>
+              <Border Style="{StaticResource Panel.Flush}">
+                <DataGrid ItemsSource="{Binding Soldiers}" SelectedItem="{Binding SelectedSoldier}" MaxHeight="340" AutomationProperties.Name="{l:T Hav.Field.Soldier}">
+                  <DataGrid.Columns>
+                    <DataGridTextColumn Header="{l:T Column.Name}" Binding="{Binding FullName}" Width="2*" />
+                    <DataGridTextColumn Header="{l:T Hav.Col.PersonnelNumber}" Binding="{Binding PersonnelNumber}" Width="*" />
+                    <DataGridTextColumn Header="{l:T Hav.Col.Rank}" Binding="{Binding RankName}" Width="*" />
+                  </DataGrid.Columns>
+                </DataGrid>
+              </Border>
+            </StackPanel>
+            <Border Grid.Column="2" Style="{StaticResource Panel}" VerticalAlignment="Top">
+              <StackPanel>
+                <TextBlock Text="{Binding IssueTitle}" Style="{StaticResource Text.Subtitle}" TextWrapping="Wrap" Margin="0,0,0,12" />
+                <c:FormField Label="{l:T DailyIssue.Field.Weapon}" IsRequired="True" Margin="0,0,0,12">
+                  <ComboBox ItemsSource="{Binding ItemTypes}" SelectedItem="{Binding SelectedItemType}" DisplayMemberPath="Nomenclature" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T DailyIssue.Field.Weapon}" />
+                </c:FormField>
+                <c:FormField Label="{l:T DailyIssue.Field.Serial}" IsRequired="True" Margin="0,0,0,12">
+                  <ComboBox ItemsSource="{Binding Serials}" SelectedItem="{Binding SelectedSerial}" DisplayMemberPath="SerialNumber" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T DailyIssue.Field.Serial}" />
+                </c:FormField>
+                <TextBlock c:UiBehaviors.RevealOnText="True" Text="{Binding Problem}" Foreground="{DynamicResource Brush.Danger}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <Button Style="{StaticResource Button.Primary.Large}" HorizontalAlignment="Left" Content="{l:T DailyIssue.Btn.Issue}" Command="{Binding IssueCommand}" IsEnabled="{Binding CanIssue}" />
+              </StackPanel>
+            </Border>
+          </Grid>
+
+          <!-- 2. Takeback -->
+          <Grid Visibility="{Binding ShowTakeback, Converter={StaticResource BoolToVisible}}" ToolTip="{l:T DailyIssue.Tip.Takeback}">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="3*" />
+              <ColumnDefinition Width="16" />
+              <ColumnDefinition Width="2*" />
+            </Grid.ColumnDefinitions>
+            <Border Style="{StaticResource Panel.Flush}" VerticalAlignment="Top">
+              <DataGrid ItemsSource="{Binding OutLines}" SelectedItem="{Binding SelectedOut}" MaxHeight="380" AutomationProperties.Name="{l:T DailyIssue.Tab.Takeback}">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="{l:T Hav.Field.Soldier}" Binding="{Binding Soldier}" Width="2*" />
+                  <DataGridTextColumn Header="{l:T Column.Item}" Binding="{Binding Line.ItemName}" Width="2*" />
+                  <DataGridTextColumn Header="{l:T Duty.Col.Serial}" Binding="{Binding Serial}" Width="*" />
+                  <DataGridTextColumn Header="{l:T DailyIssue.Col.Issued}" Binding="{Binding IssuedAtText}" Width="*" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </Border>
+            <Border Grid.Column="2" Style="{StaticResource Panel}" VerticalAlignment="Top">
+              <StackPanel>
+                <TextBlock Text="{Binding TakebackTitle}" Style="{StaticResource Text.Subtitle}" TextWrapping="Wrap" Margin="0,0,0,12" />
+                <StackPanel Visibility="{Binding HasOutSelection, Converter={StaticResource BoolToVisible}}">
+                  <c:FormField Label="{l:T DailyIssue.Field.SerialRead}" IsRequired="True" Margin="0,0,0,12">
+                    <TextBox Text="{Binding ReturnedSerial, UpdateSourceTrigger=PropertyChanged}" MaxLength="60" AutomationProperties.Name="{l:T DailyIssue.Field.SerialRead}" />
+                  </c:FormField>
+                  <c:FormField Label="{l:T DailyIssue.Field.Condition}" IsRequired="True" Margin="0,0,0,12">
+                    <ComboBox ItemsSource="{Binding Conditions}" SelectedItem="{Binding SelectedCondition}" DisplayMemberPath="Label" AutomationProperties.Name="{l:T DailyIssue.Field.Condition}" />
+                  </c:FormField>
+                  <c:FormField Label="{l:T DailyIssue.Field.Damage}" IsRequired="True" Margin="0,0,0,12" Visibility="{Binding IsDamaged, Converter={StaticResource BoolToVisible}}">
+                    <TextBox Text="{Binding ConditionRemarks, UpdateSourceTrigger=PropertyChanged}" MaxLength="300" AutomationProperties.Name="{l:T DailyIssue.Field.Damage}" />
+                  </c:FormField>
+                  <TextBlock c:UiBehaviors.RevealOnText="True" Text="{Binding Problem}" Foreground="{DynamicResource Brush.Danger}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8" />
+                  <Button Style="{StaticResource Button.Primary.Large}" HorizontalAlignment="Left" Content="{l:T DailyIssue.Btn.Takeback}" Command="{Binding TakeBackCommand}" IsEnabled="{Binding CanTakeBack}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </Grid>
+
+          <!-- Today's transactions -->
+          <Border Style="{StaticResource Panel.Flush}" Visibility="{Binding ShowToday, Converter={StaticResource BoolToVisible}}">
+            <DataGrid ItemsSource="{Binding TodayLines}" MaxHeight="420" AutomationProperties.Name="{l:T DailyIssue.Tab.Today}">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="{l:T Hav.Field.Soldier}" Binding="{Binding Soldier}" Width="2*" />
+                <DataGridTextColumn Header="{l:T Column.Item}" Binding="{Binding Line.ItemName}" Width="2*" />
+                <DataGridTextColumn Header="{l:T Duty.Col.Serial}" Binding="{Binding Serial}" Width="*" />
+                <DataGridTextColumn Header="{l:T DailyIssue.Col.Issued}" Binding="{Binding IssuedAtText}" Width="*" />
+                <DataGridTextColumn Header="{l:T DailyIssue.Col.Returned}" Binding="{Binding ReturnedAtText}" Width="*" />
+                <DataGridTextColumn Header="{l:T Column.Status}" Binding="{Binding Status}" Width="2*" />
+                <DataGridTextColumn Header="{l:T Hav.Col.Flags}" Binding="{Binding Flags}" Width="*" />
+              </DataGrid.Columns>
+            </DataGrid>
+          </Border>
+
+          <!-- Previous daily sheets -->
+          <StackPanel Visibility="{Binding ShowHistory, Converter={StaticResource BoolToVisible}}">
+            <Border Style="{StaticResource Panel.Flush}" Margin="0,0,0,8">
+              <DataGrid ItemsSource="{Binding Closes}" SelectedItem="{Binding SelectedClose}" MaxHeight="360" AutomationProperties.Name="{l:T DailyIssue.Tab.History}">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="{l:T DutyClose.Field.Day}" Binding="{Binding DutyDate}" Width="*" />
+                  <DataGridTextColumn Header="{l:T DutyClose.Col.ClosedBy}" Binding="{Binding ClosedByName}" Width="2*" />
+                  <DataGridTextColumn Header="{l:T Duty.Col.Issued}" Binding="{Binding TotalIssueLines}" Width="*" />
+                  <DataGridTextColumn Header="{l:T Duty.Col.Returned}" Binding="{Binding ReturnedLines}" Width="*" />
+                  <DataGridTextColumn Header="{l:T DutyClose.Col.Outstanding}" Binding="{Binding OutstandingLines}" Width="*" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </Border>
+            <Button Style="{StaticResource Button.Print}" HorizontalAlignment="Left" Content="{l:T DailyIssue.PrintSheet}" Command="{Binding PrintSheetCommand}" CommandParameter="history"
+                    Visibility="{Binding SelectedClose, Converter={StaticResource NullToVisible}}" />
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+    </c:StatePanel>
+  </DataTemplate>
+
+  <!-- ============================== Higher authorities: daily weapon activity (view only) ============================== -->
+  <DataTemplate DataType="{x:Type p:DailyActivityViewModel}">
+    <c:StatePanel State="{Binding State}" Error="{Binding LoadError}" RetryCommand="{Binding RefreshCommand}"
+                  EmptyTitle="{l:T DailyActivity.Empty.Title}" EmptyText="{l:T DailyActivity.Empty.Text}" EmptyGlyph="&#xE9D5;">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <StackPanel Margin="0,0,8,8" ToolTip="{l:T DailyActivity.Tip}">
+          <c:MessageBar Message="{Binding ActionMessage}" />
+          <DockPanel Margin="0,0,0,12" LastChildFill="False">
+            <c:FormField DockPanel.Dock="Left" Label="{l:T DailyActivity.Field.Day}" Margin="0">
+              <DatePicker HorizontalAlignment="Left" SelectedDate="{Binding Day}" AutomationProperties.Name="{l:T DailyActivity.Field.Day}" />
+            </c:FormField>
+          </DockPanel>
+          <ItemsControl ItemsSource="{Binding Stats}" ItemTemplate="{StaticResource DayStatTile}" Margin="0,0,0,12" Focusable="False">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+
+          <Border Style="{StaticResource Panel.Flush}" Margin="0,0,0,16">
+            <DataGrid ItemsSource="{Binding Companies}" SelectedItem="{Binding Selected}" MaxHeight="300" AutomationProperties.Name="{l:T DailyActivity.Col.Company}">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="{l:T DailyActivity.Col.Company}" Binding="{Binding Company}" Width="2*" />
+                <DataGridTextColumn Header="{l:T DailyIssue.Col.Issued}" Binding="{Binding Issued}" Width="*" />
+                <DataGridTextColumn Header="{l:T DailyIssue.Col.Returned}" Binding="{Binding Returned}" Width="*" />
+                <DataGridTextColumn Header="{l:T DailyIssue.Stat.Out}" Binding="{Binding StillOut}" Width="*" />
+                <DataGridTextColumn Header="{l:T DailyActivity.Col.Exceptions}" Binding="{Binding Exceptions}" Width="*" />
+                <DataGridTextColumn Header="{l:T DailyActivity.Col.Sheet}" Binding="{Binding Sheet}" Width="2*" />
+                <DataGridTextColumn Header="{l:T DailyActivity.Col.ApprovedBy}" Binding="{Binding ApprovedBy}" Width="2*" />
+              </DataGrid.Columns>
+            </DataGrid>
+          </Border>
+
+          <Border Style="{StaticResource Panel}" Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisible}}">
+            <StackPanel>
+              <DockPanel Margin="0,0,0,10" LastChildFill="False">
+                <TextBlock DockPanel.Dock="Left" Text="{Binding SelectedTitle}" Style="{StaticResource Text.Subtitle}" VerticalAlignment="Center" />
+                <Button DockPanel.Dock="Right" Style="{StaticResource Button.Print}" Content="{l:T DailyIssue.PrintSheet}" Command="{Binding PrintSheetCommand}" />
+              </DockPanel>
+              <ContentControl Content="{Binding Flow}" Focusable="False" />
+              <TextBox Width="280" HorizontalAlignment="Left" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Tag="{l:T Hav.Field.Search}" AutomationProperties.Name="{l:T Hav.Field.Search}" Margin="0,0,0,8" />
+              <Border Style="{StaticResource Panel.Flush}">
+                <DataGrid ItemsSource="{Binding Transactions}" MaxHeight="300" AutomationProperties.Name="{l:T DailyActivity.Col.Company}">
+                  <DataGrid.Columns>
+                    <DataGridTextColumn Header="{l:T Hav.Field.Soldier}" Binding="{Binding Soldier}" Width="2*" />
+                    <DataGridTextColumn Header="{l:T Column.Item}" Binding="{Binding Line.ItemName}" Width="2*" />
+                    <DataGridTextColumn Header="{l:T Duty.Col.Serial}" Binding="{Binding Serial}" Width="*" />
+                    <DataGridTextColumn Header="{l:T DailyIssue.Col.Issued}" Binding="{Binding IssuedAtText}" Width="*" />
+                    <DataGridTextColumn Header="{l:T DailyIssue.Col.Returned}" Binding="{Binding ReturnedAtText}" Width="*" />
+                    <DataGridTextColumn Header="{l:T Column.Status}" Binding="{Binding Status}" Width="2*" />
+                    <DataGridTextColumn Header="{l:T Hav.Col.Flags}" Binding="{Binding Flags}" Width="*" />
+                  </DataGrid.Columns>
+                </DataGrid>
+              </Border>
+            </StackPanel>
+          </Border>
         </StackPanel>
       </ScrollViewer>
     </c:StatePanel>

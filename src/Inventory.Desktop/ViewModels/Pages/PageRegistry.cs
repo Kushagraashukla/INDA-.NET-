@@ -64,6 +64,8 @@ public static class PageRegistry
         [PageKey.DutyDesk] = typeof(DutyDeskViewModel),
         [PageKey.DutyVerification] = typeof(DutyVerificationViewModel),
         [PageKey.DutyDayClose] = typeof(DutyDayCloseViewModel),
+        [PageKey.DailyIssue] = typeof(DailyIssueViewModel),
+        [PageKey.DailyActivity] = typeof(DailyActivityViewModel),
         [PageKey.LeaveRoster] = typeof(LeaveRosterViewModel),
         [PageKey.Dispatch] = typeof(DispatchViewModel),
         [PageKey.IncomingDispatches] = typeof(IncomingDispatchesViewModel),

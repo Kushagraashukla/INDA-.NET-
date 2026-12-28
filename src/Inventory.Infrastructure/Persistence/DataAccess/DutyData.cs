@@ -124,7 +124,7 @@ internal sealed class DutyData(InventoryDbContext db, IPermanentIssueData perman
             r.Id, r.IndentNumber, r.UnitId, units.GetValueOrDefault(r.UnitId, string.Empty), r.ActivityTypeCode, r.DutyReference, r.ExpectedIssueAt, r.ExpectedReturnAt, r.StatusCode,
             users.GetValueOrDefault(r.RaisedByUserId), r.CreatedAt, r.SubmittedAt, waiting.GetValueOrDefault(r.Id), r.StatusCode == DutyIndentStatuses.Cancelled ? r.CancelReason ?? r.DecisionReason : r.DecisionReason ?? r.CancelReason, lineCounts.GetValueOrDefault(r.Id),
             issue.Count(i => i.IndentId == r.Id && i.StatusCode is DutyIssueStatuses.Issued or DutyIssueStatuses.HandedOver or DutyIssueStatuses.ReturnPrepared or DutyIssueStatuses.Returned),
-            issue.Count(i => i.IndentId == r.Id && DutyIssueStatuses.IsOut(i.StatusCode)))).ToList();
+            issue.Count(i => i.IndentId == r.Id && DutyIssueStatuses.IsOut(i.StatusCode)), r.IsDirect)).ToList();
     }
 
     private async Task<Dictionary<Guid, string>> WaitingRolesAsync(IReadOnlyList<DutyIndent> rows, CancellationToken ct)
@@ -270,7 +270,7 @@ internal sealed class DutyData(InventoryDbContext db, IPermanentIssueData perman
                 l.AcknowledgedPersonId is { } ap ? persons.GetValueOrDefault(ap)?.FullName : null, l.AcknowledgedAt, UserName(l.AcknowledgementRecordedByUserId), UserName(l.ReturnedByUserId),
                 l.ReturnedAt, UserName(l.ReturnVerifiedByUserId), l.ReturnVerifiedAt, l.ReturnConditionCode, l.ConditionRemarks, l.DefectId, defect?.DefectNumber, defect?.StatusCode,
                 l.MismatchSerialNumber, l.MismatchAt, l.MismatchCount, l.DispositionCode, l.DispositionReason, l.DiscrepancyId is { } dc ? discs.GetValueOrDefault(dc) : null,
-                handovers.TryGetValue(l.Id, out var to) ? handoverNames.GetValueOrDefault(to) : null, overdue, l.RejectReason, doc?.StatusCode == "SUBMITTED");
+                handovers.TryGetValue(l.Id, out var to) ? handoverNames.GetValueOrDefault(to) : null, overdue, l.RejectReason, doc?.StatusCode == "SUBMITTED", l.IsDirect);
         }).ToList();
     }
 

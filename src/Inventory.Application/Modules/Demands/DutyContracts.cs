@@ -33,6 +33,17 @@ public sealed record PrepareDutyReturn(Guid IssueLineId, string? ReturnedSerialN
 /// <summary>Outcome of presenting a return: a wrong serial is refused (and recorded), never posted.</summary>
 public sealed record DutyReturnOutcome(bool Accepted, string? RefusalCode, string? Message);
 
+/// <summary>
+/// The Company NCO's routine daily issue (<c>duty.direct</c>): one soldier of the company, one serial (or lot quantity) drawn from a store
+/// the company can draw from. The stock moves at once; the Company JCO later approves the consolidated day sheet.
+/// </summary>
+public sealed record DirectDutyIssue(Guid UnitId, Guid PersonId, Guid ItemTypeId, Guid StoreId, Guid? SerializedItemId = null, Guid? LotId = null, int Quantity = 1);
+
+public sealed record DirectDutyIssued(Guid IssueLineId, string IndentNumber);
+
+/// <summary>The Company NCO's takeback: the serial read off the item is checked against the issued serial, then the return is posted at once.</summary>
+public sealed record DirectDutyReturn(Guid IssueLineId, string? ReturnedSerialNumber, int? Quantity, string ConditionCode, string? ConditionRemarks);
+
 public sealed record RecordDutyHandover(Guid IssueLineId, Guid ToPersonId, string Reason, DateTime? HandoverAt = null);
 
 public sealed record ReportDutyDefect(Guid IssueLineId, string Description, Guid? DefectTypeValueId = null);
@@ -47,7 +58,8 @@ public sealed record DutyEscalationResult(bool Configured, int Overdue, int Noti
 
 public sealed record DutyIndentListItem(
     Guid Id, string IndentNumber, Guid UnitId, string UnitName, string ActivityTypeCode, string DutyReference, DateTime ExpectedIssueAt, DateTime? ExpectedReturnAt,
-    string StatusCode, string? RaisedByName, DateTime CreatedAt, DateTime? SubmittedAt, string? WaitingForRoleCode, string? LastReason, int LineCount, int IssuedLines, int OutstandingLines);
+    string StatusCode, string? RaisedByName, DateTime CreatedAt, DateTime? SubmittedAt, string? WaitingForRoleCode, string? LastReason, int LineCount, int IssuedLines, int OutstandingLines,
+    bool IsDirect = false);
 
 public sealed record DutyIndentLineView(
     Guid Id, int LineNo, Guid ItemTypeId, string ItemCode, string ItemName, bool IsSerialized, Guid PersonId, string PersonName, string PersonnelNumber,
@@ -60,7 +72,7 @@ public sealed record DutyIssueLineView(
     string? VerifyRemarks, DateTime? IssuedAt, string? AcknowledgedPersonName, DateTime? AcknowledgedAt, string? AcknowledgementRecordedByName, string? ReturnedByName,
     DateTime? ReturnedAt, string? ReturnVerifiedByName, DateTime? ReturnVerifiedAt, string? ReturnConditionCode, string? ConditionRemarks, Guid? DefectId, string? DefectNumber,
     string? DefectStatusCode, string? MismatchSerialNumber, DateTime? MismatchAt, int MismatchCount, string? DispositionCode, string? DispositionReason, string? DiscrepancyNumber,
-    string? HandoverToName, bool IsOverdue, string? RejectReason, bool NeedsApproval);
+    string? HandoverToName, bool IsOverdue, string? RejectReason, bool NeedsApproval, bool IsDirect = false);
 
 public sealed record DutyIndentDetail(
     DutyIndentListItem Item, string? Remarks, string? AuthorityReference, string? DecisionReason, string? CancelReason, IReadOnlyList<DutyIndentLineView> Lines,

@@ -48,6 +48,12 @@ public static class PermissionCatalog
     public const string DutyIssue = "duty.issue";
     public const string DutyVerify = "duty.verify";
     public const string DutyAcknowledge = "duty.acknowledge";
+
+    /// <summary>W2 routine daily issue and takeback recorded directly by the Company NCO (no per-transaction approval).</summary>
+    public const string DutyDirect = "duty.direct";
+
+    /// <summary>W2 approval of one company's consolidated daily sheet by the Company JCO.</summary>
+    public const string DutySheetApprove = "duty.sheet.approve";
     public const string ReceiptRegister = "rcp.register";
     public const string ReceiptEnter = "rcp.enter";
     public const string ReceiptAccept = "rcp.accept";
@@ -95,6 +101,8 @@ public static class PermissionCatalog
         (DutyIssue, "DMD", "Prepare duty issues and returns by serial, record return condition and interim handovers (Kote NCO, W2 steps 3 and 6)"),
         (DutyVerify, "DMD", "Counter-check duty issues and returns against the indent and close the duty day (Kote JCO, W2 steps 4, 6 and 7)"),
         (DutyAcknowledge, "DMD", "Record a soldier's acknowledgement of duty receipt at the counter (Company Havildar, W2 step 5)"),
+        (DutyDirect, "DMD", "Issue weapons to the company's soldiers and take them back each day, without per-transaction approval (Company NCO, W2)"),
+        (DutySheetApprove, "DMD", "Approve the company's consolidated daily issue and return sheet at the end of the day (Company JCO, W2)"),
         (ReceiptRegister, "TRX", "Register an expected receipt of arms or equipment on its authority (Quartermaster, Workflow 5 step 1)"),
         (ReceiptEnter, "TRX", "Enter the received items' serials and particulars and prepare the draft receipt voucher (Kote NCO, Workflow 5 step 3)"),
         (ReceiptAccept, "TRX", "Accept a certified receipt into the primary account (Quartermaster, Workflow 5 step 5)"),

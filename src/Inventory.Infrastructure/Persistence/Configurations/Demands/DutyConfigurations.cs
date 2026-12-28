@@ -36,6 +36,7 @@ internal sealed class DutyIndentConfiguration : IEntityTypeConfiguration<DutyInd
         builder.Property(e => e.DecisionReason).HasTextColumn("decision_reason");
         builder.Property(e => e.CancelReason).HasTextColumn("cancel_reason");
         builder.Property(e => e.Remarks).HasTextColumn("remarks");
+        builder.HasBooleanColumn(e => e.IsDirect, "is_direct", false);
         builder.HasRowVersion(e => e.RowVersion);
 
         builder.HasCodeCheck("activity_type_code", DutyActivityTypes.All);
@@ -128,6 +129,7 @@ internal sealed class DutyIssueLineConfiguration : IEntityTypeConfiguration<Duty
         builder.Property(e => e.DiscrepancyId).HasTextColumn("discrepancy_id");
         builder.Property(e => e.DayCloseId).HasTextColumn("day_close_id");
         builder.Property(e => e.RejectReason).HasTextColumn("reject_reason");
+        builder.HasBooleanColumn(e => e.IsDirect, "is_direct", false);
         builder.HasRowVersion(e => e.RowVersion);
 
         builder.HasCodeCheck("status_code", DutyIssueStatuses.All);
@@ -135,7 +137,7 @@ internal sealed class DutyIssueLineConfiguration : IEntityTypeConfiguration<Duty
         builder.HasCheck("quantity", "quantity > 0 AND returned_quantity >= 0 AND returned_quantity <= quantity");
         builder.HasCheck("disposition_code", "disposition_code IS NULL OR disposition_code IN ('RETURNED','INTERIM_HANDOVER','OUTSTANDING_WITH_REASON','DAMAGED','DISCREPANCY','CANCELLED_NO_SHOW')");
         builder.HasCheck("return_condition_code", "return_condition_code IS NULL OR return_condition_code IN ('SERVICEABLE','DEFECT_REPORTED')");
-        builder.HasCheck("verified", "status_code IN ('PREPARED','REJECTED','CANCELLED') OR verified_by_user_id IS NOT NULL");
+        builder.HasCheck("verified", "status_code IN ('PREPARED','REJECTED','CANCELLED') OR verified_by_user_id IS NOT NULL OR is_direct = 1");
         builder.HasCheck("maker_checker", "verified_by_user_id IS NULL OR verified_by_user_id <> prepared_by_user_id");
         builder.HasCheck("return_maker_checker", "return_verified_by_user_id IS NULL OR return_verified_by_user_id <> returned_by_user_id");
 

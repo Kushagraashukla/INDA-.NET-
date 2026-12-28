@@ -306,6 +306,87 @@ public sealed class DutyService(
             cancellationToken);
     }
 
+    // ---- Company NCO: routine daily issue, recorded directly ------------------------------------------------------------------------
+
+    /// <summary>
+    /// The Company NCO's routine issue of one serial (or lot quantity) to a soldier of the company. It needs <c>duty.direct</c> on the
+    /// company only: no indent, no Commander approval, no Kote counter-check and no second-person approval of the posting. The records stay
+    /// complete: a one-issue indent flagged direct, its line, the issue line (maker = the NCO) and the posted <c>DUTY_OUT</c>. The Company
+    /// JCO's approval of the consolidated day sheet is the control that follows. Duplicate issue of a serial, an unserviceable serial and
+    /// an item that is not in a store the company draws from are all refused exactly as in the ordinary issue.
+    /// </summary>
+    public Task<DirectDutyIssued> DirectIssueAsync(DirectDutyIssue command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        return unitOfWork.ExecuteInTransactionAsync(
+            async ct =>
+            {
+                await access.DemandAsync(PermissionCatalog.DutyDirect, command.UnitId, ct).ConfigureAwait(false);
+                var user = await access.GetActiveUserIdAsync(ct).ConfigureAwait(false);
+                Guard.Found(await organization.FindUnitAsync(command.UnitId, ct).ConfigureAwait(false), "Unit", command.UnitId);
+                var person = Guard.Found(await personnel.FindPersonAsync(command.PersonId, ct).ConfigureAwait(false), "Soldier", command.PersonId);
+                Guard.Rule(await personnel.GetCurrentUnitIdAsync(person.Id, ct).ConfigureAwait(false) == command.UnitId, "duty.direct.soldier", "The soldier does not belong to this company.");
+                var store = Guard.Found(await organization.FindStoreAsync(command.StoreId, ct).ConfigureAwait(false), "Store", command.StoreId);
+                Guard.Rule(
+                    store.UnitId == command.UnitId || (await organization.GetAncestorIdsAsync(command.UnitId, ct).ConfigureAwait(false)).Contains(store.UnitId),
+                    "duty.direct.store", "This company does not draw from that store.");
+                var type = Guard.Found(await inventory.FindItemTypeAsync(command.ItemTypeId, ct).ConfigureAwait(false), "Item type", command.ItemTypeId);
+                Guard.Rule(!type.IsAmmunition, "duty.direct.ammunition", "Ammunition is not issued through the daily weapon issue.");
+                if (type.IsSerialized)
+                {
+                    Guard.Rule(command.SerializedItemId is not null && command.LotId is null && command.Quantity == 1, "duty.issue.serial_required", "Choose one serial for this serialized item.");
+                    var item = Guard.Found(await inventory.FindSerializedItemAsync(command.SerializedItemId!.Value, ct).ConfigureAwait(false), "Serialized item", command.SerializedItemId.Value);
+                    Guard.Rule(item.ItemTypeId == type.Id, "duty.issue.item_mismatch", $"Serial {item.SerialNumber} is not a {type.Nomenclature}.");
+                    Guard.Rule(await data.FindLiveIssueLineBySerialAsync(item.Id, ct).ConfigureAwait(false) is null, "duty.issue.duplicate_serial", $"Serial {item.SerialNumber} is already out on duty or being issued.");
+                }
+                else
+                {
+                    Guard.Rule(command.SerializedItemId is null && command.Quantity > 0, "duty.issue.quantity", "Give the quantity to issue.");
+                }
+
+                var now = clock.UtcNow;
+                var local = await administration.ToLocalDateAsync(now, ct).ConfigureAwait(false);
+                var indent = new DutyIndent
+                {
+                    IndentNumber = await numbers.NextAsync(RecordSeries.DutyIndent, local.Year, ct).ConfigureAwait(false),
+                    UnitId = command.UnitId,
+                    DutyReference = $"Daily issue {local:yyyy-MM-dd}",
+                    ExpectedIssueAt = now,
+                    StatusCode = DutyIndentStatuses.Approved,
+                    RaisedByUserId = user,
+                    CreatedAt = now,
+                    SubmittedAt = now,
+                    IsDirect = true,
+                };
+                var indentLine = new DutyIndentLine
+                {
+                    IndentId = indent.Id, LineNo = 1, ItemTypeId = type.Id, PersonId = person.Id, RequestedQuantity = command.Quantity, ApprovedQuantity = command.Quantity,
+                };
+                data.Add(indent);
+                data.Add(indentLine);
+                var document = await documents.CreateDraftAsync(
+                    new CreateDocument(
+                        DocumentKinds.DutyOut, store.UnitId, now,
+                        [new DocumentLineInput(type.Id, command.Quantity, command.SerializedItemId, command.LotId, PersonId: person.Id)],
+                        FromStoreId: store.Id, SourceReference: indent.IndentNumber, AuthorityReference: indent.IndentNumber, Remarks: $"Daily issue by the Company NCO ({indent.IndentNumber})"),
+                    user, ct).ConfigureAwait(false);
+                await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
+                var documentLine = (await transactions.GetLinesAsync(document.Id, ct).ConfigureAwait(false)).Single();
+                await engine.ValidateAsync(document, ct).ConfigureAwait(false);
+                var issueLine = new DutyIssueLine
+                {
+                    IndentId = indent.Id, IndentLineId = indentLine.Id, ItemTypeId = type.Id, PersonId = person.Id, SerializedItemId = command.SerializedItemId, LotId = command.LotId,
+                    Quantity = command.Quantity, IssueDocumentId = document.Id, IssueDocumentLineId = documentLine.Id, PreparedByUserId = user, PreparedAt = now, IsDirect = true,
+                };
+                data.Add(issueLine);
+                await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
+                await engine.PostAsync(document, await systemActor.GetUserIdAsync(ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+                await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
+                return new DirectDutyIssued(issueLine.Id, indent.IndentNumber);
+            },
+            cancellationToken);
+    }
+
     // ---- step 4: the Kote JCO counter-checks the issue ---------------------------------------------------------------------------
 
     public Task<string> VerifyIssueAsync(Guid issueLineId, VerifyDutyLineRequest command, CancellationToken cancellationToken)
@@ -388,69 +469,99 @@ public sealed class DutyService(
     public Task<DutyReturnOutcome> PrepareReturnAsync(PrepareDutyReturn command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        return unitOfWork.ExecuteInTransactionAsync(ct => PrepareReturnCoreAsync(command, PermissionCatalog.DutyIssue, direct: false, ct), cancellationToken);
+    }
+
+    /// <summary>
+    /// The Company NCO's takeback (<c>duty.direct</c>), only for an issue the Company NCO recorded directly: the same serial and condition
+    /// checks as the ordinary return, then the <c>DUTY_IN</c> is posted at once. A wrong serial is refused and posts nothing.
+    /// </summary>
+    public Task<DutyReturnOutcome> DirectReturnAsync(DirectDutyReturn command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
         return unitOfWork.ExecuteInTransactionAsync(
             async ct =>
             {
-                var (line, indent) = await LoadLineAsync(command.IssueLineId, ct).ConfigureAwait(false);
-                await access.DemandAsync(PermissionCatalog.DutyIssue, indent.UnitId, ct).ConfigureAwait(false);
-                var user = await access.GetActiveUserIdAsync(ct).ConfigureAwait(false);
-                Guard.Rule(line.StatusCode != DutyIssueStatuses.Returned, "duty.return.duplicate", "This item has already been returned.");
-                Guard.Rule(line.StatusCode != DutyIssueStatuses.ReturnPrepared, "duty.return.pending", "A return of this line is already waiting for the Kote JCO.");
-                Guard.Rule(line.StatusCode is DutyIssueStatuses.Issued or DutyIssueStatuses.HandedOver, "duty.return.stage", "Only an item that is out on duty can be returned.");
-                Guard.Rule(command.ConditionCode is ConditionServiceable or ConditionDefect, "duty.return.condition", "The condition must be SERVICEABLE or DEFECT_REPORTED.");
-                var remarks = Guard.Optional(command.ConditionRemarks);
-                Guard.Rule(command.ConditionCode != ConditionDefect || remarks is not null, "duty.return.defect_details", "Describe the damage or defect found on return.");
-
-                var now = clock.UtcNow;
-                if (line.SerializedItemId is { } issuedSerial)
+                var outcome = await PrepareReturnCoreAsync(
+                    new PrepareDutyReturn(command.IssueLineId, command.ReturnedSerialNumber, command.Quantity, command.ConditionCode, command.ConditionRemarks),
+                    PermissionCatalog.DutyDirect, direct: true, ct).ConfigureAwait(false);
+                if (!outcome.Accepted)
                 {
-                    var presented = Guard.Required(command.ReturnedSerialNumber, "Returned serial").Trim();
-                    var expected = await SerialNumberAsync(issuedSerial, ct).ConfigureAwait(false);
-                    if (!string.Equals(expected, presented, StringComparison.OrdinalIgnoreCase))
-                    {
-                        line.MismatchSerialNumber = presented;
-                        line.MismatchAt = now;
-                        line.MismatchByUserId = user;
-                        line.MismatchCount++;
-                        await NotifyAsync(
-                            indent.UnitId, [KoteJcoRole], NotificationSeverities.Critical, $"Wrong serial returned: {indent.IndentNumber}",
-                            $"Serial {presented} was presented for issued serial {expected}. The return was refused and nothing was posted.",
-                            $"W2-MISMATCH:{line.Id}:{line.MismatchCount}", line.Id, ct).ConfigureAwait(false);
-                        await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
-                        return new DutyReturnOutcome(false, "duty.return.wrong_serial", $"Serial {presented} is not the issued serial {expected}. The return is refused and has been reported to the Kote JCO.");
-                    }
+                    return outcome;
                 }
 
-                var quantity = line.SerializedItemId is null ? command.Quantity ?? line.Quantity - line.ReturnedQuantity : 1;
-                Guard.Rule(quantity > 0, "duty.return.quantity", "Give the quantity returned.");
-                Guard.Rule(quantity <= line.Quantity - line.ReturnedQuantity, "duty.return.over", $"Only {line.Quantity - line.ReturnedQuantity} remain to be returned on this line.");
-                var conditionId = await data.FindLookupValueIdAsync(LookupLists.ReturnCondition, command.ConditionCode, ct).ConfigureAwait(false);
-                var issueDocument = Guard.Found(await transactions.FindDocumentAsync(line.IssueDocumentId, ct).ConfigureAwait(false), "Document", line.IssueDocumentId);
-                var document = await documents.CreateDraftAsync(
-                    new CreateDocument(
-                        DocumentKinds.DutyIn, issueDocument.UnitId, now,
-                        [new DocumentLineInput(line.ItemTypeId, quantity, line.SerializedItemId, line.LotId, PersonId: line.PersonId, RelatedLineId: line.IssueDocumentLineId,
-                            ReturnConditionValueId: conditionId, LineRemarks: remarks)],
-                        SourceReference: indent.IndentNumber, Remarks: $"Daily duty return against {indent.IndentNumber}"),
-                    user, ct).ConfigureAwait(false);
+                var line = Guard.Found(await data.FindIssueLineAsync(command.IssueLineId, ct).ConfigureAwait(false), "Duty issue line", command.IssueLineId);
+                var document = Guard.Found(await transactions.FindDocumentAsync(line.ReturnDocumentId!.Value, ct).ConfigureAwait(false), "Document", line.ReturnDocumentId.Value);
+                await engine.PostAsync(document, await systemActor.GetUserIdAsync(ct).ConfigureAwait(false), ct).ConfigureAwait(false);
                 await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
-                var documentLine = (await transactions.GetLinesAsync(document.Id, ct).ConfigureAwait(false)).Single();
-                await engine.ValidateAsync(document, ct).ConfigureAwait(false);
-                line.ReturnDocumentId = document.Id;
-                line.ReturnDocumentLineId = documentLine.Id;
-                line.ReturnSerializedItemId = line.SerializedItemId;
-                line.ReturnQuantity = quantity;
-                line.ReturnedByUserId = user;
-                line.ReturnedAt = now;
-                line.ReturnVerifiedByUserId = null;
-                line.ReturnVerifiedAt = null;
-                line.ReturnConditionCode = command.ConditionCode;
-                line.ConditionRemarks = remarks;
-                line.StatusCode = DutyIssueStatuses.ReturnPrepared;
-                await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
-                return new DutyReturnOutcome(true, null, null);
+                return outcome;
             },
             cancellationToken);
+    }
+
+    private async Task<DutyReturnOutcome> PrepareReturnCoreAsync(PrepareDutyReturn command, string permission, bool direct, CancellationToken ct)
+    {
+        var (line, indent) = await LoadLineAsync(command.IssueLineId, ct).ConfigureAwait(false);
+        await access.DemandAsync(permission, indent.UnitId, ct).ConfigureAwait(false);
+        Guard.Rule(indent.IsDirect == direct, "duty.return.route", direct
+            ? "This item was issued against an indent: it is taken back at the Kote desk."
+            : "This item was issued directly by the Company NCO: the Company NCO takes it back.");
+        var user = await access.GetActiveUserIdAsync(ct).ConfigureAwait(false);
+        Guard.Rule(line.StatusCode != DutyIssueStatuses.Returned, "duty.return.duplicate", "This item has already been returned.");
+        Guard.Rule(line.StatusCode != DutyIssueStatuses.ReturnPrepared, "duty.return.pending", "A return of this line is already waiting for the Kote JCO.");
+        Guard.Rule(line.StatusCode is DutyIssueStatuses.Issued or DutyIssueStatuses.HandedOver, "duty.return.stage", "Only an item that is out on duty can be returned.");
+        Guard.Rule(command.ConditionCode is ConditionServiceable or ConditionDefect, "duty.return.condition", "The condition must be SERVICEABLE or DEFECT_REPORTED.");
+        var remarks = Guard.Optional(command.ConditionRemarks);
+        Guard.Rule(command.ConditionCode != ConditionDefect || remarks is not null, "duty.return.defect_details", "Describe the damage or defect found on return.");
+
+        var now = clock.UtcNow;
+        if (line.SerializedItemId is { } issuedSerial)
+        {
+            var presented = Guard.Required(command.ReturnedSerialNumber, "Returned serial").Trim();
+            var expected = await SerialNumberAsync(issuedSerial, ct).ConfigureAwait(false);
+            if (!string.Equals(expected, presented, StringComparison.OrdinalIgnoreCase))
+            {
+                line.MismatchSerialNumber = presented;
+                line.MismatchAt = now;
+                line.MismatchByUserId = user;
+                line.MismatchCount++;
+                await NotifyAsync(
+                    indent.UnitId, [KoteJcoRole], NotificationSeverities.Critical, $"Wrong serial returned: {indent.IndentNumber}",
+                    $"Serial {presented} was presented for issued serial {expected}. The return was refused and nothing was posted.",
+                    $"W2-MISMATCH:{line.Id}:{line.MismatchCount}", line.Id, ct).ConfigureAwait(false);
+                await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
+                return new DutyReturnOutcome(false, "duty.return.wrong_serial", $"Serial {presented} is not the issued serial {expected}. The return is refused and has been reported to the Kote JCO.");
+            }
+        }
+
+        var quantity = line.SerializedItemId is null ? command.Quantity ?? line.Quantity - line.ReturnedQuantity : 1;
+        Guard.Rule(quantity > 0, "duty.return.quantity", "Give the quantity returned.");
+        Guard.Rule(quantity <= line.Quantity - line.ReturnedQuantity, "duty.return.over", $"Only {line.Quantity - line.ReturnedQuantity} remain to be returned on this line.");
+        var conditionId = await data.FindLookupValueIdAsync(LookupLists.ReturnCondition, command.ConditionCode, ct).ConfigureAwait(false);
+        var issueDocument = Guard.Found(await transactions.FindDocumentAsync(line.IssueDocumentId, ct).ConfigureAwait(false), "Document", line.IssueDocumentId);
+        var document = await documents.CreateDraftAsync(
+            new CreateDocument(
+                DocumentKinds.DutyIn, issueDocument.UnitId, now,
+                [new DocumentLineInput(line.ItemTypeId, quantity, line.SerializedItemId, line.LotId, PersonId: line.PersonId, RelatedLineId: line.IssueDocumentLineId,
+                    ReturnConditionValueId: conditionId, LineRemarks: remarks)],
+                SourceReference: indent.IndentNumber, Remarks: $"Daily duty return against {indent.IndentNumber}"),
+            user, ct).ConfigureAwait(false);
+        await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
+        var documentLine = (await transactions.GetLinesAsync(document.Id, ct).ConfigureAwait(false)).Single();
+        await engine.ValidateAsync(document, ct).ConfigureAwait(false);
+        line.ReturnDocumentId = document.Id;
+        line.ReturnDocumentLineId = documentLine.Id;
+        line.ReturnSerializedItemId = line.SerializedItemId;
+        line.ReturnQuantity = quantity;
+        line.ReturnedByUserId = user;
+        line.ReturnedAt = now;
+        line.ReturnVerifiedByUserId = null;
+        line.ReturnVerifiedAt = null;
+        line.ReturnConditionCode = command.ConditionCode;
+        line.ConditionRemarks = remarks;
+        line.StatusCode = DutyIssueStatuses.ReturnPrepared;
+        await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
+        return new DutyReturnOutcome(true, null, null);
     }
 
     public Task<string> VerifyReturnAsync(Guid issueLineId, VerifyDutyLineRequest command, CancellationToken cancellationToken)
@@ -569,7 +680,11 @@ public sealed class DutyService(
         unitOfWork.ExecuteInTransactionAsync(
             async ct =>
             {
-                await access.DemandAsync(PermissionCatalog.DutyVerify, unitId, ct).ConfigureAwait(false);
+                if (!await HoldsAsync(PermissionCatalog.DutySheetApprove, unitId, ct).ConfigureAwait(false))
+                {
+                    await access.DemandAsync(PermissionCatalog.DutyVerify, unitId, ct).ConfigureAwait(false);
+                }
+
                 await RunOverdueCoreAsync(unitId, ct).ConfigureAwait(false);
                 await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
                 return await BuildSheetAsync(unitId, dutyDate, ct).ConfigureAwait(false);
@@ -582,7 +697,12 @@ public sealed class DutyService(
         return unitOfWork.ExecuteInTransactionAsync(
             async ct =>
             {
-                await access.DemandAsync(PermissionCatalog.DutyVerify, command.UnitId, ct).ConfigureAwait(false);
+                // The Kote JCO closes a duty day on the ordinary route; the Company JCO approves the company's consolidated day sheet.
+                if (!await HoldsAsync(PermissionCatalog.DutySheetApprove, command.UnitId, ct).ConfigureAwait(false))
+                {
+                    await access.DemandAsync(PermissionCatalog.DutyVerify, command.UnitId, ct).ConfigureAwait(false);
+                }
+
                 var user = await access.GetActiveUserIdAsync(ct).ConfigureAwait(false);
                 var today = await administration.GetLocalTodayAsync(clock, ct).ConfigureAwait(false);
                 Guard.Rule(command.DutyDate <= today, "duty.dayclose.future", "A duty day cannot be closed before it has happened.");
