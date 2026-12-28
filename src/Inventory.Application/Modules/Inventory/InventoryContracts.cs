@@ -13,7 +13,11 @@ public sealed record CreateItemType(
     bool IsConsumable,
     bool RequiresCaseReturn,
     Guid UnitOfMeasureValueId,
-    bool IsControlled);
+    bool IsControlled,
+    string? SerialPolicyCode = null);
+
+/// <summary>Sets how an individually tracked model's serial numbers are treated (REQUIRED or OPTIONAL). A quantity-tracked model stays NONE.</summary>
+public sealed record SetSerialPolicy(string SerialPolicyCode);
 
 /// <summary>New lot; <see cref="ReceivingUnitId"/> lets a document maker of that unit register it while receiving.</summary>
 public sealed record CreateLot(Guid ItemTypeId, string LotNumber, DateOnly? ManufactureDate, DateOnly? ExpiryDate, string? Remarks, Guid? ReceivingUnitId = null);

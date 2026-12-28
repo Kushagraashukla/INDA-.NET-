@@ -94,6 +94,59 @@ public sealed record DutyIssueRow(DutyIssueLineView Line)
     public string IssuedAtText => Line.IssuedAt?.ToLocalTime().ToString("dd MMM, HHmm", Loc.Instance.Culture) ?? string.Empty;
 }
 
+/// <summary>The duty process bar of one indent: its steps, and the status label when the indent is off the main chain.</summary>
+public sealed record DutyFlowView(IReadOnlyList<StageStep> Steps, string? OffChain);
+
+/// <summary>
+/// Builds the W2 process bar from existing data only: the indent status plus the state of each indent line's live issue line.
+/// Steps: raised → approved → counter-check (prepared/verified) → out on duty → return check → completed. While the indent is open, the
+/// current step is the earliest one not yet reached by every non-cancelled line.
+/// </summary>
+public static class DutyFlow
+{
+    private static readonly string[] Keys = ["Raised", "Approved", "CounterCheck", "Out", "ReturnCheck", "Completed"];
+
+    public static DutyFlowView Build(string indentStatus, IEnumerable<DutyIndentLineView> lines, IEnumerable<DutyIssueLineView> issueLines)
+    {
+        var t = Loc.Instance;
+        int current;
+        string? off = null;
+        switch (indentStatus)
+        {
+            case "RAISED":
+                current = 0;
+                break;
+            case "COMPLETED":
+                current = Keys.Length;
+                break;
+            case "APPROVED":
+                current = Keys.Length - 1;
+                var issues = issueLines.ToList();
+                foreach (var line in lines.Where(l => l.StatusCode != "CANCELLED"))
+                {
+                    var live = issues.Where(i => i.IndentLineId == line.Id && i.StatusCode is not ("REJECTED" or "CANCELLED")).ToList();
+                    var stage = live.Count == 0 ? 1 : live.Min(i => i.StatusCode switch
+                    {
+                        "PREPARED" or "VERIFIED" => 2,
+                        "ISSUED" or "HANDED_OVER" => 3,
+                        "RETURN_PREPARED" => 4,
+                        _ => 5,
+                    });
+                    current = Math.Min(current, stage);
+                }
+
+                break;
+            default:
+                current = -1;
+                off = t["DutyIndent." + indentStatus];
+                break;
+        }
+
+        var steps = Keys.Select((k, i) => new StageStep(t["DutyFlow." + k], i < current ? "Done" : i == current ? "Current" : "Upcoming")).ToList();
+        return new DutyFlowView(steps, off);
+    }
+}
+
 /// <summary>Shared helpers of the four duty screens (printing, time entry).</summary>
 public static class DutyText
 {
@@ -227,6 +280,10 @@ public sealed partial class DutyIndentPortalViewModel(PageContext context) : Pag
 
     [ObservableProperty]
     public partial DutyProgressRow? SelectedProgress { get; set; }
+
+    /// <summary>The selected indent's process bar.</summary>
+    [ObservableProperty]
+    public partial DutyFlowView? Flow { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanAcknowledgeSelected), nameof(HasSelectedLineNote), nameof(ShowRemarks))]
@@ -384,6 +441,7 @@ public sealed partial class DutyIndentPortalViewModel(PageContext context) : Pag
         Progress.Clear();
         SelectedProgress = null;
         DetailSummary = null;
+        Flow = null;
         if (row is null)
         {
             return;
@@ -416,6 +474,7 @@ public sealed partial class DutyIndentPortalViewModel(PageContext context) : Pag
             }
 
             SelectedProgress = Progress.FirstOrDefault(p => p.Issue is { CanAcknowledge: true }) ?? Progress.FirstOrDefault();
+            Flow = DutyFlow.Build(detail.Item.StatusCode, detail.Lines, detail.IssueLines);
 
             var l = L;
             DetailSummary = string.Join(Environment.NewLine, new[]
@@ -877,12 +936,17 @@ public sealed partial class DutyDeskViewModel(PageContext context) : PageViewMod
         }
     }
 
+    /// <summary>The selected indent's process bar.</summary>
+    [ObservableProperty]
+    public partial DutyFlowView? Flow { get; set; }
+
     private async Task LoadIndentAsync(DutyIndentRow? row, CancellationToken ct)
     {
         Lines.Clear();
         Serials.Clear();
         Lots.Clear();
         SelectedLine = null;
+        Flow = null;
         if (row is null)
         {
             return;
@@ -891,6 +955,7 @@ public sealed partial class DutyDeskViewModel(PageContext context) : PageViewMod
         try
         {
             var detail = await Api.DutyIndentAsync(row.Item.Id, ct);
+            Flow = DutyFlow.Build(detail.Item.StatusCode, detail.Lines, detail.IssueLines);
             foreach (var line in detail.Lines)
             {
                 var flying = detail.IssueLines.Where(l => l.IndentLineId == line.Id && l.StatusCode is "PREPARED" or "VERIFIED").ToList();

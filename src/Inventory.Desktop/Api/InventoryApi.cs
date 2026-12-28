@@ -299,6 +299,20 @@ public sealed class InventoryApi(ApiClient client)
 
     public Task CompleteReceiptVoucherAsync(Guid id, CancellationToken ct) => client.PostAsync($"api/receipts/{Id(id)}/voucher/complete", new { }, ct);
 
+    public Task<IdResponse> UploadReceiptAttachmentAsync(Guid id, string fileName, byte[] content, CancellationToken ct) =>
+        client.PostAsync<IdResponse>($"api/receipts/{Id(id)}/attachments", new ReceiptAttachmentRequest(fileName, content), ct);
+
+    public Task<DownloadedFile> ReceiptAttachmentAsync(Guid id, Guid attachmentId, CancellationToken ct) => client.DownloadAsync($"api/receipts/{Id(id)}/attachments/{Id(attachmentId)}", ct);
+
+    public Task RemoveReceiptAttachmentAsync(Guid id, Guid attachmentId, string? reason, CancellationToken ct) =>
+        client.PostAsync($"api/receipts/{Id(id)}/attachments/{Id(attachmentId)}/remove", new { reason = reason ?? string.Empty }, ct);
+
+    public Task<ReceiptItemCreated> CreateReceiptItemAsync(CreateReceiptItem command, CancellationToken ct) => client.PostAsync<ReceiptItemCreated>("api/receipts/items", command, ct);
+
+    public Task<IReadOnlyList<CheckDefinitionView>> ReceiptChecksAsync(Guid unitId, CancellationToken ct) => client.GetAsync<IReadOnlyList<CheckDefinitionView>>($"api/receipt-checks?unitId={Id(unitId)}", ct);
+
+    public Task SetReceiptChecksAsync(SetCheckDefinitions command, CancellationToken ct) => client.PostAsync("api/receipt-checks", command, ct);
+
     public Task<BoardSettingView?> CurrentReceivingBoardAsync(Guid unitId, CancellationToken ct) => client.GetAsync<BoardSettingView?>($"api/receipt-boards/current?unitId={Id(unitId)}", ct);
 
     public Task<IdResponse> SetReceivingBoardAsync(SetReceivingBoard command, CancellationToken ct) => client.PostAsync<IdResponse>("api/receipt-boards", command, ct);

@@ -95,8 +95,19 @@ internal sealed class ReceiptData(InventoryDbContext db, Inventory.Application.M
             where l.ReceiptId == id
             join t in db.ItemTypes on l.ItemTypeId equals t.Id
             orderby l.LineNo
-            select new ReceiptLineView(l.Id, l.LineNo, t.Id, t.ItemCode, t.Nomenclature, t.TrackingModeCode, l.ExpectedQuantity, l.ExpectedSerials, l.DocumentReference))
+            select new ReceiptLineView(l.Id, l.LineNo, t.Id, t.ItemCode, t.Nomenclature, t.TrackingModeCode, l.ExpectedQuantity, l.ExpectedSerials, l.DocumentReference, null, t.SerialPolicyCode))
             .ToListAsync(cancellationToken).ConfigureAwait(false);
+        var serialRows = await (
+            from s in db.ExpectedLineSerials.AsNoTracking()
+            join l in db.ExpectedReceiptLines.AsNoTracking() on s.LineId equals l.Id
+            where l.ReceiptId == id
+            orderby s.Position
+            select new { s.LineId, s.SerialNumber }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        lines = lines.Select(l => l with
+        {
+            Serials = serialRows.Where(s => s.LineId == l.Id).Select(s => s.SerialNumber).ToList(),
+            SerialPolicyCode = l.TrackingModeCode == "SERIALIZED" ? l.SerialPolicyCode : "NONE",
+        }).ToList();
         var members = await (
             from m in db.ReceiptBoardMembers.AsNoTracking()
             where m.ReceiptId == id
@@ -112,11 +123,43 @@ internal sealed class ReceiptData(InventoryDbContext db, Inventory.Application.M
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         var board = rec.BoardSettingId is { } settingId ? await SettingViewAsync(settingId, cancellationToken).ConfigureAwait(false) : null;
 
+        var sheet = await CheckSheetAsync(id, members, cancellationToken).ConfigureAwait(false);
+        var attachments = await (
+            from a in db.ReceiptAttachments.AsNoTracking()
+            where a.ReceiptId == id && a.RemovedAt == null
+            join u in db.Users on a.UploadedByUserId equals u.Id
+            orderby a.UploadedAt
+            select new ReceiptAttachmentView(a.Id, a.FileName, a.ContentType, a.SizeBytes, a.Sha256, u.Username, a.UploadedAt, false))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
         var discrepancies = await DiscrepanciesAsync(id, cancellationToken).ConfigureAwait(false);
         return new ReceiptDetail(rec.Id, rec.ReceiptNumber, rec.ReceiptTypeCode, rec.StatusCode, StageOf(rec.StatusCode, rec.AcceptedAt, rec.CustodyAt), rec.UnitId, head.UnitName, rec.StoreId, head.StoreName,
             rec.ExpectedOn, head.Consignor, rec.AuthorityReference, rec.AuthorityDate, rec.Remarks, rec.CreatedAt, head.Creator, rec.CertifiedAt, head.Certifier, rec.DocumentId,
             ResponsibleOf(rec.StatusCode, rec.AcceptedAt, rec.CustodyAt), board, lines, members, checks, [], [], rec.CancelReason,
-            rec.AcceptedAt, head.Acceptor, rec.CustodyAt, head.Custodian, discrepancies);
+            rec.AcceptedAt, head.Acceptor, rec.CustodyAt, head.Custodian, discrepancies, sheet, BoardProgress.Pending(sheet, members), attachments);
+    }
+
+    private async Task<IReadOnlyList<ReceiptCheckSheetView>> CheckSheetAsync(Guid receiptId, IReadOnlyList<ReceiptBoardMemberView> members, CancellationToken cancellationToken)
+    {
+        var defs = await db.ReceiptCheckDefs.AsNoTracking().Where(d => d.ReceiptId == receiptId).OrderBy(d => d.SortOrder).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var decisions = await (
+            from x in db.CheckDecisions.AsNoTracking()
+            where x.ReceiptId == receiptId
+            join p in db.Persons on x.PersonId equals p.Id
+            join u in db.Users on x.DecidedByUserId equals u.Id
+            select new { x.Id, x.ReceiptCheckDefId, x.PersonId, Name = p.FullName, x.ResultCode, x.Remarks, x.DecidedAt, By = u.Username, x.VersionNo })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        var history = await (
+            from h in db.CheckDecisionHistories.AsNoTracking()
+            join x in db.CheckDecisions.AsNoTracking() on h.DecisionId equals x.Id
+            where x.ReceiptId == receiptId
+            join u in db.Users on h.DecidedByUserId equals u.Id
+            orderby h.VersionNo
+            select new { h.DecisionId, View = new DecisionHistoryView(h.VersionNo, h.ResultCode, h.Remarks, h.DecidedAt, u.Username, h.ChangeKind) })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return defs.Select(d => new ReceiptCheckSheetView(d.Id, d.CheckCode, d.Title, d.Description, d.IsMandatory, d.SortOrder,
+            decisions.Where(x => x.ReceiptCheckDefId == d.Id).OrderBy(x => x.Name).Select(x => new MemberDecisionView(
+                x.PersonId, x.Name, string.Join(", ", members.Where(m => m.PersonId == x.PersonId).Select(m => m.RoleLabel).Distinct()), x.ResultCode, x.Remarks, x.DecidedAt, x.By, x.VersionNo,
+                history.Where(h => h.DecisionId == x.Id).Select(h => h.View).ToList())).ToList())).ToList();
     }
 
     public async Task<BoardSettingView?> SettingViewAsync(Guid settingId, CancellationToken cancellationToken)
@@ -207,6 +250,22 @@ internal sealed class ReceiptData(InventoryDbContext db, Inventory.Application.M
 
     public Task<bool> NotificationExistsAsync(string dedupeKey, CancellationToken cancellationToken) =>
         db.Notifications.AsNoTracking().AnyAsync(x => x.DedupeKey == dedupeKey, cancellationToken);
+
+    public async Task<IReadOnlyList<CheckDefinition>> DefinitionsAsync(Guid unitId, bool activeOnly, CancellationToken cancellationToken) =>
+        await db.CheckDefinitions.Where(d => d.UnitId == unitId && (!activeOnly || d.IsActive)).OrderByDescending(d => d.IsActive).ThenBy(d => d.SortOrder).ThenBy(d => d.CreatedAt)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<ReceiptCheckDef>> ReceiptCheckDefsAsync(Guid receiptId, CancellationToken cancellationToken) =>
+        await db.ReceiptCheckDefs.Where(d => d.ReceiptId == receiptId).OrderBy(d => d.SortOrder).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public Task<CheckDecision?> FindDecisionAsync(Guid receiptCheckDefId, Guid personId, CancellationToken cancellationToken) =>
+        db.CheckDecisions.FirstOrDefaultAsync(d => d.ReceiptCheckDefId == receiptCheckDefId && d.PersonId == personId, cancellationToken);
+
+    public Task<ReceiptAttachment?> FindAttachmentAsync(Guid receiptId, Guid attachmentId, CancellationToken cancellationToken) =>
+        db.ReceiptAttachments.FirstOrDefaultAsync(a => a.ReceiptId == receiptId && a.Id == attachmentId, cancellationToken);
+
+    public Task<int> AttachmentCountAsync(Guid receiptId, CancellationToken cancellationToken) =>
+        db.ReceiptAttachments.CountAsync(a => a.ReceiptId == receiptId && a.RemovedAt == null, cancellationToken);
 
     public void Add(object entity) => db.Add(entity);
 

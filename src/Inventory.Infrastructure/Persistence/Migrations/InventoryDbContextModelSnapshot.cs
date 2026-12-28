@@ -3027,6 +3027,13 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(1L)
                         .HasColumnName("row_version");
 
+                    b.Property<string>("SerialPolicyCode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("REQUIRED")
+                        .HasColumnName("serial_policy");
+
                     b.Property<string>("TrackingModeCode")
                         .IsRequired()
                         .HasColumnType("TEXT")
@@ -5212,6 +5219,239 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Inventory.Domain.Modules.Receipts.CheckDecision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<string>("DecidedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("decided_at");
+
+                    b.Property<Guid>("DecidedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("decided_by_user_id");
+
+                    b.Property<Guid>("PersonId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("person_id");
+
+                    b.Property<Guid>("ReceiptCheckDefId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("receipt_check_def_id");
+
+                    b.Property<Guid>("ReceiptId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("receipt_id");
+
+                    b.Property<string>("Remarks")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("remarks");
+
+                    b.Property<string>("ResultCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("result_code");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("row_version");
+
+                    b.Property<int>("VersionNo")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("version_no");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rcp_check_decision");
+
+                    b.HasIndex("ReceiptId")
+                        .HasDatabaseName("ix_rcp_check_decision_receipt_id");
+
+                    b.HasIndex("ReceiptCheckDefId", "PersonId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_rcp_check_decision_receipt_check_def_id_person_id");
+
+                    b.ToTable("rcp_check_decision", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_rcp_check_decision_id_length", "length(id) = 36");
+
+                            t.HasCheckConstraint("ck_rcp_check_decision_result_code", "result_code IN ('PASS','FAIL','NOT_APPLICABLE')");
+
+                            t.HasCheckConstraint("ck_rcp_check_decision_version_no", "version_no > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Receipts.CheckDecisionHistory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ChangeKind")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("change_kind");
+
+                    b.Property<string>("DecidedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("decided_at");
+
+                    b.Property<Guid>("DecidedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("decided_by_user_id");
+
+                    b.Property<Guid>("DecisionId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("decision_id");
+
+                    b.Property<string>("Remarks")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("remarks");
+
+                    b.Property<string>("ResultCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("result_code");
+
+                    b.Property<int>("VersionNo")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("version_no");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rcp_check_decision_history");
+
+                    b.HasIndex("DecisionId", "VersionNo")
+                        .IsUnique()
+                        .HasDatabaseName("ux_rcp_check_decision_history_decision_id_version_no");
+
+                    b.ToTable("rcp_check_decision_history", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_rcp_check_decision_history_change_kind", "change_kind IN ('RECORDED','EDITED')");
+
+                            t.HasCheckConstraint("ck_rcp_check_decision_history_id_length", "length(id) = 36");
+
+                            t.HasCheckConstraint("ck_rcp_check_decision_history_result_code", "result_code IN ('PASS','FAIL','NOT_APPLICABLE')");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Receipts.CheckDefinition", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CheckCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("check_code");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("IsMandatory")
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_mandatory");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("row_version");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("sort_order");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("title");
+
+                    b.Property<Guid>("UnitId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("unit_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rcp_check_definition");
+
+                    b.HasIndex("UnitId", "CheckCode")
+                        .IsUnique()
+                        .HasDatabaseName("ux_rcp_check_definition_unit_id_check_code");
+
+                    b.ToTable("rcp_check_definition", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_rcp_check_definition_id_length", "length(id) = 36");
+
+                            t.HasCheckConstraint("ck_rcp_check_definition_is_active", "is_active IN (0,1)");
+
+                            t.HasCheckConstraint("ck_rcp_check_definition_is_mandatory", "is_mandatory IN (0,1)");
+
+                            t.HasCheckConstraint("ck_rcp_check_definition_title", "length(trim(title)) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Receipts.ExpectedLineSerial", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("LineId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("line_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("position");
+
+                    b.Property<string>("SerialNumber")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("serial_number")
+                        .UseCollation("NOCASE");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rcp_expected_line_serial");
+
+                    b.HasIndex("LineId", "Position")
+                        .IsUnique()
+                        .HasDatabaseName("ux_rcp_expected_line_serial_line_id_position");
+
+                    b.HasIndex("LineId", "SerialNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_rcp_expected_line_serial_line_id_serial_number");
+
+                    b.ToTable("rcp_expected_line_serial", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_rcp_expected_line_serial_id_length", "length(id) = 36");
+
+                            t.HasCheckConstraint("ck_rcp_expected_line_serial_position", "position > 0");
+
+                            t.HasCheckConstraint("ck_rcp_expected_line_serial_serial_number", "length(trim(serial_number)) > 0");
+                        });
+                });
+
             modelBuilder.Entity("Inventory.Domain.Modules.Receipts.ExpectedReceipt", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5405,6 +5645,77 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Inventory.Domain.Modules.Receipts.ReceiptAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("BLOB")
+                        .HasColumnName("content");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("content_type");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("file_name");
+
+                    b.Property<Guid>("ReceiptId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("receipt_id");
+
+                    b.Property<string>("RemoveReason")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("remove_reason");
+
+                    b.Property<string>("RemovedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("removed_at");
+
+                    b.Property<Guid?>("RemovedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("removed_by_user_id");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("sha256");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("size_bytes");
+
+                    b.Property<string>("UploadedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("uploaded_at");
+
+                    b.Property<Guid>("UploadedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("uploaded_by_user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rcp_receipt_attachment");
+
+                    b.HasIndex("ReceiptId")
+                        .HasDatabaseName("ix_rcp_receipt_attachment_receipt_id");
+
+                    b.ToTable("rcp_receipt_attachment", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_rcp_receipt_attachment_id_length", "length(id) = 36");
+
+                            t.HasCheckConstraint("ck_rcp_receipt_attachment_removed", "(removed_at IS NULL) = (removed_by_user_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_rcp_receipt_attachment_size", "size_bytes > 0 AND size_bytes <= 10485760");
+                        });
+                });
+
             modelBuilder.Entity("Inventory.Domain.Modules.Receipts.ReceiptBoardMember", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5505,6 +5816,58 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_rcp_receipt_check_id_length", "length(id) = 36");
 
                             t.HasCheckConstraint("ck_rcp_receipt_check_result_code", "result_code IN ('PASS','FAIL','NOT_APPLICABLE')");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Receipts.ReceiptCheckDef", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CheckCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("check_code");
+
+                    b.Property<Guid?>("DefinitionId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("definition_id");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("IsMandatory")
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_mandatory");
+
+                    b.Property<Guid>("ReceiptId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("receipt_id");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("sort_order");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("title");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rcp_receipt_check_def");
+
+                    b.HasIndex("ReceiptId", "CheckCode")
+                        .IsUnique()
+                        .HasDatabaseName("ux_rcp_receipt_check_def_receipt_id_check_code");
+
+                    b.ToTable("rcp_receipt_check_def", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_rcp_receipt_check_def_id_length", "length(id) = 36");
+
+                            t.HasCheckConstraint("ck_rcp_receipt_check_def_is_mandatory", "is_mandatory IN (0,1)");
                         });
                 });
 
@@ -9040,6 +9403,81 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_rcp_board_setting_member_setting_id");
                 });
 
+            modelBuilder.Entity("Inventory.Domain.Modules.Receipts.CheckDecision", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("DecidedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rcp_check_decision_decided_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Personnel.Person", null)
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rcp_check_decision_person_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Receipts.ReceiptCheckDef", null)
+                        .WithMany()
+                        .HasForeignKey("ReceiptCheckDefId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rcp_check_decision_receipt_check_def_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Receipts.ExpectedReceipt", null)
+                        .WithMany()
+                        .HasForeignKey("ReceiptId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rcp_check_decision_receipt_id");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Receipts.CheckDecisionHistory", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("DecidedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rcp_check_decision_history_decided_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Receipts.CheckDecision", null)
+                        .WithMany()
+                        .HasForeignKey("DecisionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rcp_check_decision_history_decision_id");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Receipts.CheckDefinition", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rcp_check_definition_created_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Organization.Unit", null)
+                        .WithMany()
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rcp_check_definition_unit_id");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Receipts.ExpectedLineSerial", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Receipts.ExpectedReceiptLine", null)
+                        .WithMany()
+                        .HasForeignKey("LineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rcp_expected_line_serial_line_id");
+                });
+
             modelBuilder.Entity("Inventory.Domain.Modules.Receipts.ExpectedReceipt", b =>
                 {
                     b.HasOne("Inventory.Domain.Modules.Receipts.BoardSetting", null)
@@ -9105,6 +9543,29 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_rcp_expected_receipt_line_receipt_id");
                 });
 
+            modelBuilder.Entity("Inventory.Domain.Modules.Receipts.ReceiptAttachment", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Receipts.ExpectedReceipt", null)
+                        .WithMany()
+                        .HasForeignKey("ReceiptId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rcp_receipt_attachment_receipt_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("RemovedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_rcp_receipt_attachment_removed_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UploadedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rcp_receipt_attachment_uploaded_by_user_id");
+                });
+
             modelBuilder.Entity("Inventory.Domain.Modules.Receipts.ReceiptBoardMember", b =>
                 {
                     b.HasOne("Inventory.Domain.Modules.Identity.User", null)
@@ -9143,6 +9604,22 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_rcp_receipt_check_receipt_id");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Receipts.ReceiptCheckDef", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Receipts.CheckDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("DefinitionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_rcp_receipt_check_def_definition_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Receipts.ExpectedReceipt", null)
+                        .WithMany()
+                        .HasForeignKey("ReceiptId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rcp_receipt_check_def_receipt_id");
                 });
 
             modelBuilder.Entity("Inventory.Domain.Modules.Receipts.ReceiptDiscrepancy", b =>

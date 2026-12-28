@@ -50,12 +50,13 @@ public static class SchemaSql
         "mnt_repair_flow", "mnt_repair_demand", "mnt_repair_dispatch", "mnt_repair_review",
         "rec_verification", "rec_discrepancy",
         "rcp_expected_receipt", "rcp_expected_receipt_line", "rcp_board_setting", "rcp_board_setting_member", "rcp_receipt_board_member", "rcp_receipt_check", "rcp_receipt_discrepancy",
+        "rcp_check_definition", "rcp_receipt_check_def", "rcp_check_decision", "rcp_expected_line_serial", "rcp_receipt_attachment",
         "dmd_demand", "dmd_permanent_issue", "dmd_issue_reservation", "dmd_issue_order", "dmd_issue_handover", "dmd_delegation",
     ];
 
     /// <summary>Insert-only tables: no UPDATE and no DELETE ever (§6.2).</summary>
     public static IReadOnlyList<string> AppendOnlyTables { get; } =
-        ["trx_ledger_entry", "aud_entry", "aud_security_event", "rpt_generated_report", "rpt_generated_report_content", "mnt_case_entry", "mnt_repair_stage_history", "mnt_repair_assessment", "mnt_repair_acceptance", "rec_discrepancy_note", "dmd_demand_event", "dmd_external_stage", "dmd_issue_event", "trx_document_acknowledgement", "rec_private_arm_movement"];
+        ["trx_ledger_entry", "aud_entry", "aud_security_event", "rpt_generated_report", "rpt_generated_report_content", "mnt_case_entry", "mnt_repair_stage_history", "mnt_repair_assessment", "mnt_repair_acceptance", "rec_discrepancy_note", "dmd_demand_event", "dmd_external_stage", "dmd_issue_event", "trx_document_acknowledgement", "rec_private_arm_movement", "rcp_check_decision_history"];
 
     // Final states after which a row is frozen (§7.1): table → SQL condition on OLD.
     private static readonly (string Table, string FrozenWhen)[] FrozenTables =

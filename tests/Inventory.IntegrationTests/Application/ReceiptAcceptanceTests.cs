@@ -33,7 +33,7 @@ public sealed class ReceiptAcceptanceTests
 
         host.CurrentUser.UserId = qm;
         var receipt = await host.RunAsync<ReceiptService, Guid>(s => s.CreateAsync(new CreateExpectedReceipt(w.Battalion.Id, w.Store.Id, ReceiptTypes.SupplyOrder, new DateOnly(2026, 1, 1), null, "Ordnance Depot",
-            "SO/2026/77", new DateOnly(2026, 1, 1), null, [new ExpectedReceiptLineInput(w.Rifle.Id, 2, null, null), new ExpectedReceiptLineInput(w.Helmet.Id, 10, null, null)]), Ct));
+            "SO/2026/77", new DateOnly(2026, 1, 1), null, [new ExpectedReceiptLineInput(w.Rifle.Id, 2, null, null, ["EXP-1", "EXP-2"]), new ExpectedReceiptLineInput(w.Helmet.Id, 10, null, null)]), Ct));
         await using (var context = host.NewContext())
         {
             var row = await context.ExpectedReceipts.SingleAsync(r => r.Id == receipt, Ct);

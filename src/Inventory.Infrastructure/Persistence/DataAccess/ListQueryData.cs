@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using Inventory.Application.Common.Errors;
 using Inventory.Application.Queries;
+using Inventory.Domain.Modules.Inventory;
 using Inventory.Domain.Modules.Personnel;
 using Microsoft.EntityFrameworkCore;
 
@@ -92,7 +93,7 @@ internal sealed class ListQueryData(InventoryDbContext db) : IListQueryData
         }
 
         return await PageAsync(query, page, new() { ["itemCode"] = t => t.ItemCode, ["nomenclature"] = t => t.Nomenclature },
-            t => new ItemTypeListItem(t.Id, t.CategoryId, t.ItemCode, t.Nomenclature, t.TrackingModeCode, t.IsLotTracked, t.IsConsumable, t.IsControlled, t.IsActive),
+            t => new ItemTypeListItem(t.Id, t.CategoryId, t.ItemCode, t.Nomenclature, t.TrackingModeCode, t.IsLotTracked, t.IsConsumable, t.IsControlled, t.IsActive, t.TrackingModeCode == TrackingModes.Serialized ? t.SerialPolicyCode : SerialPolicies.None),
             cancellationToken).ConfigureAwait(false);
     }
 

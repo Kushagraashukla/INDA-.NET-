@@ -85,7 +85,15 @@ public sealed class CatalogueService(
     {
         ArgumentNullException.ThrowIfNull(command);
         await access.DemandInstallationWideAsync(PermissionCatalog.CatalogueManage, cancellationToken).ConfigureAwait(false);
+        return await CreateItemTypeCoreAsync(command, cancellationToken).ConfigureAwait(false);
+    }
 
+    /// <summary>
+    /// Creates an item type with every catalogue check (active category, unit of measure, unique code, tracking rules) but no permission check:
+    /// the caller has authorized the user (catalogue managers, or the Quartermaster's receipt-only permission).
+    /// </summary>
+    public async Task<Guid> CreateItemTypeCoreAsync(CreateItemType command, CancellationToken cancellationToken)
+    {
         var category = Guard.Found(await data.FindCategoryAsync(command.CategoryId, cancellationToken).ConfigureAwait(false), "Category", command.CategoryId);
         Guard.Rule(category.IsActive, "inv.category.inactive", $"Category '{category.CategoryCode}' is not active.");
         Guard.Rule(await administration.IsActiveLookupValueAsync(command.UnitOfMeasureValueId, LookupLists.UnitOfMeasure, cancellationToken).ConfigureAwait(false),
@@ -103,12 +111,15 @@ public sealed class CatalogueService(
             NomenclatureLocal = Guard.Optional(command.NomenclatureLocal),
             PartNumber = Guard.Optional(command.PartNumber),
             TrackingModeCode = command.TrackingModeCode,
+            SerialPolicyCode = command.SerialPolicyCode ?? SerialPolicies.DefaultFor(command.TrackingModeCode),
             IsLotTracked = command.IsLotTracked,
             IsConsumable = command.IsConsumable,
             RequiresCaseReturn = command.RequiresCaseReturn,
             UnitOfMeasureValueId = command.UnitOfMeasureValueId,
             IsControlled = command.IsControlled,
         };
+        Guard.Rule(!await data.ItemNomenclatureExistsAsync(command.CategoryId, itemType.Nomenclature, cancellationToken).ConfigureAwait(false),
+            "inv.item_type.duplicate_nomenclature", $"'{itemType.Nomenclature}' already exists in this category.");
         var violations = itemType.GetTrackingRuleViolations();
         Guard.Rule(violations.Count == 0, "inv.item_type.tracking", string.Join(" ", violations));
         Guard.Rule(!itemType.IsControlled || itemType.IsSerialized || itemType.IsLotTracked,
@@ -141,14 +152,19 @@ public sealed class CatalogueService(
     /// Registers a serial number (and, when the model has a prefix, allocates its permanent Asset ID) without checking permissions.
     /// The caller has authorized the user and runs this inside a write transaction (the Workflow 5 receipt voucher does).
     /// </summary>
-    public async Task<Guid> RegisterSerializedItemCoreAsync(Guid itemTypeId, string serialNumber, string? remarks, string? chcNumber, string? manufacturerSerial, CancellationToken ct)
+    public async Task<Guid> RegisterSerializedItemCoreAsync(Guid itemTypeId, string? serialNumber, string? remarks, string? chcNumber, string? manufacturerSerial, CancellationToken ct)
     {
         var itemType = await RequireActiveItemTypeAsync(itemTypeId, ct).ConfigureAwait(false);
         Guard.Rule(itemType.IsSerialized, "inv.serialized_item.type", $"Item type '{itemType.ItemCode}' is not serialized.");
 
-        var serial = Guard.Required(serialNumber, "Serial number");
+        // OPTIONAL policy: a missing manufacturer serial is allowed, but the asset still gets its own record and permanent Asset ID, which then also
+        // serves as its serial number (serial_number is unique and not empty).
+        var generate = string.IsNullOrWhiteSpace(serialNumber) && itemType.SerialPolicyCode == SerialPolicies.Optional;
+        Guard.Rule(!generate || itemType.AssetPrefix is not null, "inv.serialized_item.asset_prefix",
+            $"'{itemType.ItemCode}' has no Asset ID prefix yet, so an item without a serial number cannot be identified.");
+        var serial = generate ? string.Empty : Guard.Required(serialNumber, "Serial number");
         var chc = Guard.Optional(chcNumber);
-        Guard.Rule(!await data.SerialNumberExistsAsync(itemTypeId, serial, ct).ConfigureAwait(false),
+        Guard.Rule(generate || !await data.SerialNumberExistsAsync(itemTypeId, serial, ct).ConfigureAwait(false),
             "inv.serialized_item.duplicate_serial", $"Serial number '{serial}' is already registered for this item type.");
         if (chc is not null)
         {
@@ -167,6 +183,11 @@ public sealed class CatalogueService(
         if (itemType.AssetPrefix is { } prefix)
         {
             item.AssetId = await NextAssetIdAsync(prefix, ct).ConfigureAwait(false);
+        }
+
+        if (generate)
+        {
+            item.SerialNumber = item.AssetId!;
         }
 
         data.Add(item);
@@ -208,6 +229,12 @@ public sealed class CatalogueService(
     public async Task<AssetPrefixResult> SetAssetPrefixAsync(Guid itemTypeId, string prefix, CancellationToken cancellationToken)
     {
         await access.DemandInstallationWideAsync(PermissionCatalog.CatalogueManage, cancellationToken).ConfigureAwait(false);
+        return await SetAssetPrefixCoreAsync(itemTypeId, prefix, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Sets the Asset ID prefix without a permission check; the caller has authorized the user (see <see cref="SetAssetPrefixAsync"/> for the rules).</summary>
+    public async Task<AssetPrefixResult> SetAssetPrefixCoreAsync(Guid itemTypeId, string prefix, CancellationToken cancellationToken)
+    {
         var code = Guard.Required(prefix, "Asset prefix").ToUpperInvariant();
         Guard.Rule(System.Text.RegularExpressions.Regex.IsMatch(code, "^[A-Z]{3}/[A-Z0-9]{3}$", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1)),
             "inv.asset_prefix.format", "The prefix must look like RFL/INS: three letters, a slash, three letters or digits.");
@@ -231,6 +258,23 @@ public sealed class CatalogueService(
             await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
             return new AssetPrefixResult(code, assigned);
         }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Changes an individually tracked model between REQUIRED and OPTIONAL manufacturer serials. Existing items keep their serial numbers and Asset IDs;
+    /// a quantity-tracked model cannot be given serial numbers. An OPTIONAL model needs its Asset ID prefix first, because every asset still gets an Asset ID.
+    /// </summary>
+    public async Task SetSerialPolicyAsync(Guid itemTypeId, SetSerialPolicy command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        await access.DemandInstallationWideAsync(PermissionCatalog.CatalogueManage, cancellationToken).ConfigureAwait(false);
+        var itemType = Guard.Found(await data.FindItemTypeAsync(itemTypeId, cancellationToken).ConfigureAwait(false), "Item type", itemTypeId);
+        itemType.SerialPolicyCode = command.SerialPolicyCode;
+        var violations = itemType.GetTrackingRuleViolations();
+        Guard.Rule(violations.Count == 0, "inv.item_type.serial_policy", string.Join(" ", violations));
+        Guard.Rule(itemType.SerialPolicyCode != SerialPolicies.Optional || itemType.AssetPrefix is not null, "inv.item_type.serial_policy_prefix",
+            "Set the Asset ID prefix first: assets without a manufacturer serial are identified by their Asset ID.");
+        await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Manufacturer, calibre and description of a model (catalogue information only).</summary>

@@ -46,7 +46,7 @@ public sealed record PersonListItem(Guid Id, string PersonnelNumber, string Full
 
 public sealed record CategoryListItem(Guid Id, Guid? ParentCategoryId, string CategoryCode, string Name, int SortOrder, bool IsActive, string AssignmentModeCode = "EITHER");
 
-public sealed record ItemTypeListItem(Guid Id, Guid CategoryId, string ItemCode, string Nomenclature, string TrackingModeCode, bool IsLotTracked, bool IsConsumable, bool IsControlled, bool IsActive);
+public sealed record ItemTypeListItem(Guid Id, Guid CategoryId, string ItemCode, string Nomenclature, string TrackingModeCode, bool IsLotTracked, bool IsConsumable, bool IsControlled, bool IsActive, string SerialPolicyCode = "REQUIRED");
 
 /// <summary><see cref="MakerName"/> is the maker's display name, visible only to readers of the record's unit.</summary>
 public sealed record DocumentListItem(Guid Id, string DocumentKindCode, string DocumentNumber, Guid UnitId, string StatusCode, DateTime EffectiveAt, Guid MakerUserId, DateTime? PostedAt, Guid? FromStoreId, Guid? ToStoreId, Guid? ReversesDocumentId, string? MakerName = null);

@@ -211,6 +211,154 @@ public static class ReceiptCheckCodes
     public static IReadOnlyList<string> All { get; } = [Documents, ConsignorAuthority, PhysicalItems];
 }
 
+/// <summary>
+/// A board check as configured for a unit (table <c>rcp_check_definition</c>). The three recommended checks are created for a unit the first time they
+/// are needed; the unit may add, edit or retire checks. Changing a definition never changes a receipt: each receipt keeps its own copy
+/// (<see cref="ReceiptCheckDef"/>).
+/// </summary>
+public sealed class CheckDefinition
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    public Guid UnitId { get; set; }
+
+    /// <summary>Stable code: DOCUMENTS, CONSIGNOR_AUTHORITY, PHYSICAL_ITEMS for the recommended checks, otherwise CUSTOM-nnnn.</summary>
+    public required string CheckCode { get; set; }
+
+    public required string Title { get; set; }
+
+    public string? Description { get; set; }
+
+    public bool IsMandatory { get; set; } = true;
+
+    public int SortOrder { get; set; }
+
+    /// <summary>A retired check is no longer offered on new receipts; it is never deleted.</summary>
+    public bool IsActive { get; set; } = true;
+
+    public Guid CreatedByUserId { get; set; }
+
+    public DateTime CreatedAt { get; set; }
+
+    public long RowVersion { get; set; } = 1;
+}
+
+/// <summary>The checks a receipt's board must record: a copy of the unit's active definitions taken when the receipt was registered (<c>rcp_receipt_check_def</c>).</summary>
+public sealed class ReceiptCheckDef
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    public Guid ReceiptId { get; set; }
+
+    /// <summary>The definition it was copied from (null for receipts that predate configurable checks).</summary>
+    public Guid? DefinitionId { get; set; }
+
+    public required string CheckCode { get; set; }
+
+    public required string Title { get; set; }
+
+    public string? Description { get; set; }
+
+    public bool IsMandatory { get; set; } = true;
+
+    public int SortOrder { get; set; }
+}
+
+/// <summary>One board member's own decision on one check of one receipt (<c>rcp_check_decision</c>). Unique per check and person; never shared between members.</summary>
+public sealed class CheckDecision
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    public Guid ReceiptId { get; set; }
+
+    public Guid ReceiptCheckDefId { get; set; }
+
+    public Guid PersonId { get; set; }
+
+    public required string ResultCode { get; set; }
+
+    public string? Remarks { get; set; }
+
+    public Guid DecidedByUserId { get; set; }
+
+    public DateTime DecidedAt { get; set; }
+
+    /// <summary>1 when first recorded; increases with every edit. Also the version the screen must send when editing.</summary>
+    public int VersionNo { get; set; } = 1;
+
+    public long RowVersion { get; set; } = 1;
+}
+
+/// <summary>Every version of every decision, kept for good (<c>rcp_check_decision_history</c>, insert-only).</summary>
+public sealed class CheckDecisionHistory
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    public Guid DecisionId { get; set; }
+
+    public int VersionNo { get; set; }
+
+    public required string ResultCode { get; set; }
+
+    public string? Remarks { get; set; }
+
+    public Guid DecidedByUserId { get; set; }
+
+    public DateTime DecidedAt { get; set; }
+
+    /// <summary>RECORDED the first time, EDITED afterwards.</summary>
+    public required string ChangeKind { get; set; }
+}
+
+/// <summary>One expected serial number of an expected line, on its own row (<c>rcp_expected_line_serial</c>).</summary>
+public sealed class ExpectedLineSerial
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    public Guid LineId { get; set; }
+
+    /// <summary>1-based position among the line's serials.</summary>
+    public int Position { get; set; }
+
+    public required string SerialNumber { get; set; }
+}
+
+/// <summary>A supporting document attached to a receipt, stored in the database (<c>rcp_receipt_attachment</c>). Removal only marks it removed.</summary>
+public sealed class ReceiptAttachment
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    public Guid ReceiptId { get; set; }
+
+    public required string FileName { get; set; }
+
+    /// <summary>application/pdf, image/jpeg or image/png, decided from the file's content.</summary>
+    public required string ContentType { get; set; }
+
+    public long SizeBytes { get; set; }
+
+    /// <summary>SHA-256 of the content, lower-case hex.</summary>
+    public required string Sha256 { get; set; }
+
+    public required byte[] Content { get; set; }
+
+    public Guid UploadedByUserId { get; set; }
+
+    public DateTime UploadedAt { get; set; }
+
+    public Guid? RemovedByUserId { get; set; }
+
+    public DateTime? RemovedAt { get; set; }
+
+    public string? RemoveReason { get; set; }
+}
+
+public static class DecisionChangeKinds
+{
+    public const string Recorded = "RECORDED";
+    public const string Edited = "EDITED";
+}
+
 public static class ReceiptCheckResults
 {
     public const string Pass = "PASS";

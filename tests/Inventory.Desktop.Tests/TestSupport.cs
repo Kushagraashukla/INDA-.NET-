@@ -65,6 +65,16 @@ internal sealed class FakeDialogs : IDialogService
 
     public Task<byte[]?> PickImageAsync() => Task.FromResult<byte[]?>(null);
 
+    public PickedFile? PickedDocument { get; set; }
+
+    public Task<PickedFile?> PickDocumentAsync() => Task.FromResult(PickedDocument);
+
+    public Task<string?> SaveDocumentAsync(string suggestedName, byte[] content) => Task.FromResult<string?>(null);
+
+    public void PreviewImage(string title, byte[] content)
+    {
+    }
+
     public void OpenFile(string path)
     {
     }

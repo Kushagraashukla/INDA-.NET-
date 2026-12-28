@@ -91,7 +91,7 @@ public sealed record StartPosting(Guid PersonId, Guid UnitId, string PostingType
 // Catalogue and stock
 public sealed record CategoryListItem(Guid Id, Guid? ParentCategoryId, string CategoryCode, string Name, int SortOrder, bool IsActive, string AssignmentModeCode = "EITHER");
 
-public sealed record ItemTypeListItem(Guid Id, Guid CategoryId, string ItemCode, string Nomenclature, string TrackingModeCode, bool IsLotTracked, bool IsConsumable, bool IsControlled, bool IsActive);
+public sealed record ItemTypeListItem(Guid Id, Guid CategoryId, string ItemCode, string Nomenclature, string TrackingModeCode, bool IsLotTracked, bool IsConsumable, bool IsControlled, bool IsActive, string SerialPolicyCode = "REQUIRED");
 
 public sealed record SerializedItemRequest(Guid ItemTypeId, string SerialNumber, string? Remarks, Guid? ReceivingUnitId = null);
 

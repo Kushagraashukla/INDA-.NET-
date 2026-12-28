@@ -21,6 +21,12 @@ internal sealed class InventoryData(InventoryDbContext db) : IInventoryData
     public Task<bool> ItemCodeExistsAsync(string itemCode, CancellationToken cancellationToken) =>
         db.ItemTypes.AnyAsync(e => e.ItemCode == itemCode, cancellationToken);
 
+    public Task<bool> ItemNomenclatureExistsAsync(Guid categoryId, string nomenclature, CancellationToken cancellationToken)
+    {
+        var wanted = nomenclature.Trim().ToLower();
+        return db.ItemTypes.AnyAsync(e => e.CategoryId == categoryId && e.Nomenclature.ToLower() == wanted, cancellationToken);
+    }
+
     public Task<SerializedItem?> FindSerializedItemAsync(Guid id, CancellationToken cancellationToken) =>
         db.SerializedItems.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
 

@@ -16,6 +16,9 @@ public interface IInventoryData
 
     Task<bool> ItemCodeExistsAsync(string itemCode, CancellationToken cancellationToken);
 
+    /// <summary>Whether an item type with the same nomenclature (ignoring case and surrounding spaces) already exists in the category.</summary>
+    Task<bool> ItemNomenclatureExistsAsync(Guid categoryId, string nomenclature, CancellationToken cancellationToken);
+
     Task<SerializedItem?> FindSerializedItemAsync(Guid id, CancellationToken cancellationToken);
 
     Task<bool> SerialNumberExistsAsync(Guid itemTypeId, string serialNumber, CancellationToken cancellationToken);

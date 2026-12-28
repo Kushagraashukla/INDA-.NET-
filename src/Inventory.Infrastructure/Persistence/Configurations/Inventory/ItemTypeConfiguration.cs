@@ -14,6 +14,7 @@ internal sealed class ItemTypeConfiguration : IEntityTypeConfiguration<ItemType>
         builder.HasGuidPrimaryKey(e => e.Id);
         builder.Ignore(e => e.IsSerialized);
         builder.Ignore(e => e.IsAmmunition);
+        builder.Ignore(e => e.EffectiveSerialPolicy);
 
         builder.Property(e => e.CategoryId).HasTextColumn("category_id");
         builder.Property(e => e.ItemCode).HasTextColumn("item_code").UseCollation(SchemaConventions.CaseInsensitiveCollation);
@@ -22,6 +23,8 @@ internal sealed class ItemTypeConfiguration : IEntityTypeConfiguration<ItemType>
         builder.Property(e => e.PartNumber).HasTextColumn("part_number");
         builder.Property(e => e.TrackingModeCode).HasTextColumn("tracking_mode_code");
         builder.HasCodeCheck("tracking_mode_code", TrackingModes.All);
+        // No CHECK on serial_policy: SQLite would rebuild the table (and drop its triggers) to add one; the domain rule validates the pair.
+        builder.Property(e => e.SerialPolicyCode).HasTextColumn("serial_policy").HasDefaultValue(SerialPolicies.Required);
         builder.HasBooleanColumn(e => e.IsLotTracked, "is_lot_tracked", defaultValue: false);
         builder.HasBooleanColumn(e => e.IsConsumable, "is_consumable", defaultValue: false);
         builder.HasBooleanColumn(e => e.RequiresCaseReturn, "requires_case_return", defaultValue: false);

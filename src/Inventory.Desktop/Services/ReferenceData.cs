@@ -80,6 +80,13 @@ public sealed class ReferenceData(InventoryApi api, UserSession session)
         IsLoaded = true;
     }
 
+    /// <summary>Reloads the item list after a new item was added from the receipt form.</summary>
+    public async Task RefreshItemTypesAsync(CancellationToken ct)
+    {
+        ItemTypes = await LoadAllAsync((q, c) => api.ItemTypesAsync(q, c), new ListQuery(Take: 200, Sort: "itemCode"), ct);
+        _items = ItemTypes.ToDictionary(i => i.Id);
+    }
+
     public ItemTypeListItem? Item(Guid id) => _items.GetValueOrDefault(id);
 
     public string ItemName(Guid id) => _items.TryGetValue(id, out var i) ? $"{i.Nomenclature} ({i.ItemCode})" : Short(id);

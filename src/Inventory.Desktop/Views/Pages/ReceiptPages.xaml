@@ -85,34 +85,119 @@
 
         <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
           <StackPanel>
-            <TextBlock Text="{l:T Receipts.New.Section.Lines}" Style="{StaticResource Text.Overline}" Margin="0,0,0,4" />
-            <TextBlock Text="{l:T Receipts.New.Lines.Help}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,0,0,12" />
+            <TextBlock Text="{l:T Receipts.New.Section.Lines}" Style="{StaticResource Text.Overline}" Margin="0,0,0,12" ToolTip="{l:T Receipts.New.Lines.Help}" />
             <ItemsControl ItemsSource="{Binding Lines}" Focusable="False">
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
                   <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush.Border}" Padding="0,0,0,8" Margin="0,0,0,10">
-                    <WrapPanel>
-                      <c:FormField Label="{l:T Receipts.F.Item}" IsRequired="True" Margin="0,0,12,4">
-                        <ComboBox Width="260" ItemsSource="{Binding DataContext.Items, RelativeSource={RelativeSource AncestorType=ItemsControl}}" SelectedItem="{Binding Item}"
-                                  DisplayMemberPath="Nomenclature" AutomationProperties.Name="{l:T Receipts.F.Item}" />
-                      </c:FormField>
-                      <c:FormField Label="{l:T Receipts.F.Quantity}" IsRequired="True" Margin="0,0,12,4">
-                        <TextBox Width="70" Text="{Binding Quantity, UpdateSourceTrigger=PropertyChanged}" MaxLength="6" AutomationProperties.Name="{l:T Receipts.F.Quantity}" />
-                      </c:FormField>
-                      <c:FormField Label="{l:T Receipts.F.Serials}" Margin="0,0,12,4">
-                        <TextBox Width="200" Text="{Binding Serials, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Receipts.F.Serials}" />
-                      </c:FormField>
-                      <c:FormField Label="{l:T Receipts.F.DocRef}" Margin="0,0,12,4">
-                        <TextBox Width="160" Text="{Binding DocumentReference, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" AutomationProperties.Name="{l:T Receipts.F.DocRef}" />
-                      </c:FormField>
-                      <Button Style="{StaticResource Button.Subtle}" VerticalAlignment="Bottom" Margin="0,0,0,4" Content="{l:T Receipts.Line.Remove}"
-                              Command="{Binding DataContext.RemoveLineCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
-                    </WrapPanel>
+                    <StackPanel>
+                      <WrapPanel>
+                        <c:FormField Label="{l:T Receipts.F.Item}" IsRequired="True" Margin="0,0,12,4">
+                          <StackPanel Orientation="Horizontal">
+                            <ComboBox Width="260" ItemsSource="{Binding DataContext.Items, RelativeSource={RelativeSource AncestorType=ItemsControl}}" SelectedItem="{Binding Item}" ToolTip="{Binding PolicyHint}"
+                                      DisplayMemberPath="Nomenclature" AutomationProperties.Name="{l:T Receipts.F.Item}" />
+                            <Button Style="{StaticResource Button.Subtle}" Margin="6,0,0,0" Content="{l:T Receipts.NewItem.Open}" ToolTip="{l:T Receipts.NewItem.Open.Tip}"
+                                    Visibility="{Binding DataContext.CanCreateItem, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVisible}}"
+                                    Command="{Binding DataContext.OpenNewItemCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                          </StackPanel>
+                        </c:FormField>
+                        <c:FormField Label="{l:T Receipts.F.Quantity}" IsRequired="True" Margin="0,0,12,4">
+                          <TextBox Width="70" Text="{Binding Quantity, UpdateSourceTrigger=PropertyChanged}" MaxLength="6" AutomationProperties.Name="{l:T Receipts.F.Quantity}" />
+                        </c:FormField>
+                        <c:FormField Label="{l:T Receipts.F.DocRef}" Margin="0,0,12,4">
+                          <TextBox Width="170" Text="{Binding DocumentReference, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" ToolTip="{l:T Receipts.F.DocRef.Tip}" AutomationProperties.Name="{l:T Receipts.F.DocRef}" />
+                        </c:FormField>
+                        <Button Style="{StaticResource Button.Subtle}" VerticalAlignment="Bottom" Margin="0,0,0,4" Content="{l:T Receipts.Line.Remove}"
+                                Command="{Binding DataContext.RemoveLineCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                      </WrapPanel>
+                      <Expander IsExpanded="{Binding SerialsExpanded}" Header="{Binding SerialsSummary}" Visibility="{Binding NeedsSerials, Converter={StaticResource BoolToVisible}}" Margin="0,2,0,0">
+                        <StackPanel Margin="0,6,0,0">
+                          <ItemsControl ItemsSource="{Binding Slots}" Focusable="False">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,14,6">
+                                  <TextBlock Text="{Binding Number, StringFormat='{}{0}.'}" Width="30" TextAlignment="Right" Margin="0,0,6,0" VerticalAlignment="Center" Style="{StaticResource Text.Caption}" />
+                                  <TextBox x:Name="Box" Width="160" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" MaxLength="60" AutomationProperties.Name="{Binding Number, StringFormat='Serial number {0}'}" />
+                                </StackPanel>
+                                <DataTemplate.Triggers>
+                                  <DataTrigger Binding="{Binding HasError}" Value="True">
+                                    <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                  </DataTrigger>
+                                </DataTemplate.Triggers>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                          <TextBlock Text="{Binding ParkedText}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Warning}" Margin="0,2,0,0"
+                                     Visibility="{Binding HasParked, Converter={StaticResource BoolToVisible}}" />
+                        </StackPanel>
+                      </Expander>
+                    </StackPanel>
                   </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
             <Button Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left" Content="{l:T Receipts.Line.Add}" Command="{Binding AddLineCommand}" />
+          </StackPanel>
+        </Border>
+
+        <!-- New catalogue item (contextual panel; the receipt stays open) -->
+        <Border Style="{StaticResource Panel}" Margin="0,0,0,16" Visibility="{Binding IsNewItemOpen, Converter={StaticResource BoolToVisible}}">
+          <StackPanel>
+            <TextBlock Text="{l:T Receipts.NewItem.Title}" Style="{StaticResource Text.Overline}" Margin="0,0,0,4" />
+            <TextBlock Text="{l:T Receipts.NewItem.Help}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,0,0,10" />
+            <WrapPanel>
+              <c:FormField Label="{l:T Receipts.NewItem.Category}" IsRequired="True" Margin="0,0,12,10">
+                <ComboBox Width="220" ItemsSource="{Binding NewItemCategories}" SelectedItem="{Binding NewItemCategory}" DisplayMemberPath="Name" AutomationProperties.Name="{l:T Receipts.NewItem.Category}" />
+              </c:FormField>
+              <c:FormField Label="{l:T Receipts.NewItem.Code}" IsRequired="True" Margin="0,0,12,10">
+                <TextBox Width="130" Text="{Binding NewItemCode, UpdateSourceTrigger=PropertyChanged}" MaxLength="40" AutomationProperties.Name="{l:T Receipts.NewItem.Code}" />
+              </c:FormField>
+              <c:FormField Label="{l:T Receipts.NewItem.Name}" IsRequired="True" Margin="0,0,12,10">
+                <TextBox Width="260" Text="{Binding NewItemName, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" AutomationProperties.Name="{l:T Receipts.NewItem.Name}" />
+              </c:FormField>
+            </WrapPanel>
+            <WrapPanel>
+              <c:FormField Label="{l:T Receipts.NewItem.Kind}" IsRequired="True" Margin="0,0,12,10">
+                <ComboBox Width="360" ItemsSource="{Binding NewItemKinds}" SelectedItem="{Binding NewItemKind}" DisplayMemberPath="Label" AutomationProperties.Name="{l:T Receipts.NewItem.Kind}" />
+              </c:FormField>
+              <c:FormField Label="{l:T Receipts.NewItem.Prefix}" Margin="0,0,12,10" Visibility="{Binding NewItemNeedsPrefix, Converter={StaticResource BoolToVisible}}">
+                <TextBox Width="110" Text="{Binding NewItemPrefix, UpdateSourceTrigger=PropertyChanged}" MaxLength="7" ToolTip="{l:T Receipts.NewItem.Prefix.Tip}" AutomationProperties.Name="{l:T Receipts.NewItem.Prefix}" />
+              </c:FormField>
+              <c:FormField Label="{l:T Receipts.NewItem.Unit}" IsRequired="True" Margin="0,0,12,10">
+                <ComboBox Width="140" ItemsSource="{Binding NewItemUnits}" SelectedItem="{Binding NewItemUnit}" DisplayMemberPath="Name" AutomationProperties.Name="{l:T Receipts.NewItem.Unit}" />
+              </c:FormField>
+              <CheckBox VerticalAlignment="Center" Margin="0,8,12,0" IsChecked="{Binding NewItemControlled}" Content="{l:T Receipts.NewItem.Controlled}" Visibility="{Binding NewItemNeedsPrefix, Converter={StaticResource BoolToVisible}}" />
+            </WrapPanel>
+            <TextBlock Text="{Binding NewItemError}" Foreground="{DynamicResource Brush.Danger}" TextWrapping="Wrap" Margin="0,0,0,8" />
+            <StackPanel Orientation="Horizontal">
+              <Button Style="{StaticResource Button.Primary}" Content="{l:T Receipts.NewItem.Create}" Command="{Binding CreateItemCommand}" Margin="0,0,10,0" />
+              <Button Style="{StaticResource Button.Secondary}" Content="{l:T Common.Cancel}" Command="{Binding CloseNewItemCommand}" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- Supporting documents -->
+        <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
+          <StackPanel>
+            <DockPanel LastChildFill="False" Margin="0,0,0,4">
+              <TextBlock DockPanel.Dock="Left" Text="{l:T Receipts.Doc.Section}" Style="{StaticResource Text.Overline}" VerticalAlignment="Center" />
+              <Button DockPanel.Dock="Right" Style="{StaticResource Button.Secondary}" Content="{l:T Receipts.Doc.Attach}" Command="{Binding AttachCommand}" />
+            </DockPanel>
+            <TextBlock Text="{l:T Receipts.Doc.Help}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,0,0,6" />
+            <ItemsControl ItemsSource="{Binding Files}" Focusable="False">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <DockPanel Margin="0,0,0,4" LastChildFill="True">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource Button.Subtle}" Content="{l:T Receipts.Line.Remove}"
+                            Command="{Binding DataContext.DetachFileCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Status}" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding SizeText}" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  </DockPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
           </StackPanel>
         </Border>
 
@@ -195,7 +280,7 @@
                     <DataGrid.Columns>
                       <DataGridTextColumn Header="{l:T Column.Item}" Binding="{Binding Nomenclature}" Width="*" MinWidth="140" />
                       <DataGridTextColumn Header="{l:T Receipts.F.Quantity}" Binding="{Binding ExpectedQuantity}" Width="70" />
-                      <DataGridTextColumn Header="{l:T Receipts.F.Serials}" Binding="{Binding ExpectedSerials, TargetNullValue='—'}" Width="160" />
+                      <DataGridTextColumn Header="{l:T Receipts.F.Serials}" Binding="{Binding SerialsText}" Width="170" />
                       <DataGridTextColumn Header="{l:T Receipts.F.DocRef}" Binding="{Binding DocumentReference, TargetNullValue='—'}" Width="130" />
                     </DataGrid.Columns>
                   </DataGrid>
@@ -237,33 +322,128 @@
                 </StackPanel>
               </Border>
 
-              <!-- Board checks -->
+              <!-- Board checks: every member's own decision, and the signed-in member's editor -->
               <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
                 <StackPanel>
-                  <TextBlock Text="{l:T Receipt.Section.Checks}" Style="{StaticResource Text.Overline}" Margin="0,0,0,4" />
-                  <TextBlock Text="{l:T Receipt.Checks.Help}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,0,0,10" />
-                  <ItemsControl ItemsSource="{Binding Checks}" Focusable="False">
+                  <TextBlock Text="{l:T Receipt.Section.Checks}" Style="{StaticResource Text.Overline}" Margin="0,0,0,10" ToolTip="{l:T Receipt.Checks.Help}" />
+                  <ItemsControl ItemsSource="{Binding Sheet}" Focusable="False">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate>
                         <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush.Border}" Padding="0,0,0,10" Margin="0,0,0,10">
                           <StackPanel>
-                            <TextBlock Text="{Binding Label}" FontWeight="SemiBold" Margin="0,0,0,6" />
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                              <RadioButton Style="{StaticResource Segment}" GroupName="{Binding Code}" Content="{l:T Receipt.Result.PASS}" IsChecked="{Binding IsPass}"
-                                           IsEnabled="{Binding DataContext.CanRecordCheck, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
-                              <RadioButton Style="{StaticResource Segment}" GroupName="{Binding Code}" Content="{l:T Receipt.Result.FAIL}" IsChecked="{Binding IsFail}"
-                                           IsEnabled="{Binding DataContext.CanRecordCheck, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
-                              <RadioButton Style="{StaticResource Segment}" GroupName="{Binding Code}" Content="{l:T Receipt.Result.NOT_APPLICABLE}" IsChecked="{Binding IsNa}"
-                                           IsEnabled="{Binding DataContext.CanRecordCheck, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
-                            </StackPanel>
-                            <DockPanel Visibility="{Binding DataContext.CanRecordCheck, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVisible}}">
-                              <Button DockPanel.Dock="Right" Style="{StaticResource Button.Secondary}" Margin="8,0,0,0" Content="{l:T Receipt.Check.Save}"
-                                      Command="{Binding DataContext.SaveCheckCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
-                              <TextBox Text="{Binding Remarks, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" Tag="{l:T Receipt.Check.Remarks}" AutomationProperties.Name="{l:T Receipt.Check.Remarks}" />
+                            <DockPanel Margin="0,0,0,2">
+                              <TextBlock DockPanel.Dock="Right" Text="{Binding MandatoryText}" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" />
+                              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
                             </DockPanel>
-                            <TextBlock Text="{Binding RecordedBy}" Style="{StaticResource Text.Caption}" Margin="0,4,0,0" />
+                            <TextBlock Text="{Binding Description}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,4" Visibility="{Binding HasDescription, Converter={StaticResource BoolToVisible}}" />
+
+                            <!-- Every member's decision (vertical list) -->
+                            <ItemsControl ItemsSource="{Binding Decisions}" Focusable="False" Margin="0,4,0,0">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                  <Grid Margin="0,0,0,4" ToolTip="{Binding HistoryTip}">
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                    <Grid.ColumnDefinitions>
+                                      <ColumnDefinition Width="*" />
+                                      <ColumnDefinition Width="104" />
+                                      <ColumnDefinition Width="130" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock TextTrimming="CharacterEllipsis">
+                                      <Run Text="{Binding Member, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding EditedText, Mode=OneWay}" Foreground="{DynamicResource Brush.TextTertiary}" />
+                                    </TextBlock>
+                                    <TextBlock Grid.Column="1" Text="{Binding ResultLabel}" FontWeight="SemiBold" x:Name="Res" />
+                                    <TextBlock Grid.Column="2" Text="{Binding When}" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Text="{Binding Remarks}" TextWrapping="Wrap" Margin="12,0,0,0">
+                                      <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Caption}">
+                                          <Setter Property="Visibility" Value="Visible" />
+                                          <Style.Triggers><DataTrigger Binding="{Binding Remarks}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+                                        </Style>
+                                      </TextBlock.Style>
+                                    </TextBlock>
+                                  </Grid>
+                                  <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding ResultCode}" Value="FAIL"><Setter TargetName="Res" Property="Foreground" Value="{DynamicResource Brush.Danger}" /></DataTrigger>
+                                    <DataTrigger Binding="{Binding ResultCode}" Value="PASS"><Setter TargetName="Res" Property="Foreground" Value="{DynamicResource Brush.Success}" /></DataTrigger>
+                                  </DataTemplate.Triggers>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <!-- The signed-in member's own decision -->
+                            <Border Margin="0,8,0,0" Padding="10,8" CornerRadius="4" Visibility="{Binding HasEditor, Converter={StaticResource BoolToVisible}}">
+                              <Border.Style>
+                                <Style TargetType="Border">
+                                  <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+                                  <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+                                  <Setter Property="BorderThickness" Value="1" />
+                                  <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Editor.IsSavedState}" Value="True"><Setter Property="Background" Value="{DynamicResource Brush.SurfaceSubtle}" /></DataTrigger>
+                                  </Style.Triggers>
+                                </Style>
+                              </Border.Style>
+                              <StackPanel DataContext="{Binding Editor}">
+                                <DockPanel Margin="0,0,0,6">
+                                  <TextBlock DockPanel.Dock="Right" Text="{Binding StatusText}" Style="{StaticResource Text.Caption}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                  <TextBlock Text="{l:T Receipt.Check.Yours}" Style="{StaticResource Text.Label}" />
+                                </DockPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6" IsEnabled="{Binding InputsEnabled}">
+                                  <RadioButton Style="{StaticResource Segment}" GroupName="{Binding Code}" Content="{l:T Receipt.Result.PASS}" IsChecked="{Binding IsPass}" />
+                                  <RadioButton Style="{StaticResource Segment}" GroupName="{Binding Code}" Content="{l:T Receipt.Result.FAIL}" IsChecked="{Binding IsFail}" />
+                                  <RadioButton Style="{StaticResource Segment}" GroupName="{Binding Code}" Content="{l:T Receipt.Result.NOT_APPLICABLE}" IsChecked="{Binding IsNa}" />
+                                </StackPanel>
+                                <DockPanel>
+                                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
+                                    <Button Style="{StaticResource Button.Subtle}" Content="{l:T Receipt.Check.CancelEdit}" Margin="0,0,6,0" Visibility="{Binding ShowCancel, Converter={StaticResource BoolToVisible}}"
+                                            Command="{Binding DataContext.CancelEditCheckCommand, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" CommandParameter="{Binding}" />
+                                    <Button Style="{StaticResource Button.Secondary}" Content="{l:T Receipt.Check.Edit}" Margin="0,0,6,0" Visibility="{Binding ShowEdit, Converter={StaticResource BoolToVisible}}"
+                                            Command="{Binding DataContext.EditCheckCommand, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" CommandParameter="{Binding}" />
+                                    <Button Style="{StaticResource Button.Primary}" Content="{Binding SaveLabel}" ToolTip="{Binding SaveTip}" IsEnabled="{Binding CanSave}" MinWidth="110"
+                                            Command="{Binding DataContext.SaveCheckCommand, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" CommandParameter="{Binding}" />
+                                  </StackPanel>
+                                  <TextBox Text="{Binding Remarks, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" IsEnabled="{Binding InputsEnabled}" Tag="{l:T Receipt.Check.Remarks}" AutomationProperties.Name="{l:T Receipt.Check.Remarks}" />
+                                </DockPanel>
+                              </StackPanel>
+                            </Border>
                           </StackPanel>
                         </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+
+              <!-- Supporting documents -->
+              <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
+                <StackPanel>
+                  <DockPanel LastChildFill="False" Margin="0,0,0,6">
+                    <TextBlock DockPanel.Dock="Left" Text="{l:T Receipts.Doc.Section}" Style="{StaticResource Text.Overline}" VerticalAlignment="Center" />
+                    <Button DockPanel.Dock="Right" Style="{StaticResource Button.Secondary}" Content="{l:T Receipts.Doc.Attach}" Command="{Binding AttachDocumentCommand}" Visibility="{Binding CanAttach, Converter={StaticResource BoolToVisible}}" />
+                  </DockPanel>
+                  <TextBlock Text="{l:T Receipts.Doc.None}">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Secondary}">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers><DataTrigger Binding="{Binding HasAttachments}" Value="False"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                  <ItemsControl ItemsSource="{Binding Attachments}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <DockPanel Margin="0,0,0,6" LastChildFill="True">
+                          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Style="{StaticResource Button.Subtle}" Content="{l:T Receipts.Doc.Preview}" IsEnabled="{Binding IsImage}" ToolTip="{l:T Receipts.Doc.Preview.Tip}"
+                                    Command="{Binding DataContext.PreviewAttachmentCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                            <Button Style="{StaticResource Button.Subtle}" Content="{l:T Receipts.Doc.Download}"
+                                    Command="{Binding DataContext.DownloadAttachmentCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                            <Button Style="{StaticResource Button.Subtle}" Content="{l:T Receipts.Line.Remove}" Visibility="{Binding CanRemove, Converter={StaticResource BoolToVisible}}"
+                                    Command="{Binding DataContext.RemoveAttachmentCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                          </StackPanel>
+                          <StackPanel>
+                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding Detail}" Style="{StaticResource Text.Caption}" />
+                          </StackPanel>
+                        </DockPanel>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
@@ -276,12 +456,8 @@
               <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
                 <StackPanel>
                   <TextBlock Text="{l:T Receipt.Section.Actions}" Style="{StaticResource Text.Overline}" Margin="0,0,0,10" />
-                  <TextBox Text="{Binding MyRemarks, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" Margin="0,0,0,8" Tag="{l:T Receipt.Participate.Remarks}"
-                           AutomationProperties.Name="{l:T Receipt.Participate.Remarks}" Visibility="{Binding CanParticipate, Converter={StaticResource BoolToVisible}}" />
-                  <Button Style="{StaticResource Button.Primary}" Content="{l:T Receipt.Participate}" Command="{Binding ParticipateCommand}" Margin="0,0,0,8" HorizontalAlignment="Stretch"
-                          Visibility="{Binding CanParticipate, Converter={StaticResource BoolToVisible}}" />
                   <Button Style="{StaticResource Button.Primary}" Content="{l:T Receipt.Certify}" Command="{Binding CertifyCommand}" Margin="0,0,0,8" HorizontalAlignment="Stretch"
-                          Visibility="{Binding CanCertify, Converter={StaticResource BoolToVisible}}" />
+                          IsEnabled="{Binding CanCertify}" ToolTip="{l:T Receipt.Certify.Tip}" Visibility="{Binding ShowVerify, Converter={StaticResource BoolToVisible}}" />
                   <Button Style="{StaticResource Button.Primary}" Content="{Binding VoucherButton}" Command="{Binding OpenVoucherCommand}" Margin="0,0,0,8" HorizontalAlignment="Stretch"
                           Visibility="{Binding CanOpenVoucher, Converter={StaticResource BoolToVisible}}" />
                   <Button Style="{StaticResource Button.Primary}" Content="{l:T Receipt.Accept}" Command="{Binding AcceptCommand}" Margin="0,0,0,8" HorizontalAlignment="Stretch"
@@ -308,7 +484,7 @@
                         <StackPanel Margin="0,0,0,8">
                           <TextBlock Text="{Binding RoleLabel}" FontWeight="SemiBold" />
                           <TextBlock Text="{Binding PersonName}" />
-                          <TextBlock Style="{StaticResource Text.Caption}" Text="{Binding ParticipatedAt, StringFormat='✔ {0:dd MMM yyyy HH:mm}', TargetNullValue='…'}" />
+                          <TextBlock Style="{StaticResource Text.Caption}" Text="{Binding ParticipatedText}" />
                         </StackPanel>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -385,6 +561,32 @@
           </StackPanel>
         </Border>
         <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="{l:T ReceiptBoard.Save}" Command="{Binding SaveCommand}" Margin="0,0,0,24" />
+        <Border Style="{StaticResource Panel}" Margin="0,0,0,24">
+          <StackPanel>
+            <TextBlock Text="{l:T ReceiptChecks.Title}" Style="{StaticResource Text.Overline}" Margin="0,0,0,4" />
+            <TextBlock Text="{l:T ReceiptChecks.Help}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,0,0,10" />
+            <ItemsControl ItemsSource="{Binding CheckRows}" Focusable="False">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <DockPanel Margin="0,0,0,8" LastChildFill="True">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource Button.Subtle}" Content="{l:T ReceiptChecks.Remove}" ToolTip="{l:T ReceiptChecks.Remove}" AutomationProperties.Name="{l:T ReceiptChecks.Remove}"
+                            Command="{Binding DataContext.RemoveCheckCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                    <CheckBox DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,6,0" IsChecked="{Binding IsMandatory}" Content="{l:T Receipt.Check.Mandatory}" />
+                    <TextBox DockPanel.Dock="Left" Width="230" Margin="0,0,10,0" Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" MaxLength="100" Tag="{l:T ReceiptChecks.F.Title}" AutomationProperties.Name="{l:T ReceiptChecks.F.Title}" />
+                    <TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" MaxLength="300" Tag="{l:T ReceiptChecks.F.Description}" AutomationProperties.Name="{l:T ReceiptChecks.F.Description}" />
+                  </DockPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="{Binding ChecksError}" Foreground="{DynamicResource Brush.Danger}" TextWrapping="Wrap" Margin="0,0,0,6" />
+            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+              <Button Style="{StaticResource Button.Secondary}" Content="{l:T ReceiptChecks.Add}" Command="{Binding AddCheckCommand}" Margin="0,0,10,0" />
+              <Button Style="{StaticResource Button.Primary}" Content="{l:T ReceiptChecks.Save}" Command="{Binding SaveChecksCommand}" IsEnabled="{Binding CanSaveChecks}" Margin="0,0,10,0" />
+              <TextBlock Text="{Binding ChecksSavedText}" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
       </StackPanel>
     </ScrollViewer>
   </DataTemplate>
@@ -425,29 +627,31 @@
 
         <Border Style="{StaticResource Panel}" Margin="0,0,0,16" Visibility="{Binding CanEdit, Converter={StaticResource BoolToVisible}}">
           <StackPanel>
-            <TextBlock Text="{l:T Receipt.Voucher.Add}" Style="{StaticResource Text.Overline}" Margin="0,0,0,4" />
-            <TextBlock Text="{l:T Receipt.Voucher.Add.Help}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,0,0,10" />
+            <TextBlock Text="{l:T Receipt.Voucher.Add}" Style="{StaticResource Text.Overline}" Margin="0,0,0,10" ToolTip="{l:T Receipt.Voucher.Add.Help}" />
             <WrapPanel>
-              <c:FormField Label="{l:T Receipt.Voucher.Find}" Margin="0,0,12,10">
-                <TextBox Width="180" Text="{Binding ItemSearch, UpdateSourceTrigger=PropertyChanged}" MaxLength="60" AutomationProperties.Name="{l:T Receipt.Voucher.Find}" />
-              </c:FormField>
+              <StackPanel Margin="0,0,12,10">
+                <TextBlock Style="{StaticResource Text.Label}" Text=" " />
+                <TextBox Width="180" Text="{Binding ItemSearch, UpdateSourceTrigger=PropertyChanged}" MaxLength="60" Tag="{l:T Receipt.Voucher.Find}" AutomationProperties.Name="{l:T Receipt.Voucher.Find}" />
+              </StackPanel>
               <c:FormField Label="{l:T Receipts.F.Item}" IsRequired="True" Margin="0,0,12,10">
-                <ComboBox Width="280" ItemsSource="{Binding Choices}" SelectedItem="{Binding Item}" DisplayMemberPath="Nomenclature" AutomationProperties.Name="{l:T Receipts.F.Item}" />
+                <ComboBox Width="280" ItemsSource="{Binding Choices}" SelectedItem="{Binding Item}" DisplayMemberPath="Nomenclature" ToolTip="{Binding PolicyNote}" AutomationProperties.Name="{l:T Receipts.F.Item}" />
               </c:FormField>
             </WrapPanel>
             <WrapPanel>
-              <c:FormField Label="{l:T Receipt.Voucher.Serial}" IsRequired="True" Margin="0,0,12,10" Visibility="{Binding IsSerializedItem, Converter={StaticResource BoolToVisible}}">
+              <c:FormField Label="{l:T Receipt.Voucher.Serial}" IsRequired="True" Margin="0,0,12,10" Visibility="{Binding IsRequiredSerial, Converter={StaticResource BoolToVisible}}">
                 <TextBox Width="170" Text="{Binding Serial, UpdateSourceTrigger=PropertyChanged}" MaxLength="100" AutomationProperties.Name="{l:T Receipt.Voucher.Serial}">
                   <TextBox.InputBindings><KeyBinding Key="Return" Command="{Binding AddLineCommand}" /></TextBox.InputBindings>
                 </TextBox>
               </c:FormField>
-              <c:FormField Label="{l:T Receipt.Voucher.Chc}" Margin="0,0,12,10" Visibility="{Binding IsSerializedItem, Converter={StaticResource BoolToVisible}}">
-                <TextBox Width="140" Text="{Binding Chc, UpdateSourceTrigger=PropertyChanged}" MaxLength="100" AutomationProperties.Name="{l:T Receipt.Voucher.Chc}" />
+              <c:FormField Label="{l:T Receipt.Voucher.SerialOptional}" Margin="0,0,12,10" Visibility="{Binding IsOptionalSerial, Converter={StaticResource BoolToVisible}}">
+                <TextBox Width="170" Text="{Binding Serial, UpdateSourceTrigger=PropertyChanged}" MaxLength="100" AutomationProperties.Name="{l:T Receipt.Voucher.SerialOptional}">
+                  <TextBox.InputBindings><KeyBinding Key="Return" Command="{Binding AddLineCommand}" /></TextBox.InputBindings>
+                </TextBox>
               </c:FormField>
               <c:FormField Label="{l:T Receipt.Voucher.Manufacturer}" Margin="0,0,12,10" Visibility="{Binding IsSerializedItem, Converter={StaticResource BoolToVisible}}">
                 <TextBox Width="160" Text="{Binding Manufacturer, UpdateSourceTrigger=PropertyChanged}" MaxLength="100" AutomationProperties.Name="{l:T Receipt.Voucher.Manufacturer}" />
               </c:FormField>
-              <c:FormField Label="{l:T Receipts.F.Quantity}" IsRequired="True" Margin="0,0,12,10" Visibility="{Binding IsQuantityItem, Converter={StaticResource BoolToVisible}}">
+              <c:FormField Label="{l:T Receipts.F.Quantity}" IsRequired="True" Margin="0,0,12,10" Visibility="{Binding ShowQuantity, Converter={StaticResource BoolToVisible}}">
                 <TextBox Width="80" Text="{Binding Quantity, UpdateSourceTrigger=PropertyChanged}" MaxLength="6" AutomationProperties.Name="{l:T Receipts.F.Quantity}" />
               </c:FormField>
               <c:FormField Label="{l:T Receipt.Voucher.Lot}" IsRequired="True" Margin="0,0,12,10" Visibility="{Binding IsLotItem, Converter={StaticResource BoolToVisible}}">
@@ -469,7 +673,6 @@
                 <DataGridTextColumn Header="{l:T Column.Item}" Binding="{Binding Nomenclature}" Width="180" />
                 <DataGridTextColumn Header="{l:T Weapon.F.AssetId}" Binding="{Binding AssetId}" Width="150" />
                 <DataGridTextColumn Header="{l:T Receipt.Voucher.Serial}" Binding="{Binding Serial, TargetNullValue='—'}" Width="120" />
-                <DataGridTextColumn Header="{l:T Receipt.Voucher.Chc}" Binding="{Binding Chc, TargetNullValue='—'}" Width="100" />
                 <DataGridTextColumn Header="{l:T Receipt.Voucher.Manufacturer}" Binding="{Binding Manufacturer, TargetNullValue='—'}" Width="120" />
                 <DataGridTextColumn Header="{l:T Receipts.F.Quantity}" Binding="{Binding Quantity}" Width="60" />
                 <DataGridTextColumn Header="{l:T Receipt.Voucher.Lot}" Binding="{Binding Lot, TargetNullValue='—'}" Width="90" />

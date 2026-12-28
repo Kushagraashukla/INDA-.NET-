@@ -40,6 +40,9 @@ public static class DependencyInjection
         services.AddScoped<WeaponQueries>();
         services.AddScoped<ReceiptService>();
         services.AddScoped<ReceiptQueries>();
+        services.AddScoped<ReceiptCheckSetupService>();
+        services.AddScoped<ReceiptDocumentService>();
+        services.AddScoped<ReceiptItemService>();
         services.AddScoped<SystemActor>();
         services.AddScoped<SessionService>();
 

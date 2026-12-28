@@ -1,4 +1,4 @@
-using Inventory.Infrastructure.Persistence;
+﻿using Inventory.Infrastructure.Persistence;
 
 namespace Inventory.IntegrationTests.Persistence.Core;
 
@@ -28,7 +28,7 @@ public sealed class CoreSchemaTests
         { "idn_notification", ["id|TEXT|1||1", "notification_type_code|TEXT|1||0", "severity_code|TEXT|1|INFO|0", "unit_id|TEXT|0||0", "title|TEXT|1||0", "message|TEXT|1||0", "subject_type|TEXT|0||0", "subject_id|TEXT|0||0", "dedupe_key|TEXT|0||0", "created_at|TEXT|1||0", "resolved_at|TEXT|0||0"] },
         { "idn_notification_recipient", ["notification_id|TEXT|1||1", "user_id|TEXT|1||2", "read_at|TEXT|0||0"] },
         { "inv_item_category", ["assignment_mode_code|TEXT|1|EITHER|0", "id|TEXT|1||1", "parent_category_id|TEXT|0||0", "category_code|TEXT|1||0", "name|TEXT|1||0", "name_local|TEXT|0||0", "sort_order|INTEGER|1|0|0", "is_active|INTEGER|1|1|0", "row_version|INTEGER|1|1|0"] },
-        { "inv_item_type", ["id|TEXT|1||1", "category_id|TEXT|1||0", "item_code|TEXT|1||0", "nomenclature|TEXT|1||0", "nomenclature_local|TEXT|0||0", "part_number|TEXT|0||0", "tracking_mode_code|TEXT|1||0", "is_lot_tracked|INTEGER|1|0|0", "is_consumable|INTEGER|1|0|0", "requires_case_return|INTEGER|1|0|0", "unit_of_measure_value_id|TEXT|1||0", "is_controlled|INTEGER|1|0|0", "is_active|INTEGER|1|1|0", "asset_prefix|TEXT|0||0", "manufacturer|TEXT|0||0", "calibre|TEXT|0||0", "description|TEXT|0||0", "row_version|INTEGER|1|1|0"] },
+        { "inv_item_type", ["id|TEXT|1||1", "category_id|TEXT|1||0", "item_code|TEXT|1||0", "nomenclature|TEXT|1||0", "nomenclature_local|TEXT|0||0", "part_number|TEXT|0||0", "tracking_mode_code|TEXT|1||0", "serial_policy|TEXT|1|REQUIRED|0", "is_lot_tracked|INTEGER|1|0|0", "is_consumable|INTEGER|1|0|0", "requires_case_return|INTEGER|1|0|0", "unit_of_measure_value_id|TEXT|1||0", "is_controlled|INTEGER|1|0|0", "is_active|INTEGER|1|1|0", "asset_prefix|TEXT|0||0", "manufacturer|TEXT|0||0", "calibre|TEXT|0||0", "description|TEXT|0||0", "row_version|INTEGER|1|1|0"] },
         { "inv_serialized_item", ["id|TEXT|1||1", "item_type_id|TEXT|1||0", "serial_number|TEXT|1||0", "charge_status_code|TEXT|1|PENDING|0", "serviceability_code|TEXT|1|SERVICEABLE|0", "remarks|TEXT|0||0", "asset_id|TEXT|0||0", "chc_number|TEXT|0||0", "manufacturer_serial|TEXT|0||0", "row_version|INTEGER|1|1|0"] },
         { "inv_item_identifier", ["id|TEXT|1||1", "serialized_item_id|TEXT|1||0", "identifier_type_value_id|TEXT|1||0", "identifier_value|TEXT|1||0", "row_version|INTEGER|1|1|0"] },
         { "inv_item_image", ["id|TEXT|1||1", "item_type_id|TEXT|1||0", "content_type|TEXT|1||0", "content|BLOB|1||0", "source_note|TEXT|1||0", "uploaded_by_user_id|TEXT|1||0", "uploaded_at|TEXT|1||0", "row_version|INTEGER|1|1|0"] },
@@ -125,7 +125,7 @@ public sealed class CoreSchemaTests
 
         var count = (await db.QueryAsync("SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '\\_\\_EF%' ESCAPE '\\';", Ct)).Single()["n"];
 
-        Assert.Equal(105L, count);
+        Assert.Equal(111L, count);
     }
 
     [Theory]

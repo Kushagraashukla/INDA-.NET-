@@ -33,10 +33,36 @@ public sealed class DomainRulesTests
         var itemType = new ItemType
         {
             ItemCode = "X", Nomenclature = "X", TrackingModeCode = mode,
-            IsLotTracked = lot, IsConsumable = consumable, RequiresCaseReturn = caseReturn,
+            IsLotTracked = lot, IsConsumable = consumable, RequiresCaseReturn = caseReturn, SerialPolicyCode = SerialPolicies.DefaultFor(mode),
         };
 
         Assert.Equal(expectedViolations, itemType.GetTrackingRuleViolations().Count);
+    }
+
+    [Theory]
+    [InlineData(TrackingModes.Serialized, SerialPolicies.Required, 0)]
+    [InlineData(TrackingModes.Serialized, SerialPolicies.Optional, 0)]
+    [InlineData(TrackingModes.Quantity, SerialPolicies.None, 0)]
+    [InlineData(TrackingModes.Serialized, SerialPolicies.None, 1)]
+    [InlineData(TrackingModes.Quantity, SerialPolicies.Required, 1)]
+    [InlineData(TrackingModes.Quantity, SerialPolicies.Optional, 1)]
+    [InlineData(TrackingModes.Serialized, "SOMETIMES", 1)]
+    public void Serial_policy_must_agree_with_the_tracking_mode(string mode, string policy, int expectedViolations)
+    {
+        var itemType = new ItemType { ItemCode = "X", Nomenclature = "X", TrackingModeCode = mode, SerialPolicyCode = policy };
+
+        Assert.Equal(expectedViolations, itemType.GetTrackingRuleViolations().Count);
+    }
+
+    [Theory]
+    [InlineData(TrackingModes.Serialized, SerialPolicies.Required, SerialPolicies.Required)]
+    [InlineData(TrackingModes.Serialized, SerialPolicies.Optional, SerialPolicies.Optional)]
+    [InlineData(TrackingModes.Quantity, SerialPolicies.Required, SerialPolicies.None)]
+    public void A_quantity_tracked_item_never_has_serial_numbers_whatever_the_stored_policy(string mode, string stored, string effective)
+    {
+        var itemType = new ItemType { ItemCode = "X", Nomenclature = "X", TrackingModeCode = mode, SerialPolicyCode = stored };
+
+        Assert.Equal(effective, itemType.EffectiveSerialPolicy);
     }
 
     [Fact]

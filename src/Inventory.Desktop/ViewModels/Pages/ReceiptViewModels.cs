@@ -102,20 +102,151 @@ public sealed partial class ReceiptsViewModel(PageContext context) : PageViewMod
     private Task NewAsync() => NavigateAsync(PageKey.ReceiptNew);
 }
 
-/// <summary>One expected line on the new-receipt form.</summary>
+/// <summary>One serial-number box of an expected line: the n-th physical item. <see cref="HasError"/> marks it when validation found it blank or repeated.</summary>
+public sealed partial class SerialSlot(int number) : ObservableObject
+{
+    public int Number { get; } = number;
+
+    [ObservableProperty]
+    public partial string? Value { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasError { get; set; }
+
+    partial void OnValueChanged(string? value) => HasError = false;
+}
+
+/// <summary>
+/// One expected line on the new-receipt form. An individually tracked item gets one serial box per expected item (as many as the quantity); a counted
+/// item gets none. When the quantity is lowered the serial numbers of the removed boxes are set aside and shown, and come back if the quantity is raised again,
+/// so nothing the user typed disappears silently.
+/// </summary>
 public sealed partial class NewReceiptLine : ObservableObject
 {
+    public const int MaxSerialBoxes = 500;
+
+    private readonly List<string> _parked = [];
+
+    public ObservableCollection<SerialSlot> Slots { get; } = [];
+
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Policy), nameof(NeedsSerials), nameof(SerialsRequired), nameof(PolicyHint))]
     public partial ItemTypeListItem? Item { get; set; }
 
     [ObservableProperty]
     public partial string Quantity { get; set; } = "1";
 
     [ObservableProperty]
-    public partial string? Serials { get; set; }
+    public partial string? DocumentReference { get; set; }
 
     [ObservableProperty]
-    public partial string? DocumentReference { get; set; }
+    public partial bool SerialsExpanded { get; set; } = true;
+
+    /// <summary>REQUIRED, OPTIONAL or NONE, as the catalogue says for the chosen item.</summary>
+    public string Policy => Item is null || Item.TrackingModeCode != "SERIALIZED" ? "NONE" : Item.SerialPolicyCode;
+
+    public bool NeedsSerials => Policy != "NONE";
+
+    public bool SerialsRequired => Policy == "REQUIRED";
+
+    public string PolicyHint => Policy switch
+    {
+        "REQUIRED" => Loc.Instance["Receipts.New.Policy.REQUIRED"],
+        "OPTIONAL" => Loc.Instance["Receipts.New.Policy.OPTIONAL"],
+        _ => Item is null ? string.Empty : Loc.Instance["Receipts.New.Policy.NONE"],
+    };
+
+    public string SerialsSummary => Loc.Instance.Format("Receipts.New.SerialsSummary", Slots.Count(s => !string.IsNullOrWhiteSpace(s.Value)), Slots.Count);
+
+    public string ParkedText => _parked.Count == 0 ? string.Empty : Loc.Instance.Format("Receipts.New.Parked", string.Join(", ", _parked));
+
+    public bool HasParked => _parked.Count > 0;
+
+    /// <summary>The number of boxes wanted: the quantity when the item has serial numbers at all.</summary>
+    private int Wanted => NeedsSerials && int.TryParse(Quantity, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var q) ? Math.Clamp(q, 0, MaxSerialBoxes) : 0;
+
+    partial void OnItemChanged(ItemTypeListItem? value)
+    {
+        // A different item has different serial numbers: nothing carries over (the user chose another item on purpose).
+        _parked.Clear();
+        Slots.Clear();
+        Resize();
+    }
+
+    partial void OnQuantityChanged(string value) => Resize();
+
+    private void Resize()
+    {
+        var wanted = Wanted;
+        if (Slots.Count > wanted)
+        {
+            var removed = new List<string>();
+            while (Slots.Count > wanted)
+            {
+                var last = Slots[^1];
+                if (!string.IsNullOrWhiteSpace(last.Value))
+                {
+                    removed.Insert(0, last.Value.Trim());
+                }
+
+                last.PropertyChanged -= OnSlotChanged;
+                Slots.RemoveAt(Slots.Count - 1);
+            }
+
+            _parked.InsertRange(0, removed);
+        }
+
+        while (Slots.Count < wanted)
+        {
+            var slot = new SerialSlot(Slots.Count + 1);
+            if (_parked.Count > 0)
+            {
+                slot.Value = _parked[0];
+                _parked.RemoveAt(0);
+            }
+
+            slot.PropertyChanged += OnSlotChanged;
+            Slots.Add(slot);
+        }
+
+        RaiseSerialState();
+    }
+
+    private void OnSlotChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SerialSlot.Value))
+        {
+            OnPropertyChanged(nameof(SerialsSummary));
+        }
+    }
+
+    private void RaiseSerialState()
+    {
+        OnPropertyChanged(nameof(SerialsSummary));
+        OnPropertyChanged(nameof(ParkedText));
+        OnPropertyChanged(nameof(HasParked));
+    }
+
+    /// <summary>The serial numbers to send: every box for a REQUIRED item (blanks are caught by validation), only the filled ones for an OPTIONAL item.</summary>
+    public IReadOnlyList<string> Serials() => Slots.Select(s => s.Value?.Trim() ?? string.Empty).Where(v => SerialsRequired || v.Length > 0).ToList();
+}
+
+/// <summary>A document chosen on the new-receipt form, uploaded once the receipt exists.</summary>
+public sealed partial class StagedFile(string name, byte[] content) : ObservableObject
+{
+    public string Name { get; } = name;
+
+    public byte[] Content { get; } = content;
+
+    public string SizeText => FileSize.Format(Content.LongLength);
+
+    [ObservableProperty]
+    public partial string Status { get; set; } = Loc.Instance["Receipts.Doc.Waiting"];
+}
+
+internal static class FileSize
+{
+    public static string Format(long bytes) => bytes < 1024 ? $"{bytes} B" : bytes < 1024 * 1024 ? $"{bytes / 1024.0:0.#} KB" : $"{bytes / 1024.0 / 1024.0:0.#} MB";
 }
 
 /// <summary>Step 1: the Quartermaster registers what is expected, under whose authority, before anything arrives.</summary>
@@ -127,7 +258,7 @@ public sealed partial class NewReceiptViewModel(PageContext context) : PageViewM
 
     public override string GroupKey => "Nav.Group.Stock";
 
-    public override string? SubtitleKey => "Receipts.New.Subtitle";
+    public override string? SubtitleKey => null;
 
     public IReadOnlyList<CodeChoice> Types { get; } = ReceiptCodes.Types.Select(t => new CodeChoice(t, Loc.Instance[$"Receipts.Type.{t}"])).ToList();
 
@@ -136,6 +267,8 @@ public sealed partial class NewReceiptViewModel(PageContext context) : PageViewM
     public IReadOnlyList<ItemTypeListItem> Items => Reference.ItemTypes.Where(i => i.IsActive).OrderBy(i => i.Nomenclature, StringComparer.CurrentCultureIgnoreCase).ToList();
 
     public ObservableCollection<NewReceiptLine> Lines { get; } = [];
+
+    public ObservableCollection<StagedFile> Files { get; } = [];
 
     [ObservableProperty]
     public partial CodeChoice? Type { get; set; }
@@ -157,6 +290,47 @@ public sealed partial class NewReceiptViewModel(PageContext context) : PageViewM
 
     [ObservableProperty]
     public partial string? Remarks { get; set; }
+
+    // ---- New catalogue item (side panel inside the form) ----
+    public bool CanCreateItem => Session.Can(Capability.ReceiptCatalogueCreate);
+
+    public IReadOnlyList<CategoryListItem> NewItemCategories => Reference.Categories.Where(c => c.IsActive).OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+
+    public IReadOnlyList<LookupValueView> NewItemUnits => Reference.LookupValues("UNIT_OF_MEASURE").Where(v => v.IsActive).ToList();
+
+    public IReadOnlyList<CodeChoice> NewItemKinds { get; } = new[] { "REQUIRED", "OPTIONAL", "NONE" }.Select(k => new CodeChoice(k, Loc.Instance[$"Receipts.NewItem.Kind.{k}"])).ToList();
+
+    [ObservableProperty]
+    public partial bool IsNewItemOpen { get; set; }
+
+    [ObservableProperty]
+    public partial CategoryListItem? NewItemCategory { get; set; }
+
+    [ObservableProperty]
+    public partial string? NewItemCode { get; set; }
+
+    [ObservableProperty]
+    public partial string? NewItemName { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NewItemNeedsPrefix))]
+    public partial CodeChoice? NewItemKind { get; set; }
+
+    [ObservableProperty]
+    public partial string? NewItemPrefix { get; set; }
+
+    [ObservableProperty]
+    public partial LookupValueView? NewItemUnit { get; set; }
+
+    [ObservableProperty]
+    public partial bool NewItemControlled { get; set; }
+
+    [ObservableProperty]
+    public partial string? NewItemError { get; set; }
+
+    private NewReceiptLine? _newItemTarget;
+
+    public bool NewItemNeedsPrefix => NewItemKind is { Code: not "NONE" };
 
     protected override Task<bool> LoadAsync(CancellationToken ct)
     {
@@ -183,6 +357,93 @@ public sealed partial class NewReceiptViewModel(PageContext context) : PageViewM
     }
 
     [RelayCommand]
+    private void OpenNewItem(NewReceiptLine? line)
+    {
+        _newItemTarget = line;
+        NewItemError = null;
+        NewItemCategory ??= NewItemCategories.FirstOrDefault();
+        NewItemUnit ??= NewItemUnits.FirstOrDefault();
+        NewItemKind ??= NewItemKinds[0];
+        IsNewItemOpen = true;
+    }
+
+    [RelayCommand]
+    private void CloseNewItem() => IsNewItemOpen = false;
+
+    [RelayCommand]
+    private async Task CreateItemAsync(CancellationToken ct)
+    {
+        NewItemError = null;
+        if (NewItemCategory is null || NewItemUnit is null || NewItemKind is null || string.IsNullOrWhiteSpace(NewItemCode) || string.IsNullOrWhiteSpace(NewItemName))
+        {
+            NewItemError = L["Receipts.NewItem.Missing"];
+            return;
+        }
+
+        if (NewItemKind.Code == "OPTIONAL" && string.IsNullOrWhiteSpace(NewItemPrefix))
+        {
+            NewItemError = L["Receipts.NewItem.PrefixNeeded"];
+            return;
+        }
+
+        ReceiptItemCreated? created = null;
+        var command = new CreateReceiptItem(UnitId, NewItemCategory.Id, NewItemCode.Trim(), NewItemName.Trim(), null, null, NewItemKind.Code, NewItemUnit.Id, NewItemControlled,
+            string.IsNullOrWhiteSpace(NewItemPrefix) ? null : NewItemPrefix.Trim());
+        try
+        {
+            created = await Api.CreateReceiptItemAsync(command, ct);
+        }
+        catch (ApiException ex)
+        {
+            NewItemError = UserMessage.From(ex).Title;
+            return;
+        }
+
+        await Reference.RefreshItemTypesAsync(ct);
+        OnPropertyChanged(nameof(Items));
+        var item = Reference.Item(created.Id);
+        if (_newItemTarget is not null && item is not null)
+        {
+            _newItemTarget.Item = item;
+        }
+
+        Announce(UserMessage.Success(L["Receipts.NewItem.Created"], L.Format("Receipts.NewItem.Created.Detail", created.Nomenclature)), L["Receipts.NewItem.Created"], created.ItemCode);
+        NewItemCode = NewItemName = NewItemPrefix = null;
+        NewItemControlled = false;
+        IsNewItemOpen = false;
+    }
+
+    // ---- Supporting documents ----
+    [RelayCommand]
+    private async Task AttachAsync()
+    {
+        var file = await Dialogs.PickDocumentAsync();
+        if (file is null)
+        {
+            return;
+        }
+
+        var error = DocumentRules.Check(file.Name, file.Content.LongLength, Files.Count);
+        if (error is not null)
+        {
+            ActionMessage = UserMessage.Validation(error);
+            return;
+        }
+
+        ActionMessage = null;
+        Files.Add(new StagedFile(file.Name, file.Content));
+    }
+
+    [RelayCommand]
+    private void DetachFile(StagedFile? file)
+    {
+        if (file is not null)
+        {
+            Files.Remove(file);
+        }
+    }
+
+    [RelayCommand]
     private async Task SaveAsync(CancellationToken ct)
     {
         ActionMessage = null;
@@ -201,7 +462,15 @@ public sealed partial class NewReceiptViewModel(PageContext context) : PageViewM
                 return;
             }
 
-            lines.Add(new ExpectedReceiptLineInput(line.Item.Id, qty, string.IsNullOrWhiteSpace(line.Serials) ? null : line.Serials.Trim(), string.IsNullOrWhiteSpace(line.DocumentReference) ? null : line.DocumentReference.Trim()));
+            var problem = SerialProblem(line);
+            if (problem is not null)
+            {
+                line.SerialsExpanded = true;
+                ActionMessage = UserMessage.Validation(problem);
+                return;
+            }
+
+            lines.Add(new ExpectedReceiptLineInput(line.Item.Id, qty, null, string.IsNullOrWhiteSpace(line.DocumentReference) ? null : line.DocumentReference.Trim(), line.NeedsSerials ? line.Serials() : null));
         }
 
         IdResponse? created = null;
@@ -213,29 +482,163 @@ public sealed partial class NewReceiptViewModel(PageContext context) : PageViewM
         }
 
         _key = Guid.NewGuid().ToString("N");
-        Announce(UserMessage.Success(L["Receipts.Created"], L["Receipts.Created.Detail"]), L["Receipts.Created"]);
+        var failed = new List<string>();
+        foreach (var file in Files)
+        {
+            try
+            {
+                await Api.UploadReceiptAttachmentAsync(created!.Id, file.Name, file.Content, ct);
+                file.Status = L["Receipts.Doc.Attached"];
+            }
+            catch (ApiException ex)
+            {
+                file.Status = UserMessage.From(ex).Title;
+                failed.Add($"{file.Name} — {file.Status}");
+            }
+        }
+
+        Announce(failed.Count == 0
+                ? UserMessage.Success(L["Receipts.Created"], L["Receipts.Created.Detail"])
+                : new UserMessage(L["Receipts.Created"], L.Format("Receipts.Doc.SomeFailed", failed.Count, string.Join("; ", failed)), null, MessageSeverity.Warning),
+            L["Receipts.Created"]);
         Lines.Clear();
+        Files.Clear();
         await NavigateAsync(PageKey.Receipt, created!.Id);
+    }
+
+    /// <summary>The first problem with a line's serial boxes (blank, repeated or holding a list), with the offending boxes marked; null when fine.</summary>
+    private static string? SerialProblem(NewReceiptLine line)
+    {
+        if (!line.NeedsSerials)
+        {
+            return null;
+        }
+
+        var seen = new Dictionary<string, SerialSlot>(StringComparer.OrdinalIgnoreCase);
+        foreach (var slot in line.Slots)
+        {
+            slot.HasError = false;
+            var value = slot.Value?.Trim() ?? string.Empty;
+            if (value.Length == 0)
+            {
+                if (line.SerialsRequired)
+                {
+                    slot.HasError = true;
+                    return Loc.Instance.Format("Receipts.New.SerialMissing", line.Item!.Nomenclature, slot.Number);
+                }
+
+                continue;
+            }
+
+            if (value.IndexOfAny([',', ';', '\n', '\r']) >= 0)
+            {
+                slot.HasError = true;
+                return Loc.Instance.Format("Receipts.New.SerialList", slot.Number);
+            }
+
+            if (seen.TryGetValue(value, out var first))
+            {
+                slot.HasError = first.HasError = true;
+                return Loc.Instance.Format("Receipts.New.SerialTwice", value);
+            }
+
+            seen[value] = slot;
+        }
+
+        return null;
     }
 
     [RelayCommand]
     private Task BackAsync() => NavigateAsync(PageKey.Receipts);
 }
 
+/// <summary>What a supporting document must be (the server checks the real content again).</summary>
+internal static class DocumentRules
+{
+    public const long MaxBytes = 10L * 1024 * 1024;
+    public const int MaxFiles = 20;
+
+    public static string? Check(string name, long length, int already)
+    {
+        var ext = System.IO.Path.GetExtension(name).ToLowerInvariant();
+        if (ext is not (".pdf" or ".jpg" or ".jpeg" or ".png"))
+        {
+            return Loc.Instance["Receipts.Doc.BadType"];
+        }
+
+        if (length > MaxBytes)
+        {
+            return Loc.Instance["Receipts.Doc.TooBig"];
+        }
+
+        return length == 0 ? Loc.Instance["Receipts.Doc.Empty"] : already >= MaxFiles ? Loc.Instance.Format("Receipts.Doc.TooMany", MaxFiles) : null;
+    }
+}
+
 /// <summary>One step of the horizontal process bar.</summary>
 public sealed record StageStep(string Label, string State);
 
-/// <summary>One of the three board checks, with the result recorded so far.</summary>
-public sealed partial class CheckRow(string code, string label, string? result, string? remarks, string? by) : ObservableObject
+/// <summary>One member's recorded decision as the sheet lists it.</summary>
+public sealed record DecisionLine(string Member, string Roles, string ResultCode, string ResultLabel, string When, string? Remarks, bool IsMine, string EditedText, string HistoryTip);
+
+/// <summary>
+/// The signed-in member's own decision on one check, with its save state: not recorded yet, saved (Save is off, Edit is offered), or being edited
+/// (Save is on only while something changed). Nothing here decides anything; the server records it and enforces who may.
+/// </summary>
+public sealed partial class DecisionEditor(string code, string title, int version, string? savedResult, string? savedRemarks, bool canEdit) : ObservableObject
 {
     public string Code { get; } = code;
 
-    public string Label { get; } = label;
+    public string Title { get; } = title;
 
-    public string? RecordedBy { get; } = by;
+    public int Version { get; } = version;
+
+    public string? SavedResult { get; } = savedResult;
+
+    public string? SavedRemarks { get; } = savedRemarks;
+
+    /// <summary>False once the board has verified (or when the user is not on the board): the record is shown, not editable.</summary>
+    public bool CanEdit { get; } = canEdit;
 
     [ObservableProperty]
-    public partial string? Result { get; set; } = result;
+    [NotifyPropertyChangedFor(nameof(IsPass), nameof(IsFail), nameof(IsNa), nameof(Dirty), nameof(CanSave), nameof(StatusText))]
+    public partial string? Result { get; set; } = savedResult;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Dirty), nameof(CanSave), nameof(StatusText))]
+    public partial string? Remarks { get; set; } = savedRemarks;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(InputsEnabled), nameof(ShowSave), nameof(ShowEdit), nameof(ShowCancel), nameof(CanSave), nameof(StatusText), nameof(IsSavedState), nameof(SaveLabel), nameof(SaveTip))]
+    public partial bool IsEditing { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
+    public partial bool IsSaving { get; set; }
+
+    public bool HasSaved => SavedResult is not null;
+
+    public bool IsSavedState => HasSaved && !IsEditing;
+
+    public string SaveLabel => Loc.Instance[IsSavedState ? "Receipt.Check.Saved.Label" : "Receipt.Check.Save"];
+
+    public bool InputsEnabled => CanEdit && (!HasSaved || IsEditing);
+
+    public bool ShowSave => InputsEnabled;
+
+    public bool ShowEdit => CanEdit && HasSaved && !IsEditing;
+
+    public bool ShowCancel => CanEdit && IsEditing;
+
+    public bool Dirty => Result != SavedResult || (Remarks ?? string.Empty).Trim() != (SavedRemarks ?? string.Empty).Trim();
+
+    public bool CanSave => InputsEnabled && !IsSaving && Result is not null && (!HasSaved || Dirty);
+
+    public string StatusText => !CanEdit ? string.Empty
+        : IsEditing ? Loc.Instance[Dirty ? "Receipt.Check.State.Changed" : "Receipt.Check.State.Editing"]
+        : string.Empty;
+
+    public string? SaveTip => IsSavedState ? Loc.Instance["Receipt.Check.State.Saved"] : null;
 
     public bool IsPass { get => Result == "PASS"; set => Pick(value, "PASS"); }
 
@@ -243,24 +646,35 @@ public sealed partial class CheckRow(string code, string label, string? result, 
 
     public bool IsNa { get => Result == "NOT_APPLICABLE"; set => Pick(value, "NOT_APPLICABLE"); }
 
-    partial void OnResultChanged(string? value)
-    {
-        OnPropertyChanged(nameof(IsPass));
-        OnPropertyChanged(nameof(IsFail));
-        OnPropertyChanged(nameof(IsNa));
-    }
-
     private void Pick(bool on, string code)
     {
-        if (on)
+        if (on && InputsEnabled)
         {
             Result = code;
         }
     }
 
-    [ObservableProperty]
-    public partial string? Remarks { get; set; } = remarks;
+    /// <summary>Back to the saved values (Cancel while editing).</summary>
+    public void Revert()
+    {
+        Result = SavedResult;
+        Remarks = SavedRemarks;
+        IsEditing = false;
+    }
 }
+
+/// <summary>One check of the receipt's sheet: what it is, whether it is mandatory, every member's decision, and the caller's own editor.</summary>
+public sealed record CheckSheetRow(string Title, string? Description, bool IsMandatory, string MandatoryText, IReadOnlyList<DecisionLine> Decisions, DecisionEditor? Editor)
+{
+    public bool HasDecisions => Decisions.Count > 0;
+
+    public bool HasEditor => Editor is not null;
+
+    public bool HasDescription => !string.IsNullOrWhiteSpace(Description);
+}
+
+/// <summary>A supporting document of the receipt as listed in the workspace.</summary>
+public sealed record AttachmentRow(Guid Id, string Name, string Detail, bool IsImage, bool CanRemove);
 
 /// <summary>
 /// The receipt workspace: process bar on top, what is blocking the next step, the checks, the board members and the actions this
@@ -276,7 +690,13 @@ public sealed partial class ReceiptViewModel(PageContext context) : PageViewMode
 
     public ObservableCollection<StageStep> Steps { get; } = [];
 
-    public ObservableCollection<CheckRow> Checks { get; } = [];
+    public ObservableCollection<CheckSheetRow> Sheet { get; } = [];
+
+    public ObservableCollection<AttachmentRow> Attachments { get; } = [];
+
+    public bool HasAttachments => Attachments.Count > 0;
+
+    public bool CanAttach => Detail is { } d && d.StatusCode != "CANCELLED" && d.AcceptedAt is null && Session.Can(Capability.ReceiptRegister);
 
     [ObservableProperty]
     public partial ReceiptDetail? Detail { get; set; }
@@ -298,7 +718,7 @@ public sealed partial class ReceiptViewModel(PageContext context) : PageViewMode
         return parts[0] switch
         {
             "NO_BOARD" => L["Receipt.Blocker.NO_BOARD"],
-            "CHECKS_MISSING" => L.Format("Receipt.Blocker.CHECKS_MISSING", parts[1]),
+            "PENDING" => L.Format("Receipt.Blocker.PENDING", parts[1]),
             "CHECK_FAILED" => L["Receipt.Blocker.CHECK_FAILED"],
             "WAITING" => L.Format("Receipt.Blocker.WAITING", parts[1]),
             _ => code,
@@ -314,6 +734,9 @@ public sealed partial class ReceiptViewModel(PageContext context) : PageViewMode
     public bool CanParticipate => Has("PARTICIPATE");
 
     public bool CanCertify => Has("CERTIFY");
+
+    /// <summary>The Verify Board button is shown to board members while the board is working; it is enabled only when the server offers the action.</summary>
+    public bool ShowVerify => Has("RECORD_CHECK");
 
     public bool CanAssignBoard => Has("ASSIGN_BOARD");
 
@@ -392,17 +815,30 @@ public sealed partial class ReceiptViewModel(PageContext context) : PageViewMode
             Discrepancies.Add(new ReceiptDifferenceRow(x.DiscrepancyNumber, L[$"Receipt.Disc.Type.{x.TypeCode}"], x.Nomenclature, x.AssetId ?? x.SerialNumber ?? "—", x.QuantityDifference, L[$"Receipt.Disc.Status.{x.StatusCode}"]));
         }
 
-        Checks.Clear();
-        foreach (var code in ReceiptCodes.Checks)
+        Sheet.Clear();
+        var canRecord = Has("RECORD_CHECK");
+        foreach (var c in d.CheckSheet ?? [])
         {
-            var existing = d.Checks.FirstOrDefault(c => c.CheckCode == code);
-            Checks.Add(new CheckRow(code, L[$"Receipts.Check.{code}"], existing?.ResultCode, existing?.Remarks, existing?.CheckedBy));
+            var mine = c.Decisions.FirstOrDefault(x => x.IsMine);
+            var lines = c.Decisions.Select(x => new DecisionLine(x.MemberName, x.Roles, x.ResultCode, L[$"Receipt.Result.{x.ResultCode}"],
+                x.DecidedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm", System.Globalization.CultureInfo.CurrentCulture), x.Remarks, x.IsMine,
+                x.VersionNo > 1 ? L.Format("Receipt.Check.Edited", x.VersionNo) : string.Empty,
+                x.Roles + Environment.NewLine + string.Join(Environment.NewLine, x.History.Select(h => $"v{h.VersionNo} · {L[$"Receipt.Result.{h.ResultCode}"]} · {h.DecidedBy} · {h.DecidedAt.ToLocalTime():dd MMM yyyy HH:mm}"
+                    + (string.IsNullOrWhiteSpace(h.Remarks) ? string.Empty : " · " + h.Remarks))))).ToList();
+            var editor = canRecord ? new DecisionEditor(c.CheckCode, c.Title, mine?.VersionNo ?? 0, mine?.ResultCode, mine?.Remarks, true) : null;
+            Sheet.Add(new CheckSheetRow(c.Title, c.Description, c.IsMandatory, c.IsMandatory ? string.Empty : L["Receipt.Check.Optional"], lines, editor));
+        }
+
+        Attachments.Clear();
+        foreach (var a in d.Attachments ?? [])
+        {
+            Attachments.Add(new AttachmentRow(a.Id, a.FileName, $"{FileSize.Format(a.SizeBytes)} · {a.UploadedBy} · {a.UploadedAt.ToLocalTime():dd MMM yyyy HH:mm}", a.ContentType.StartsWith("image/", StringComparison.Ordinal), a.CanRemove));
         }
 
         foreach (var name in new[]
         {
             nameof(Heading), nameof(TypeLabel), nameof(StageLabel), nameof(BlockersText), nameof(HasBlockers), nameof(NextText), nameof(CanRecordCheck), nameof(CanParticipate),
-            nameof(CanCertify), nameof(CanAssignBoard), nameof(CanSetBoard), nameof(CanCancel), nameof(CanPrepareVoucher), nameof(IsCancelled), nameof(CanOpenVoucher), nameof(VoucherButton), nameof(CancelledText),
+            nameof(CanCertify), nameof(ShowVerify), nameof(HasAttachments), nameof(CanAttach), nameof(CanAssignBoard), nameof(CanSetBoard), nameof(CanCancel), nameof(CanPrepareVoucher), nameof(IsCancelled), nameof(CanOpenVoucher), nameof(VoucherButton), nameof(CancelledText),
             nameof(CanAccept), nameof(CanTakeCustody), nameof(HasAcceptance), nameof(HasDiscrepancies), nameof(AccountText), nameof(CustodyText),
         })
         {
@@ -413,17 +849,117 @@ public sealed partial class ReceiptViewModel(PageContext context) : PageViewMode
     }
 
     [RelayCommand]
-    private async Task SaveCheckAsync(CheckRow? row, CancellationToken ct)
+    private async Task SaveCheckAsync(DecisionEditor? row, CancellationToken ct)
     {
-        if (row is null || string.IsNullOrEmpty(row.Result))
+        if (row is null || row.IsSaving || !row.CanSave)
         {
-            ActionMessage = UserMessage.Validation(L["Receipt.Check.PickResult"]);
             return;
         }
 
-        if (await RunActionAsync(() => Api.RecordReceiptCheckAsync(_id, new RecordReceiptCheck(row.Code, row.Result, string.IsNullOrWhiteSpace(row.Remarks) ? null : row.Remarks.Trim()), ct)))
+        if (row.Result == "FAIL" && string.IsNullOrWhiteSpace(row.Remarks))
         {
-            Announce(UserMessage.Success(L["Receipt.Check.Saved"], L["Receipt.Check.Saved.Detail"]), L["Receipt.Check.Saved"], Detail?.ReceiptNumber);
+            ActionMessage = UserMessage.Validation(L["Receipt.Check.FailNeedsRemark"]);
+            return;
+        }
+
+        ActionMessage = null;
+        row.IsSaving = true;
+        try
+        {
+            if (await RunActionAsync(() => Api.RecordReceiptCheckAsync(_id, new RecordReceiptCheck(row.Code, row.Result!, string.IsNullOrWhiteSpace(row.Remarks) ? null : row.Remarks.Trim(), row.Version), ct)))
+            {
+                Announce(UserMessage.Success(L["Receipt.Check.Saved"], L.Format("Receipt.Check.Saved.Detail", row.Title)), L["Receipt.Check.Saved"], Detail?.ReceiptNumber);
+                await LoadSafelyAsync(ct);
+            }
+        }
+        finally
+        {
+            row.IsSaving = false;
+        }
+    }
+
+    [RelayCommand]
+    private static void EditCheck(DecisionEditor? row)
+    {
+        if (row is { CanEdit: true })
+        {
+            row.IsEditing = true;
+        }
+    }
+
+    [RelayCommand]
+    private static void CancelEditCheck(DecisionEditor? row) => row?.Revert();
+
+    [RelayCommand]
+    private async Task AttachDocumentAsync(CancellationToken ct)
+    {
+        var file = await Dialogs.PickDocumentAsync();
+        if (file is null)
+        {
+            return;
+        }
+
+        var error = DocumentRules.Check(file.Name, file.Content.LongLength, Attachments.Count);
+        if (error is not null)
+        {
+            ActionMessage = UserMessage.Validation(error);
+            return;
+        }
+
+        if (await RunActionAsync(() => Api.UploadReceiptAttachmentAsync(_id, file.Name, file.Content, ct)))
+        {
+            Announce(UserMessage.Success(L["Receipts.Doc.Attached"], file.Name), L["Receipts.Doc.Attached"], Detail?.ReceiptNumber);
+            await LoadSafelyAsync(ct);
+        }
+    }
+
+    [RelayCommand]
+    private async Task PreviewAttachmentAsync(AttachmentRow? row, CancellationToken ct)
+    {
+        if (row is null)
+        {
+            return;
+        }
+
+        DownloadedFile? file = null;
+        if (await RunActionAsync(async () => file = await Api.ReceiptAttachmentAsync(_id, row.Id, ct)) && file is not null)
+        {
+            Dialogs.PreviewImage(row.Name, file.Content);
+        }
+    }
+
+    [RelayCommand]
+    private async Task DownloadAttachmentAsync(AttachmentRow? row, CancellationToken ct)
+    {
+        if (row is null)
+        {
+            return;
+        }
+
+        DownloadedFile? file = null;
+        if (await RunActionAsync(async () => file = await Api.ReceiptAttachmentAsync(_id, row.Id, ct)) && file is not null)
+        {
+            var path = await Dialogs.SaveDocumentAsync(row.Name, file.Content);
+            if (path is not null)
+            {
+                Announce(UserMessage.Success(L["Receipts.Doc.Downloaded"], path), L["Receipts.Doc.Downloaded"], Detail?.ReceiptNumber);
+            }
+        }
+    }
+
+    [RelayCommand]
+    private async Task RemoveAttachmentAsync(AttachmentRow? row, CancellationToken ct)
+    {
+        if (row is null)
+        {
+            return;
+        }
+
+        var reason = await Dialogs.PromptAsync(new PromptRequest(L["Receipts.Doc.Remove.Title"], L.Format("Receipts.Doc.Remove.Message", row.Name), L["Receipts.Doc.Remove.Reason"], L["Receipts.Doc.Remove.Confirm"],
+            Required: false, IsDestructive: true));
+        if (reason is not null && await RunActionAsync(() => Api.RemoveReceiptAttachmentAsync(_id, row.Id, reason, ct)))
+        {
+            Announce(UserMessage.Success(L["Receipts.Doc.Removed"], row.Name), L["Receipts.Doc.Removed"], Detail?.ReceiptNumber);
             await LoadSafelyAsync(ct);
         }
     }
@@ -444,7 +980,10 @@ public sealed partial class ReceiptViewModel(PageContext context) : PageViewMode
     private async Task CertifyAsync(CancellationToken ct)
     {
         var ok = await Dialogs.ConfirmAsync(new ConfirmRequest(L["Receipt.Certify.Title"], L["Receipt.Certify.Message"], L["Receipt.Certify.Confirm"],
-            [new(L["Receipt.F.Number"], Detail?.ReceiptNumber ?? string.Empty)]));
+            [new(L["Receipt.F.Number"], Detail?.ReceiptNumber ?? string.Empty),
+             new(L["Receipt.Certify.F.Members"], Detail?.Members.Select(m => m.PersonName).Distinct().Count().ToString(System.Globalization.CultureInfo.CurrentCulture) ?? "—"),
+             new(L["Receipt.Certify.F.Checks"], (Detail?.CheckSheet?.Count ?? 0).ToString(System.Globalization.CultureInfo.CurrentCulture))],
+            Consequence: L["Receipt.Certify.Consequence"]));
         if (ok && await RunActionAsync(() => Api.CertifyReceiptAsync(_id, ct)))
         {
             Announce(UserMessage.Success(L["Receipt.Certified"], L["Receipt.Certified.Detail"]), L["Receipt.Certified"], Detail?.ReceiptNumber);
@@ -522,6 +1061,21 @@ public sealed partial class ReceiptViewModel(PageContext context) : PageViewMode
     private Task BackAsync() => NavigateAsync(PageKey.Receipts);
 }
 
+/// <summary>One check of the unit's board-check list (a new check has no id until it is saved).</summary>
+public sealed partial class CheckConfigRow(Guid? id, string title, string? description, bool isMandatory) : ObservableObject
+{
+    public Guid? Id { get; } = id;
+
+    [ObservableProperty]
+    public partial string Title { get; set; } = title;
+
+    [ObservableProperty]
+    public partial string? Description { get; set; } = description;
+
+    [ObservableProperty]
+    public partial bool IsMandatory { get; set; } = isMandatory;
+}
+
 /// <summary>One member row of the receiving-board setting.</summary>
 public sealed partial class BoardMemberRow : ObservableObject
 {
@@ -560,6 +1114,20 @@ public sealed partial class ReceiptBoardViewModel(PageContext context) : PageVie
     [ObservableProperty]
     public partial BoardSettingView? Current { get; set; }
 
+    // ---- Board checks (which checks every receipt's board must record) ----
+    public ObservableCollection<CheckConfigRow> CheckRows { get; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ChecksSavedText), nameof(CanSaveChecks))]
+    public partial bool ChecksDirty { get; set; }
+
+    [ObservableProperty]
+    public partial string? ChecksError { get; set; }
+
+    public bool CanSaveChecks => ChecksDirty;
+
+    public string ChecksSavedText => ChecksDirty ? L["ReceiptChecks.Unsaved"] : L["ReceiptChecks.Saved"];
+
     public bool HasCurrent => Current is not null;
 
     public string CurrentHeading => Current is { } c ? L.Format("ReceiptBoard.Current.Heading", c.OrderReference, c.EffectiveFrom) : string.Empty;
@@ -578,7 +1146,79 @@ public sealed partial class ReceiptBoardViewModel(PageContext context) : PageVie
             Members.Add(new BoardMemberRow());
         }
 
+        await LoadChecksAsync(ct);
         return true;
+    }
+
+    private async Task LoadChecksAsync(CancellationToken ct)
+    {
+        foreach (var old in CheckRows)
+        {
+            old.PropertyChanged -= OnCheckRowChanged;
+        }
+
+        CheckRows.Clear();
+        foreach (var c in await Api.ReceiptChecksAsync(UnitId, ct))
+        {
+            var row = new CheckConfigRow(c.Id, c.Title, c.Description, c.IsMandatory);
+            row.PropertyChanged += OnCheckRowChanged;
+            CheckRows.Add(row);
+        }
+
+        ChecksDirty = false;
+    }
+
+    private void OnCheckRowChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => ChecksDirty = true;
+
+    [RelayCommand]
+    private void AddCheck()
+    {
+        var row = new CheckConfigRow(null, string.Empty, null, true);
+        row.PropertyChanged += OnCheckRowChanged;
+        CheckRows.Add(row);
+        ChecksDirty = true;
+    }
+
+    [RelayCommand]
+    private void RemoveCheck(CheckConfigRow? row)
+    {
+        if (row is not null && CheckRows.Count > 1)
+        {
+            row.PropertyChanged -= OnCheckRowChanged;
+            CheckRows.Remove(row);
+            ChecksDirty = true;
+        }
+    }
+
+    [RelayCommand]
+    private async Task SaveChecksAsync(CancellationToken ct)
+    {
+        ChecksError = null;
+        if (CheckRows.Any(r => string.IsNullOrWhiteSpace(r.Title)))
+        {
+            ChecksError = L["ReceiptChecks.TitleMissing"];
+            return;
+        }
+
+        var titles = CheckRows.Select(r => r.Title.Trim().ToUpperInvariant()).ToList();
+        if (titles.Distinct().Count() != titles.Count)
+        {
+            ChecksError = L["ReceiptChecks.Duplicate"];
+            return;
+        }
+
+        if (!CheckRows.Any(r => r.IsMandatory))
+        {
+            ChecksError = L["ReceiptChecks.NeedMandatory"];
+            return;
+        }
+
+        var command = new SetCheckDefinitions(UnitId, CheckRows.Select(r => new CheckDefinitionInput(r.Id, r.Title.Trim(), string.IsNullOrWhiteSpace(r.Description) ? null : r.Description.Trim(), r.IsMandatory)).ToList());
+        if (await RunActionAsync(() => Api.SetReceiptChecksAsync(command, ct)))
+        {
+            Announce(UserMessage.Success(L["ReceiptChecks.Saved"], L["ReceiptChecks.Saved.Detail"]), L["ReceiptChecks.Saved"]);
+            await LoadChecksAsync(ct);
+        }
     }
 
     [RelayCommand]
@@ -639,7 +1279,7 @@ public sealed partial class ReceiptVoucherViewModel(PageContext context) : PageV
 
     public override string GroupKey => "Nav.Group.Stock";
 
-    public override string? SubtitleKey => "Receipt.Voucher.Subtitle";
+    public override string? SubtitleKey => null;
 
     public ObservableCollection<VoucherEntry> Entries { get; } = [];
 
@@ -687,6 +1327,23 @@ public sealed partial class ReceiptVoucherViewModel(PageContext context) : PageV
     public bool IsLotItem => Item is { IsLotTracked: true };
 
     public bool IsQuantityItem => Item is not null && !IsSerializedItem;
+
+    /// <summary>REQUIRED, OPTIONAL or NONE, from the catalogue: whether this item has a manufacturer serial number to enter.</summary>
+    public string SerialPolicy => Item is null || Item.TrackingModeCode != "SERIALIZED" ? "NONE" : Item.SerialPolicyCode;
+
+    public bool IsRequiredSerial => IsSerializedItem && SerialPolicy == "REQUIRED";
+
+    public bool IsOptionalSerial => IsSerializedItem && SerialPolicy == "OPTIONAL";
+
+    /// <summary>Counted items, and individually tracked items without a manufacturer serial, are entered by quantity.</summary>
+    public bool ShowQuantity => IsQuantityItem || IsOptionalSerial;
+
+    public string PolicyNote => SerialPolicy switch
+    {
+        "OPTIONAL" => L["Receipt.Voucher.Policy.OPTIONAL"],
+        "NONE" => Item is null ? string.Empty : L["Receipt.Voucher.Policy.NONE"],
+        _ => Item is null ? string.Empty : L["Receipt.Voucher.Policy.REQUIRED"],
+    };
 
     public bool HasMismatch => Entries.Count > 0 && Compare.Any(c => c.Expected != c.Entered);
 
@@ -752,6 +1409,11 @@ public sealed partial class ReceiptVoucherViewModel(PageContext context) : PageV
         OnPropertyChanged(nameof(IsSerializedItem));
         OnPropertyChanged(nameof(IsLotItem));
         OnPropertyChanged(nameof(IsQuantityItem));
+        OnPropertyChanged(nameof(SerialPolicy));
+        OnPropertyChanged(nameof(IsRequiredSerial));
+        OnPropertyChanged(nameof(IsOptionalSerial));
+        OnPropertyChanged(nameof(ShowQuantity));
+        OnPropertyChanged(nameof(PolicyNote));
     }
 
     private void Recompute()
@@ -787,9 +1449,42 @@ public sealed partial class ReceiptVoucherViewModel(PageContext context) : PageV
         var remarks = string.IsNullOrWhiteSpace(LineRemarks) ? null : LineRemarks.Trim();
         if (IsSerializedItem)
         {
+            if (string.IsNullOrEmpty(serial) && IsOptionalSerial)
+            {
+                // No manufacturer serial: each asset is still its own record with its own Asset ID, given when the voucher is saved.
+                if (!int.TryParse(Quantity, out var count) || count < 1 || count > 500)
+                {
+                    ActionMessage = UserMessage.Validation(L["Receipt.Voucher.NeedQuantity"]);
+                    return;
+                }
+
+                if (count > 1 && chc is not null)
+                {
+                    ActionMessage = UserMessage.Validation(L["Receipt.Voucher.ChcOne"]);
+                    return;
+                }
+
+                for (var i = 0; i < count; i++)
+                {
+                    Entries.Add(new VoucherEntry(Item.Id, Item.ItemCode, Item.Nomenclature, true, 1, null, chc, string.IsNullOrWhiteSpace(Manufacturer) ? null : Manufacturer.Trim(), null, remarks, L["Receipt.Voucher.AssetOnSave"]));
+                }
+
+                Chc = Manufacturer = LineRemarks = null;
+                Quantity = "1";
+                IsDirty = true;
+                Recompute();
+                return;
+            }
+
             if (string.IsNullOrEmpty(serial))
             {
                 ActionMessage = UserMessage.Validation(L["Receipt.Voucher.NeedSerial"]);
+                return;
+            }
+
+            if (IsOptionalSerial && int.TryParse(Quantity, out var given) && given != 1)
+            {
+                ActionMessage = UserMessage.Validation(L["Receipt.Voucher.SerialOne"]);
                 return;
             }
 

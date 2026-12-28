@@ -166,6 +166,71 @@ public sealed class DialogService : IDialogService
         return Task.FromResult<byte[]?>(buffer);
     }
 
+    public Task<PickedFile?> PickDocumentAsync()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "PDF / JPG / PNG|*.pdf;*.jpg;*.jpeg;*.png", CheckFileExists = true };
+        if (dialog.ShowDialog(Application.Current?.MainWindow) != true)
+        {
+            return Task.FromResult<PickedFile?>(null);
+        }
+
+        using var stream = System.IO.File.OpenRead(dialog.FileName);
+        var buffer = new byte[(int)Math.Min(stream.Length, 10L * 1024 * 1024 + 1)];
+        stream.ReadExactly(buffer);
+        return Task.FromResult<PickedFile?>(new PickedFile(System.IO.Path.GetFileName(dialog.FileName), buffer));
+    }
+
+    public Task<string?> SaveDocumentAsync(string suggestedName, byte[] content)
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            FileName = suggestedName,
+            Filter = "PDF / JPG / PNG|*.pdf;*.jpg;*.jpeg;*.png",
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+        };
+        if (dialog.ShowDialog(Application.Current?.MainWindow) != true)
+        {
+            return Task.FromResult<string?>(null);
+        }
+
+        System.IO.File.WriteAllBytes(dialog.FileName, content);
+        return Task.FromResult<string?>(dialog.FileName);
+    }
+
+    public void PreviewImage(string title, byte[] content)
+    {
+        var image = new System.Windows.Media.Imaging.BitmapImage();
+        using (var stream = new System.IO.MemoryStream(content))
+        {
+            image.BeginInit();
+            image.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+            image.StreamSource = stream;
+            image.EndInit();
+        }
+
+        image.Freeze();
+        var owner = Application.Current?.MainWindow;
+        var window = new Window
+        {
+            Title = title, Width = 820, Height = 620, Owner = owner is { IsLoaded: true } ? owner : null,
+            WindowStartupLocation = owner is { IsLoaded: true } ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
+            Content = new System.Windows.Controls.ScrollViewer
+            {
+                HorizontalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto,
+                VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto,
+                Content = new System.Windows.Controls.Image { Source = image, Stretch = System.Windows.Media.Stretch.Uniform, StretchDirection = System.Windows.Controls.StretchDirection.DownOnly },
+            },
+        };
+        window.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape)
+            {
+                window.Close();
+            }
+        };
+        window.ShowDialog();
+    }
+
     public void OpenFile(string path)
     {
         try

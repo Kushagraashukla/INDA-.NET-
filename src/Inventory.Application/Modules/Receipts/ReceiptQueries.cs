@@ -1,4 +1,4 @@
-using Inventory.Application.Common.Abstractions;
+﻿using Inventory.Application.Common.Abstractions;
 using Inventory.Application.Common.Errors;
 using Inventory.Application.Common.Security;
 using Inventory.Application.Modules.Identity;
@@ -41,35 +41,24 @@ public sealed class ReceiptQueries(IReceiptData data, IIdentityData identity, IA
             }
         }
 
+        var sheet = detail.CheckSheet ?? [];
+        var pending = detail.Pending ?? [];
         if (open && detail.Board is not null)
         {
-            var checks = detail.Checks;
-            var missingChecks = ReceiptCheckCodes.All.Where(c => checks.All(x => x.CheckCode != c)).ToList();
-            if (missingChecks.Count > 0)
-            {
-                blockers.Add($"CHECKS_MISSING|{missingChecks.Count}");
-            }
-
-            if (checks.Any(c => c.ResultCode == ReceiptCheckResults.Fail))
+            if (sheet.SelectMany(c => c.Decisions).Any(d => d.ResultCode == ReceiptCheckResults.Fail))
             {
                 blockers.Add("CHECK_FAILED");
             }
 
-            var waiting = detail.Members.Where(m => m.IsMandatory && m.ParticipatedAt is null).Select(m => m.RoleLabel).Distinct().ToList();
-            if (waiting.Count > 0)
+            foreach (var p in pending)
             {
-                blockers.Add("WAITING|" + string.Join(", ", waiting));
+                blockers.Add($"PENDING|{p.MemberName} ({p.Roles}): {string.Join(", ", p.MissingChecks)}");
             }
 
             if (isMember)
             {
                 actions.Add(ReceiptActions.RecordCheck);
-                if (missingChecks.Count == 0 && detail.Members.Any(m => m.PersonId == person && m.ParticipatedAt is null))
-                {
-                    actions.Add(ReceiptActions.Participate);
-                }
-
-                if (blockers.Count == 0)
+                if (blockers.Count == 0 && sheet.Count > 0)
                 {
                     actions.Add(ReceiptActions.Certify);
                 }
@@ -101,7 +90,20 @@ public sealed class ReceiptQueries(IReceiptData data, IIdentityData identity, IA
             actions.Add(ReceiptActions.Cancel);
         }
 
-        return detail with { Blockers = blockers, Actions = actions };
+        var mine = sheet.Select(c => c with { Decisions = c.Decisions.Select(d => d with { IsMine = person is not null && d.PersonId == person }).ToList() }).ToList();
+        var canAttach = canRegister && ReceiptDocumentService.IsOpenForAttachments(detail.StatusCode, detail.AcceptedAt);
+        var attachments = (detail.Attachments ?? []).Select(a => a with { CanRemove = canAttach }).ToList();
+        return detail with { Blockers = blockers, Actions = actions, CheckSheet = mine, Attachments = attachments };
+    }
+
+    /// <summary>One attachment's bytes, for anyone who may read the receipt (a removed document is gone).</summary>
+    public async Task<ReceiptAttachmentFile> GetAttachmentAsync(Guid receiptId, Guid attachmentId, CancellationToken cancellationToken)
+    {
+        var receipt = Guard.Found(await data.FindAsync(receiptId, cancellationToken).ConfigureAwait(false), "Receipt", receiptId);
+        await DemandReadAsync(receipt.UnitId, cancellationToken).ConfigureAwait(false);
+        var file = Guard.Found(await data.FindAttachmentAsync(receiptId, attachmentId, cancellationToken).ConfigureAwait(false), "Document", attachmentId);
+        Guard.Rule(file.RemovedAt is null, "rcp.attachment.removed", "This document has been removed.");
+        return new ReceiptAttachmentFile(file.FileName, file.ContentType, file.Content, file.Sha256);
     }
 
     /// <summary>The voucher with expected-against-entered quantities. <c>CanEdit</c> is true for the Kote NCO while the receipt waits for the voucher.</summary>

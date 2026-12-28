@@ -22,6 +22,9 @@ public sealed record PermanentIssueRow(PermanentIssueListItem Item)
     }.Where(x => x is not null));
 }
 
+/// <summary>One label/value pair of the permanent-issue summary.</summary>
+public sealed record IssueFact(string Label, string Value);
+
 public sealed record IssueStageRow(IssueStageView Stage)
 {
     public string Action => Localization.Loc.Instance["StepAction." + Stage.StepActionCode];

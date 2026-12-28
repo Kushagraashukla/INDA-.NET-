@@ -57,6 +57,7 @@ internal sealed record SetAssignmentModeRequest(string ModeCode);
 internal sealed record MoveCategoryRequest(Guid? NewParentCategoryId);
 
 internal sealed record ReceiptReasonRequest(string Reason);
+internal sealed record ReceiptAttachmentRequest(string FileName, byte[] Content);
 
 internal sealed record ReceiptParticipateRequest(string? Remarks);
 
@@ -346,6 +347,11 @@ internal static class ApiEndpoints
         cat.MapPost("/item-types", async (CreateItemType cmd, CatalogueService s, CancellationToken ct) => Id(await s.CreateItemTypeAsync(cmd, ct).ConfigureAwait(false)));
         cat.MapPost("/serialized-items", async (SerializedItemRequest r, CatalogueService s, CancellationToken ct) => Id(await s.RegisterSerializedItemAsync(r.ItemTypeId, r.SerialNumber, r.Remarks, ct, r.ReceivingUnitId, r.ChcNumber, r.ManufacturerSerial).ConfigureAwait(false)));
         cat.MapPost("/item-types/{id:guid}/asset-prefix", (Guid id, SetAssetPrefix r, CatalogueService s, CancellationToken ct) => s.SetAssetPrefixAsync(id, r.Prefix, ct));
+        cat.MapPost("/item-types/{id:guid}/serial-policy", async (Guid id, SetSerialPolicy r, CatalogueService s, CancellationToken ct) =>
+        {
+            await s.SetSerialPolicyAsync(id, r, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
         cat.MapPost("/item-types/{id:guid}/details", async (Guid id, UpdateItemTypeDetails r, CatalogueService s, CancellationToken ct) =>
         {
             await s.UpdateItemTypeDetailsAsync(id, r, ct).ConfigureAwait(false);
@@ -411,6 +417,24 @@ internal static class ApiEndpoints
         rcp.MapPost("/{id:guid}/cancel", async (Guid id, ReceiptReasonRequest r, ReceiptService s, CancellationToken ct) =>
         {
             await s.CancelAsync(id, r.Reason, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        rcp.MapPost("/{id:guid}/attachments", async (Guid id, ReceiptAttachmentRequest r, ReceiptDocumentService s, CancellationToken ct) => Id(await s.UploadAsync(id, r.FileName, r.Content, ct).ConfigureAwait(false)));
+        rcp.MapGet("/{id:guid}/attachments/{attachmentId:guid}", async (Guid id, Guid attachmentId, ReceiptQueries s, CancellationToken ct) =>
+        {
+            var file = await s.GetAttachmentAsync(id, attachmentId, ct).ConfigureAwait(false);
+            return Results.File(file.Content, file.ContentType, file.FileName);
+        });
+        rcp.MapPost("/{id:guid}/attachments/{attachmentId:guid}/remove", async (Guid id, Guid attachmentId, ReceiptReasonRequest r, ReceiptDocumentService s, CancellationToken ct) =>
+        {
+            await s.RemoveAsync(id, attachmentId, r.Reason, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        rcp.MapPost("/items", async (CreateReceiptItem cmd, ReceiptItemService s, CancellationToken ct) => Results.Ok(await s.CreateAsync(cmd, ct).ConfigureAwait(false)));
+        api.MapGet("/receipt-checks", (Guid unitId, ReceiptCheckSetupService s, CancellationToken ct) => s.GetAsync(unitId, ct));
+        api.MapPost("/receipt-checks", async (SetCheckDefinitions cmd, ReceiptCheckSetupService s, CancellationToken ct) =>
+        {
+            await s.SetAsync(cmd, ct).ConfigureAwait(false);
             return Results.NoContent();
         });
         api.MapGet("/receipt-boards/current", (Guid unitId, ReceiptQueries s, CancellationToken ct) => s.CurrentBoardAsync(unitId, ct));

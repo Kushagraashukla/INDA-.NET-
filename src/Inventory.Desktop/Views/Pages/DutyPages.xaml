@@ -5,6 +5,37 @@
                     xmlns:c="clr-namespace:Inventory.Desktop.Views.Components"
                     xmlns:p="clr-namespace:Inventory.Desktop.ViewModels.Pages">
 
+  <!-- Process bar of one duty indent (shared by the HAV portal and the Kote NCO desk) -->
+  <DataTemplate DataType="{x:Type p:DutyFlowView}">
+    <Border Margin="0,0,0,12">
+      <StackPanel>
+        <ItemsControl ItemsSource="{Binding Steps}" Focusable="False" AutomationProperties.Name="{l:T DutyFlow.Title}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border x:Name="Step" Margin="0,0,4,0" Padding="6,8" CornerRadius="4" Background="{DynamicResource Brush.SurfaceSubtle}" ToolTip="{Binding Label}">
+                <TextBlock x:Name="StepText" Text="{Binding Label}" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}" />
+              </Border>
+              <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding State}" Value="Done">
+                  <Setter TargetName="Step" Property="Background" Value="{DynamicResource Brush.SuccessTint}" />
+                  <Setter TargetName="StepText" Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="Current">
+                  <Setter TargetName="Step" Property="Background" Value="{DynamicResource Brush.Primary}" />
+                  <Setter TargetName="StepText" Property="Foreground" Value="{DynamicResource Brush.TextOnPrimary}" />
+                  <Setter TargetName="StepText" Property="FontWeight" Value="SemiBold" />
+                </DataTrigger>
+              </DataTemplate.Triggers>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="{Binding OffChain}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Warning}" Margin="0,8,0,0"
+                   Visibility="{Binding OffChain, Converter={StaticResource NullToVisible}}" />
+      </StackPanel>
+    </Border>
+  </DataTemplate>
+
   <!-- ============================== HAV duty indent portal ============================== -->
   <DataTemplate DataType="{x:Type p:DutyIndentPortalViewModel}">
     <c:StatePanel State="{Binding State}" Error="{Binding LoadError}" RetryCommand="{Binding RefreshCommand}"
@@ -102,7 +133,7 @@
 
           <StackPanel Visibility="{Binding ShowList, Converter={StaticResource BoolToVisible}}">
             <Border Style="{StaticResource Panel.Flush}" Margin="0,0,0,16">
-              <DataGrid ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" MaxHeight="260" AutomationProperties.Name="{l:T DutyIndent.Section.Track}">
+              <DataGrid ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" MaxHeight="260" ToolTip="{l:T DutyIndent.PickOne}" AutomationProperties.Name="{l:T DutyIndent.Section.Track}">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Item.IndentNumber}" Width="130" />
                   <DataGridTextColumn Header="{l:T DutyIndent.Field.Activity}" Binding="{Binding Activity}" Width="110" />
@@ -111,9 +142,9 @@
                 </DataGrid.Columns>
               </DataGrid>
             </Border>
-            <TextBlock Text="{l:T DutyIndent.PickOne}" Margin="0,0,0,16" Visibility="{Binding HasSelection, Converter={StaticResource BoolToCollapsed}}" />
             <Border Style="{StaticResource Panel}" Margin="0,0,0,12" Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisible}}">
               <StackPanel>
+                <ContentControl Content="{Binding Flow}" Focusable="False" Margin="-0,0,0,0" />
                 <TextBlock Text="{Binding DetailSummary}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,12" AutomationProperties.Name="{l:T Hav.Section.Detail}" />
                 <DataGrid ItemsSource="{Binding Progress}" SelectedItem="{Binding SelectedProgress}" MaxHeight="220" Margin="0,0,0,12" AutomationProperties.Name="{l:T DutyIndent.Section.Lines}">
                   <DataGrid.Columns>
@@ -134,7 +165,6 @@
                     <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="{l:T Duty.Acknowledge}" Command="{Binding AcknowledgeCommand}" />
                   </StackPanel>
                 </Border>
-                <TextBlock Text="{Binding SelectedLineNote}" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="{Binding HasSelectedLineNote, Converter={StaticResource BoolToVisible}}" />
                 <TextBlock c:UiBehaviors.RevealOnText="True" Text="{Binding Problem}" Foreground="{DynamicResource Brush.Danger}" TextWrapping="Wrap" Margin="0,0,0,8" />
 
                 <DockPanel LastChildFill="False" Margin="0,0,0,0">
@@ -187,9 +217,8 @@
           <!-- ===== 1. Give out ===== -->
           <StackPanel Visibility="{Binding ShowIssue, Converter={StaticResource BoolToVisible}}">
             <StackPanel Visibility="{Binding CanIssue, Converter={StaticResource BoolToVisible}}">
-              <TextBlock Text="{l:T DutyDesk.Hint.Approved}" Style="{StaticResource Text.Strong}" Margin="0,0,0,8" />
               <Border Style="{StaticResource Panel.Flush}" Margin="0,0,0,16">
-                <DataGrid ItemsSource="{Binding Approved}" SelectedItem="{Binding SelectedIndent}" MaxHeight="220" AutomationProperties.Name="{l:T DutyDesk.Section.Approved}">
+                <DataGrid ItemsSource="{Binding Approved}" SelectedItem="{Binding SelectedIndent}" MaxHeight="220" ToolTip="{l:T DutyDesk.Hint.Approved}" AutomationProperties.Name="{l:T DutyDesk.Section.Approved}">
                   <DataGrid.Columns>
                     <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Item.IndentNumber}" Width="*" />
                     <DataGridTextColumn Header="{l:T DutyIndent.Field.Activity}" Binding="{Binding Activity}" Width="*" />
@@ -202,8 +231,8 @@
 
               <Border Style="{StaticResource Panel}" Margin="0,0,0,16" Visibility="{Binding HasIndent, Converter={StaticResource BoolToVisible}}">
                 <StackPanel>
-                  <TextBlock Text="{l:T DutyDesk.Hint.Line}" Style="{StaticResource Text.Strong}" Margin="0,0,0,8" />
-                  <DataGrid ItemsSource="{Binding Lines}" SelectedItem="{Binding SelectedLine}" MaxHeight="180" Margin="0,0,0,16" AutomationProperties.Name="{l:T DutyIndent.Section.Lines}">
+                  <ContentControl Content="{Binding Flow}" Focusable="False" />
+                  <DataGrid ItemsSource="{Binding Lines}" SelectedItem="{Binding SelectedLine}" MaxHeight="180" Margin="0,0,0,16" ToolTip="{l:T DutyDesk.Hint.Line}" AutomationProperties.Name="{l:T DutyIndent.Section.Lines}">
                     <DataGrid.Columns>
                       <DataGridTextColumn Header="{l:T Hav.Field.Soldier}" Binding="{Binding Line.PersonName}" Width="2*" />
                       <DataGridTextColumn Header="{l:T Column.Item}" Binding="{Binding Line.ItemName}" Width="2*" />

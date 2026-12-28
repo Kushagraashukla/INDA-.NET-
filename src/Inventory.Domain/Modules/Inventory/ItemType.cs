@@ -25,6 +25,9 @@ public sealed class ItemType
     /// <summary>One of <see cref="TrackingModes"/>.</summary>
     public required string TrackingModeCode { get; set; }
 
+    /// <summary>One of <see cref="SerialPolicies"/>; must agree with <see cref="TrackingModeCode"/> (see <see cref="GetTrackingRuleViolations"/>).</summary>
+    public string SerialPolicyCode { get; set; } = SerialPolicies.Required;
+
     public bool IsLotTracked { get; set; }
 
     /// <summary>Quantity may be recorded as expended on return.</summary>
@@ -59,6 +62,9 @@ public sealed class ItemType
 
     public bool IsSerialized => TrackingModeCode == TrackingModes.Serialized;
 
+    /// <summary>The policy that applies: a quantity-tracked type never has serial numbers, whatever the stored column holds.</summary>
+    public string EffectiveSerialPolicy => IsSerialized ? (SerialPolicyCode == SerialPolicies.Optional ? SerialPolicies.Optional : SerialPolicies.Required) : SerialPolicies.None;
+
     /// <summary>Ammunition (administrative accounting only): lot-tracked, consumable, counted by quantity. It has its own account and is never mixed with arms (Kote SOP #68, #178).</summary>
     public bool IsAmmunition => IsLotTracked && IsConsumable && !IsSerialized;
 
@@ -72,6 +78,17 @@ public sealed class ItemType
         if (!TrackingModes.All.Contains(TrackingModeCode))
         {
             errors.Add($"Unknown tracking mode '{TrackingModeCode}'.");
+        }
+
+        if (!SerialPolicies.All.Contains(SerialPolicyCode))
+        {
+            errors.Add($"Unknown serial policy '{SerialPolicyCode}'.");
+        }
+        else if (IsSerialized ? SerialPolicyCode == SerialPolicies.None : SerialPolicyCode != SerialPolicies.None)
+        {
+            errors.Add(IsSerialized
+                ? "An individually tracked item needs serial policy REQUIRED or OPTIONAL."
+                : "A quantity-tracked item has no serial numbers (serial policy NONE).");
         }
 
         if (IsSerialized && (IsLotTracked || IsConsumable))

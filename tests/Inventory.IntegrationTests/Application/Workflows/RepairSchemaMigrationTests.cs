@@ -25,6 +25,7 @@ public sealed class RepairSchemaMigrationTests
     private const string WeaponAsset = "20261224172538_AddWeaponAssetIdentity";
     private const string Receipt = "20261224190456_AddReceiptWorkflow";
     private const string ReceiptAcceptance = "20261225045843_AddReceiptAcceptance";
+    private const string ReceiptBoardTracking = "20261225114001_AddReceiptBoardAndTracking";
     private const string CaseItemTrigger = "trg_mnt_case_item_locked";
 
     private static readonly string[] RepairTables =
@@ -102,7 +103,7 @@ public sealed class RepairSchemaMigrationTests
             // Phase 1 pair only: the Phase 2 trigger-only migration (C-1) is tested separately below.
             await context.GetService<IMigrator>().MigrateAsync(Companion, Ct);
             Assert.False(context.Database.HasPendingModelChanges());
-            Assert.Equal([TriggerMigration, CategoryMode, CategoryModeObjects, WeaponAsset, Receipt, ReceiptAcceptance], await context.Database.GetPendingMigrationsAsync(Ct));
+            Assert.Equal([TriggerMigration, CategoryMode, CategoryModeObjects, WeaponAsset, Receipt, ReceiptAcceptance, ReceiptBoardTracking], await context.Database.GetPendingMigrationsAsync(Ct));
             var applied = (await context.Database.GetAppliedMigrationsAsync(Ct)).ToList();
             Assert.Equal([Main, Companion], applied.TakeLast(2));
             Assert.Equal(Previous, applied[^3]);
@@ -223,7 +224,7 @@ public sealed class RepairSchemaMigrationTests
         await using (var context = Open(db.FilePath))
         {
             await context.GetService<IMigrator>().MigrateAsync(TriggerMigration, Ct);
-            Assert.Equal([CategoryMode, CategoryModeObjects, WeaponAsset, Receipt, ReceiptAcceptance], await context.Database.GetPendingMigrationsAsync(Ct));
+            Assert.Equal([CategoryMode, CategoryModeObjects, WeaponAsset, Receipt, ReceiptAcceptance, ReceiptBoardTracking], await context.Database.GetPendingMigrationsAsync(Ct));
             Assert.Equal(TriggerMigration, (await context.Database.GetAppliedMigrationsAsync(Ct)).Last());
         }
 

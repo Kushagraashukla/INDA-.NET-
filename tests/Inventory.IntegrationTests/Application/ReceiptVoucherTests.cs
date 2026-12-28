@@ -24,7 +24,7 @@ public sealed class ReceiptVoucherTests
         var jco = await host.CreateUserWithGrantAsync("jco", w.Battalion.Id, true, [PermissionCatalog.StockView, PermissionCatalog.ReceiptCustody]);
         host.CurrentUser.UserId = qm;
         var receipt = await host.RunAsync<ReceiptService, Guid>(s => s.CreateAsync(new CreateExpectedReceipt(w.Battalion.Id, w.Store.Id, type, new DateOnly(2026, 1, 1), null, "Ordnance Depot", "SO/2026/77",
-            new DateOnly(2026, 1, 1), null, [new ExpectedReceiptLineInput(w.Rifle.Id, 2, null, null), new ExpectedReceiptLineInput(w.Helmet.Id, 10, null, null)]), Ct));
+            new DateOnly(2026, 1, 1), null, [new ExpectedReceiptLineInput(w.Rifle.Id, 2, null, null, ["EXP-1", "EXP-2"]), new ExpectedReceiptLineInput(w.Helmet.Id, 10, null, null)]), Ct));
         await using (var context = host.NewContext())
         {
             (await context.ExpectedReceipts.SingleAsync(r => r.Id == receipt, Ct)).StatusCode = ReceiptStatuses.Certified;

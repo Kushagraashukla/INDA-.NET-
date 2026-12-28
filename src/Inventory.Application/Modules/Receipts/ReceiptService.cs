@@ -1,4 +1,4 @@
-using Inventory.Application.Common.Abstractions;
+﻿using Inventory.Application.Common.Abstractions;
 using Inventory.Application.Common.Errors;
 using Inventory.Application.Common.Security;
 using Inventory.Application.Modules.Identity;
@@ -7,6 +7,7 @@ using Inventory.Application.Modules.Organization;
 using Inventory.Application.Modules.Transactions;
 using Inventory.Domain.Modules.Transactions;
 using Inventory.Domain.Modules.Identity;
+using Inventory.Domain.Modules.Inventory;
 using Inventory.Domain.Modules.Receipts;
 using Inventory.Domain.Modules.Reconciliation;
 
@@ -26,6 +27,7 @@ public sealed class ReceiptService(
     CatalogueService catalogue,
     DocumentService documents,
     ITransactionData transactions,
+    ReceiptCheckSetupService checkSetup,
     IUnitOfWork unitOfWork,
     IClock clock)
 {
@@ -66,14 +68,24 @@ public sealed class ReceiptService(
                 Guard.Rule(line.ExpectedQuantity > 0, "rcp.lines.quantity", "Each quantity must be at least 1.");
                 var type = Guard.Found(await inventory.FindItemTypeAsync(line.ItemTypeId, ct).ConfigureAwait(false), "Item type", line.ItemTypeId);
                 Guard.Rule(type.IsActive, "rcp.lines.inactive", $"Item '{type.ItemCode}' is not active.");
-                data.Add(new ExpectedReceiptLine
+                Guard.Rule(string.IsNullOrWhiteSpace(line.ExpectedSerials), "rcp.lines.serials_text",
+                    $"'{type.ItemCode}': enter each serial number on its own row, not as one list.");
+                var serials = await CleanSerialsAsync(receipt, type, line, ct).ConfigureAwait(false);
+                var row = new ExpectedReceiptLine
                 {
                     ReceiptId = receipt.Id, LineNo = ++lineNo, ItemTypeId = type.Id, ExpectedQuantity = line.ExpectedQuantity,
-                    ExpectedSerials = Guard.Optional(line.ExpectedSerials), DocumentReference = Guard.Optional(line.DocumentReference),
-                });
+                    DocumentReference = Guard.Optional(line.DocumentReference),
+                };
+                data.Add(row);
+                for (var i = 0; i < serials.Count; i++)
+                {
+                    data.Add(new ExpectedLineSerial { LineId = row.Id, Position = i + 1, SerialNumber = serials[i] });
+                }
             }
 
             data.Add(receipt);
+            await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
+            await checkSetup.SnapshotAsync(receipt, user, ct).ConfigureAwait(false);
             await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
             await TrySnapshotBoardAsync(receipt, ct).ConfigureAwait(false);
             await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
@@ -139,62 +151,86 @@ public sealed class ReceiptService(
         }, cancellationToken);
     }
 
+    /// <summary>
+    /// A board member records their own decision on one check. Every member has their own row (a check has one decision per member), so one member's
+    /// decision never replaces another's. A member may correct their own decision until the board certifies; every version is kept in the history.
+    /// </summary>
     public Task RecordCheckAsync(Guid receiptId, RecordReceiptCheck command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
         return unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
             var receipt = await LoadForBoardAsync(receiptId, ct).ConfigureAwait(false);
-            Guard.Rule(ReceiptCheckCodes.All.Contains(command.CheckCode), "rcp.check.code", "Unknown check.");
             Guard.Rule(ReceiptCheckResults.All.Contains(command.ResultCode), "rcp.check.result", "Choose Pass, Fail or Not applicable.");
             Guard.Rule(command.ResultCode != ReceiptCheckResults.Fail || !string.IsNullOrWhiteSpace(command.Remarks), "rcp.check.remarks", "Say what was wrong when a check fails.");
             var user = await access.GetActiveUserIdAsync(ct).ConfigureAwait(false);
-            await RequireBoardMemberAsync(receipt.Id, user, ct).ConfigureAwait(false);
+            var person = await RequireBoardMemberAsync(receipt.Id, user, ct).ConfigureAwait(false);
+            var def = (await data.ReceiptCheckDefsAsync(receipt.Id, ct).ConfigureAwait(false)).FirstOrDefault(d => d.CheckCode == command.CheckCode);
+            Guard.Rule(def is not null, "rcp.check.code", "Unknown check.");
+            var remarks = Guard.Optional(command.Remarks);
+            var now = clock.UtcNow;
 
-            var check = await data.FindCheckAsync(receipt.Id, command.CheckCode, ct).ConfigureAwait(false);
-            if (check is null)
+            var decision = await data.FindDecisionAsync(def!.Id, person, ct).ConfigureAwait(false);
+            if (decision is null)
             {
-                data.Add(new ReceiptCheck
-                {
-                    ReceiptId = receipt.Id, CheckCode = command.CheckCode, ResultCode = command.ResultCode, Remarks = Guard.Optional(command.Remarks),
-                    CheckedByUserId = user, CheckedAt = clock.UtcNow,
-                });
+                Guard.Rule(command.ExpectedVersion is null or 0, "rcp.check.stale", "This decision has changed since you opened it. Reload and try again.");
+                decision = new CheckDecision { ReceiptId = receipt.Id, ReceiptCheckDefId = def.Id, PersonId = person, ResultCode = command.ResultCode, Remarks = remarks, DecidedByUserId = user, DecidedAt = now };
+                data.Add(decision);
+                data.Add(NewHistory(decision, DecisionChangeKinds.Recorded));
             }
             else
             {
-                check.ResultCode = command.ResultCode;
-                check.Remarks = Guard.Optional(command.Remarks);
-                check.CheckedByUserId = user;
-                check.CheckedAt = clock.UtcNow;
+                Guard.Rule(command.ExpectedVersion is null || command.ExpectedVersion == decision.VersionNo, "rcp.check.stale", "This decision has changed since you opened it. Reload and try again.");
+                if (decision.ResultCode == command.ResultCode && decision.Remarks == remarks)
+                {
+                    return true;
+                }
+
+                decision.ResultCode = command.ResultCode;
+                decision.Remarks = remarks;
+                decision.DecidedByUserId = user;
+                decision.DecidedAt = now;
+                decision.VersionNo++;
+                data.Add(NewHistory(decision, DecisionChangeKinds.Edited));
             }
 
-            // A changed result takes back every member's confirmation: they confirmed something else.
-            foreach (var member in await data.MembersAsync(receipt.Id, ct).ConfigureAwait(false))
+            receipt.UpdatedAt = now;
+            await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
+
+            // A member has taken part once they have recorded every mandatory check (their own record, independent of the others).
+            var sheet = (await data.DetailAsync(receipt.Id, ct).ConfigureAwait(false))?.CheckSheet ?? [];
+            var complete = BoardProgress.IsComplete(person, sheet);
+            foreach (var member in (await data.MembersAsync(receipt.Id, ct).ConfigureAwait(false)).Where(m => m.PersonId == person))
             {
-                member.ParticipatedAt = null;
-                member.ParticipatedByUserId = null;
+                member.ParticipatedAt = complete ? member.ParticipatedAt ?? now : null;
+                member.ParticipatedByUserId = complete ? member.ParticipatedByUserId ?? user : null;
             }
 
-            receipt.UpdatedAt = clock.UtcNow;
             await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
             return true;
         }, cancellationToken);
     }
 
-    /// <summary>A board member confirms that they took part in the verification (needs all three checks recorded).</summary>
+    private static CheckDecisionHistory NewHistory(CheckDecision d, string kind) => new()
+    {
+        DecisionId = d.Id, VersionNo = d.VersionNo, ResultCode = d.ResultCode, Remarks = d.Remarks, DecidedByUserId = d.DecidedByUserId, DecidedAt = d.DecidedAt, ChangeKind = kind,
+    };
+
+    /// <summary>A board member confirms their part (needs their own decision on every mandatory check; recording the last one does this by itself).</summary>
     public Task ParticipateAsync(Guid receiptId, string? remarks, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
             var receipt = await LoadForBoardAsync(receiptId, ct).ConfigureAwait(false);
             var user = await access.GetActiveUserIdAsync(ct).ConfigureAwait(false);
             var person = await RequireBoardMemberAsync(receipt.Id, user, ct).ConfigureAwait(false);
-            await RequireChecksRecordedAsync(receipt.Id, ct).ConfigureAwait(false);
+            var sheet = (await data.DetailAsync(receipt.Id, ct).ConfigureAwait(false))?.CheckSheet ?? [];
+            Guard.Rule(BoardProgress.IsComplete(person, sheet), "rcp.checks.incomplete", "Record your decision on every mandatory check first.");
             var now = clock.UtcNow;
             foreach (var member in (await data.MembersAsync(receipt.Id, ct).ConfigureAwait(false)).Where(m => m.PersonId == person))
             {
-                member.ParticipatedAt = now;
-                member.ParticipatedByUserId = user;
-                member.Remarks = Guard.Optional(remarks);
+                member.ParticipatedAt ??= now;
+                member.ParticipatedByUserId ??= user;
+                member.Remarks = Guard.Optional(remarks) ?? member.Remarks;
             }
 
             receipt.UpdatedAt = now;
@@ -202,19 +238,24 @@ public sealed class ReceiptService(
             return true;
         }, cancellationToken);
 
-    /// <summary>The board certifies the receipt: every mandatory member has taken part and no check failed.</summary>
+    /// <summary>
+    /// Final board verification: every required member has recorded every mandatory check and nothing failed. It locks the decisions (the board's work
+    /// is closed once the receipt is certified); any later correction needs a separately authorized, audited process, not ordinary editing.
+    /// </summary>
     public Task CertifyAsync(Guid receiptId, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
             var receipt = await LoadForBoardAsync(receiptId, ct).ConfigureAwait(false);
             var user = await access.GetActiveUserIdAsync(ct).ConfigureAwait(false);
             await RequireBoardMemberAsync(receipt.Id, user, ct).ConfigureAwait(false);
-            var checks = await RequireChecksRecordedAsync(receipt.Id, ct).ConfigureAwait(false);
-            Guard.Rule(checks.All(c => c.ResultCode != ReceiptCheckResults.Fail), "rcp.certify.failed_check",
+            var detail = Guard.Found(await data.DetailAsync(receipt.Id, ct).ConfigureAwait(false), "Receipt", receiptId);
+            var sheet = detail.CheckSheet ?? [];
+            Guard.Rule(sheet.Count > 0, "rcp.checks.none", "This receipt has no board checks to certify.");
+            Guard.Rule(sheet.SelectMany(c => c.Decisions).All(d => d.ResultCode != ReceiptCheckResults.Fail), "rcp.certify.failed_check",
                 "A check has failed. Report the difference as a discrepancy and resolve it before the board certifies.");
-            var members = await data.MembersAsync(receipt.Id, ct).ConfigureAwait(false);
-            var missing = members.Where(m => m.IsMandatory && m.ParticipatedAt is null).Select(m => m.RoleLabel).Distinct().ToList();
-            Guard.Rule(missing.Count == 0, "rcp.certify.members", $"Waiting for the board member(s): {string.Join(", ", missing)}.");
+            var pending = BoardProgress.Pending(sheet, detail.Members);
+            Guard.Rule(pending.Count == 0, "rcp.certify.pending",
+                "Still to record: " + string.Join("; ", pending.Select(p => $"{p.MemberName} ({p.Roles}): {string.Join(", ", p.MissingChecks)}")) + ".");
 
             receipt.StatusCode = ReceiptStatuses.Certified;
             receipt.CertifiedByUserId = user;
@@ -255,13 +296,17 @@ public sealed class ReceiptService(
                 var remarks = Guard.Optional(line.Remarks);
                 if (type.IsSerialized)
                 {
-                    var serial = Guard.Required(line.SerialNumber, $"Line {n}: the serial number");
+                    // REQUIRED: every item has its manufacturer serial. OPTIONAL: the serial may be missing; the asset still gets its own record and Asset ID.
+                    var optional = type.EffectiveSerialPolicy == SerialPolicies.Optional;
+                    var serial = optional ? Guard.Optional(line.SerialNumber) : Guard.Required(line.SerialNumber, $"Line {n}: the serial number");
+                    Guard.Rule(!optional || serial is not null || type.AssetPrefix is not null, "rcp.voucher.no_prefix",
+                        $"Line {n}: '{type.ItemCode}' has no Asset ID prefix yet, so an item without a serial number cannot be identified. Ask the catalogue manager to set it.");
                     Guard.Rule(line.Quantity == 1, "rcp.voucher.quantity", $"Line {n}: each serialized item is entered on its own line (quantity 1).");
-                    Guard.Rule(seenSerials.Add($"{type.Id}|{serial}"), "rcp.voucher.duplicate_serial", $"Line {n}: serial '{serial}' is entered twice on this voucher.");
+                    Guard.Rule(serial is null || seenSerials.Add($"{type.Id}|{serial}"), "rcp.voucher.duplicate_serial", $"Line {n}: serial '{serial}' is entered twice on this voucher.");
                     var chc = Guard.Optional(line.ChcNumber);
                     Guard.Rule(chc is null || seenChc.Add($"{type.Id}|{chc}"), "rcp.voucher.duplicate_chc", $"Line {n}: CHC number '{chc}' is entered twice on this voucher.");
                     var manufacturer = Guard.Optional(line.ManufacturerSerial);
-                    var item = await data.FindSerialAsync(type.Id, serial, ct).ConfigureAwait(false);
+                    var item = serial is null ? null : await data.FindSerialAsync(type.Id, serial, ct).ConfigureAwait(false);
                     Guid itemId;
                     if (item is null)
                     {
@@ -504,6 +549,43 @@ public sealed class ReceiptService(
             return true;
         }, cancellationToken);
 
+    /// <summary>
+    /// The serial numbers of an expected line, each on its own row. REQUIRED: exactly one per expected item. OPTIONAL: none or up to the quantity.
+    /// NONE (counted items): none. No serial may repeat or hold a list; a new supply cannot expect a serial that is already registered.
+    /// </summary>
+    private async Task<List<string>> CleanSerialsAsync(ExpectedReceipt receipt, ItemType type, ExpectedReceiptLineInput line, CancellationToken ct)
+    {
+        var serials = (line.Serials ?? []).Select(s => s?.Trim() ?? string.Empty).ToList();
+        if (type.EffectiveSerialPolicy == SerialPolicies.None)
+        {
+            Guard.Rule(serials.Count == 0, "rcp.lines.serials_none", $"'{type.ItemCode}' is counted by quantity and has no serial numbers.");
+            return [];
+        }
+
+        if (type.EffectiveSerialPolicy == SerialPolicies.Optional)
+        {
+            serials.RemoveAll(s => s.Length == 0);
+        }
+
+        Guard.Rule(serials.All(s => s.Length > 0), "rcp.lines.serial_blank", $"'{type.ItemCode}': a serial number is missing.");
+        Guard.Rule(serials.All(s => s.Length <= 60 && s.IndexOfAny([',', ';', '\n', '\r', '\t']) < 0), "rcp.lines.serial_format",
+            $"'{type.ItemCode}': each serial number goes in its own row (no commas or line breaks, at most 60 characters).");
+        Guard.Rule(serials.Distinct(StringComparer.OrdinalIgnoreCase).Count() == serials.Count, "rcp.lines.serial_duplicate", $"'{type.ItemCode}': a serial number is entered twice.");
+        Guard.Rule(serials.Count <= line.ExpectedQuantity, "rcp.lines.serial_extra", $"'{type.ItemCode}': more serial numbers than the quantity {line.ExpectedQuantity}.");
+        Guard.Rule(type.EffectiveSerialPolicy != SerialPolicies.Required || serials.Count == line.ExpectedQuantity, "rcp.lines.serial_missing",
+            $"'{type.ItemCode}': {line.ExpectedQuantity} item(s) expected but {serials.Count} serial number(s) entered. Every item needs its own serial number.");
+        if (receipt.ReceiptTypeCode == ReceiptTypes.SupplyOrder)
+        {
+            foreach (var serial in serials)
+            {
+                Guard.Rule(await data.FindSerialAsync(type.Id, serial, ct).ConfigureAwait(false) is null, "rcp.lines.serial_exists",
+                    $"'{type.ItemCode}': serial '{serial}' is already registered. A new supply cannot use a serial that exists.");
+            }
+        }
+
+        return serials;
+    }
+
     private async Task<ExpectedReceipt> LoadForBoardAsync(Guid receiptId, CancellationToken ct)
     {
         var receipt = Guard.Found(await data.FindAsync(receiptId, ct).ConfigureAwait(false), "Receipt", receiptId);
@@ -522,14 +604,6 @@ public sealed class ReceiptService(
         }
 
         return person.Value;
-    }
-
-    private async Task<IReadOnlyList<ReceiptCheck>> RequireChecksRecordedAsync(Guid receiptId, CancellationToken ct)
-    {
-        var checks = await data.ChecksAsync(receiptId, ct).ConfigureAwait(false);
-        var missing = ReceiptCheckCodes.All.Where(c => checks.All(x => x.CheckCode != c)).ToList();
-        Guard.Rule(missing.Count == 0, "rcp.checks.incomplete", "Record all three checks (documents, consignor authority, physical items) first.");
-        return checks;
     }
 
     /// <summary>Copies the board in force today onto the receipt. Returns false (and copies nothing) when none is in force or a mandatory role has nobody.</summary>

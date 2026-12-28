@@ -50,5 +50,17 @@ public interface IReceiptData
 
     Task<bool> NotificationExistsAsync(string dedupeKey, CancellationToken cancellationToken);
 
+    /// <summary>The unit's configured checks (tracked), active ones first in order; <paramref name="activeOnly"/> hides retired checks.</summary>
+    Task<IReadOnlyList<CheckDefinition>> DefinitionsAsync(Guid unitId, bool activeOnly, CancellationToken cancellationToken);
+
+    /// <summary>The checks copied onto the receipt (tracked), in order.</summary>
+    Task<IReadOnlyList<ReceiptCheckDef>> ReceiptCheckDefsAsync(Guid receiptId, CancellationToken cancellationToken);
+
+    Task<CheckDecision?> FindDecisionAsync(Guid receiptCheckDefId, Guid personId, CancellationToken cancellationToken);
+
+    Task<ReceiptAttachment?> FindAttachmentAsync(Guid receiptId, Guid attachmentId, CancellationToken cancellationToken);
+
+    Task<int> AttachmentCountAsync(Guid receiptId, CancellationToken cancellationToken);
+
     void Add(object entity);
 }

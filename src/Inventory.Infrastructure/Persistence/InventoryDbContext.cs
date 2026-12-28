@@ -176,6 +176,18 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
 
     public DbSet<ReceiptDiscrepancy> ReceiptDiscrepancies => Set<ReceiptDiscrepancy>();
 
+    public DbSet<CheckDefinition> CheckDefinitions => Set<CheckDefinition>();
+
+    public DbSet<ReceiptCheckDef> ReceiptCheckDefs => Set<ReceiptCheckDef>();
+
+    public DbSet<CheckDecision> CheckDecisions => Set<CheckDecision>();
+
+    public DbSet<CheckDecisionHistory> CheckDecisionHistories => Set<CheckDecisionHistory>();
+
+    public DbSet<ExpectedLineSerial> ExpectedLineSerials => Set<ExpectedLineSerial>();
+
+    public DbSet<ReceiptAttachment> ReceiptAttachments => Set<ReceiptAttachment>();
+
     public DbSet<AppointmentRole> AppointmentRoles => Set<AppointmentRole>();
     public DbSet<Handover> Handovers => Set<Handover>();
     public DbSet<PrivateArm> PrivateArms => Set<PrivateArm>();

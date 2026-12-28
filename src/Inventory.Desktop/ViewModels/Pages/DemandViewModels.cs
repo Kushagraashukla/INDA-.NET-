@@ -289,6 +289,16 @@ public sealed partial class DemandViewModel(PageContext context) : DemandEditing
 
     public ObservableCollection<IssueStageRow> IssueStages { get; } = [];
 
+    /// <summary>The permanent-issue chain as the horizontal process bar (W1): approved stage order, with done / current / upcoming.</summary>
+    public ObservableCollection<StageStep> IssueSteps { get; } = [];
+
+    /// <summary>Soldier, item, entitlement and handover people as label/value facts (replaces the dense text block).</summary>
+    public ObservableCollection<IssueFact> IssueFacts { get; } = [];
+
+    /// <summary>Current stage label when the demand is off the main chain (returned to HAV, cancelled, expired); null otherwise.</summary>
+    [ObservableProperty]
+    public partial string? IssueOffChainText { get; set; }
+
     public ObservableCollection<IssueEventRow> IssueEvents { get; } = [];
 
     private async Task LoadPermanentIssueAsync(CancellationToken ct)
@@ -297,6 +307,9 @@ public sealed partial class DemandViewModel(PageContext context) : DemandEditing
         IsPermanentIssue = false;
         IssueStages.Clear();
         IssueEvents.Clear();
+        IssueSteps.Clear();
+        IssueFacts.Clear();
+        IssueOffChainText = null;
         try
         {
             var pi = await Api.PermanentIssueAsync(_id, ct);
@@ -311,6 +324,7 @@ public sealed partial class DemandViewModel(PageContext context) : DemandEditing
                 IssueEvents.Add(new IssueEventRow(e));
             }
 
+            BuildIssueSteps(pi);
             PermanentIssueText = IssueDetailText.Summarise(pi)
                 + Environment.NewLine + L.Format("Hav.HeldOfType", pi.HeldOfSameType)
                 + (pi.Item.IdenticalItemHeld ? Environment.NewLine + L["Issue.Flag.Duplicate"] : string.Empty);
@@ -318,6 +332,51 @@ public sealed partial class DemandViewModel(PageContext context) : DemandEditing
         catch (ApiException)
         {
             // Not a permanent issue (404), or this user may not read it (403): the ordinary demand page stays as it is.
+        }
+    }
+
+    private static readonly string[] IssueChain =
+    [
+        "RAISED", "VERIFIED-COY", "COY-APPROVED", "RESERVED", "QM-CLEARED", "SM-VERIFIED", "2IC-REVIEWED", "CO-APPROVED",
+        "ISV-DRAFT", "ARMOURER-CONFIRMED", "VERIFIED", "ACKNOWLEDGED", "ISSUED",
+    ];
+
+    private void BuildIssueSteps(PermanentIssueDetail pi)
+    {
+        var code = pi.Item.StageCode;
+        // Issued, outstanding and closed are all "after Issued": the whole chain is done.
+        var current = code is "PENDING-RETURN" or "CLOSED" ? IssueChain.Length : Array.IndexOf(IssueChain, code);
+        var offChain = current < 0;
+        for (var i = 0; i < IssueChain.Length; i++)
+        {
+            var state = offChain ? "Upcoming" : i < current || current == IssueChain.Length ? "Done" : i == current ? "Current" : "Upcoming";
+            IssueSteps.Add(new StageStep(L["IssueStage." + IssueChain[i]], state));
+        }
+
+        IssueOffChainText = offChain ? L["IssueStage." + code] : null;
+
+        var d = pi;
+        IssueFacts.Add(new IssueFact(L["Hav.Field.Soldier"], $"{d.Item.PersonName} ({d.Item.PersonnelNumber})"));
+        IssueFacts.Add(new IssueFact(L["Column.Item"], d.Item.ItemName));
+        IssueFacts.Add(new IssueFact(L["Hav.Field.Basis"], d.EntitlementBasis));
+        IssueFacts.Add(new IssueFact(L["Hav.Entitlement"],
+            $"{L["Entitlement." + d.Entitlement.StatusCode]} ({d.Entitlement.Held}/{(d.Entitlement.Authorised?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "—")})"));
+        IssueFacts.Add(new IssueFact(L["Hav.Col.OnCharge"], L.Format("Hav.HeldOfType", d.HeldOfSameType)
+            + (d.Item.IdenticalItemHeld ? " · " + L["Issue.Flag.Duplicate"] : string.Empty)));
+        if (d.Order?.OrderNumber is { } order)
+        {
+            IssueFacts.Add(new IssueFact(L["Hav.Order"], $"{order} ({d.Order.StatusCode})"));
+        }
+
+        if (d.Reservation is { StateCode: "ACTIVE" or "CONSUMED" } r)
+        {
+            IssueFacts.Add(new IssueFact(L["Hav.Reserved"], r.SerialNumber));
+        }
+
+        if (d.Handover is { StatusCode: not "CANCELLED" } h)
+        {
+            IssueFacts.Add(new IssueFact(L["Hav.Voucher"], $"{h.VoucherNumber} ({h.StatusCode})"));
+            IssueFacts.Add(new IssueFact(L["Hav.Handover.People"], $"{h.PreparedByName ?? "—"} / {h.ArmourerName ?? "—"} / {h.VerifiedByName ?? "—"} / {h.AcknowledgementRecordedByName ?? "—"} / {h.WitnessName ?? "—"} / {h.AccountedByName ?? "—"}"));
         }
     }
 

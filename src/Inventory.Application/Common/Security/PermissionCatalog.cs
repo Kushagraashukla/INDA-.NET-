@@ -52,6 +52,7 @@ public static class PermissionCatalog
     public const string ReceiptEnter = "rcp.enter";
     public const string ReceiptAccept = "rcp.accept";
     public const string ReceiptCustody = "rcp.custody";
+    public const string ReceiptCatalogueCreate = "rcp.catalogue.create";
 
     /// <summary>Every permission: code, owning module code (T19 check list) and description.</summary>
     public static IReadOnlyList<(string Code, string Module, string Description)> All { get; } =
@@ -97,6 +98,7 @@ public static class PermissionCatalog
         (ReceiptRegister, "TRX", "Register an expected receipt of arms or equipment on its authority (Quartermaster, Workflow 5 step 1)"),
         (ReceiptEnter, "TRX", "Enter the received items' serials and particulars and prepare the draft receipt voucher (Kote NCO, Workflow 5 step 3)"),
         (ReceiptAccept, "TRX", "Accept a certified receipt into the primary account (Quartermaster, Workflow 5 step 5)"),
+        (ReceiptCatalogueCreate, "TRX", "Add a new item to the catalogue while registering an expected receipt, and nothing else in the catalogue (Quartermaster, Workflow 5 step 1)"),
         (ReceiptCustody, "TRX", "Take custody of accepted items and record them in the Kote register (Kote JCO, Workflow 5 step 6)"),
         (MaintenanceCertify, "MNT", "Certify serviceability: ask for return to service or close a case as not rectifiable (armourer / technical authority only; Kote SOP #137)"),
     ];

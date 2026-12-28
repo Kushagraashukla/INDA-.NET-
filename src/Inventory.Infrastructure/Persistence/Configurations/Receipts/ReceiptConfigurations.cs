@@ -191,3 +191,147 @@ internal sealed class ReceiptDiscrepancyConfiguration : IEntityTypeConfiguration
         builder.HasIndex(e => e.ReceiptId).HasDatabaseName("ix_rcp_receipt_discrepancy_receipt_id");
     }
 }
+
+/// <summary><c>rcp_check_definition</c>: a unit's configured board checks.</summary>
+internal sealed class CheckDefinitionConfiguration : IEntityTypeConfiguration<CheckDefinition>
+{
+    public void Configure(EntityTypeBuilder<CheckDefinition> builder)
+    {
+        builder.ToTable("rcp_check_definition");
+        builder.HasGuidPrimaryKey(e => e.Id);
+        builder.Property(e => e.UnitId).HasTextColumn("unit_id");
+        builder.Property(e => e.CheckCode).HasTextColumn("check_code");
+        builder.Property(e => e.Title).HasTextColumn("title");
+        builder.Property(e => e.Description).HasTextColumn("description");
+        builder.HasBooleanColumn(e => e.IsMandatory, "is_mandatory", defaultValue: true);
+        builder.Property(e => e.SortOrder).HasIntegerColumn("sort_order");
+        builder.HasBooleanColumn(e => e.IsActive, "is_active", defaultValue: true);
+        builder.Property(e => e.CreatedByUserId).HasTextColumn("created_by_user_id");
+        builder.Property(e => e.CreatedAt).HasUtcTimestampColumn("created_at");
+        builder.HasRowVersion(e => e.RowVersion);
+
+        builder.HasCheck("title", "length(trim(title)) > 0");
+        builder.HasRestrictedReference<CheckDefinition, Unit>(e => e.UnitId, "unit_id");
+        builder.HasRestrictedReference<CheckDefinition, User>(e => e.CreatedByUserId, "created_by_user_id");
+        builder.HasIndex(e => new { e.UnitId, e.CheckCode }).IsUnique().HasDatabaseName("ux_rcp_check_definition_unit_id_check_code");
+    }
+}
+
+/// <summary><c>rcp_receipt_check_def</c>: the checks one receipt's board must record (copied from the unit's definitions when the receipt is registered).</summary>
+internal sealed class ReceiptCheckDefConfiguration : IEntityTypeConfiguration<ReceiptCheckDef>
+{
+    public void Configure(EntityTypeBuilder<ReceiptCheckDef> builder)
+    {
+        builder.ToTable("rcp_receipt_check_def");
+        builder.HasGuidPrimaryKey(e => e.Id);
+        builder.Property(e => e.ReceiptId).HasTextColumn("receipt_id");
+        builder.Property(e => e.DefinitionId).HasTextColumn("definition_id");
+        builder.Property(e => e.CheckCode).HasTextColumn("check_code");
+        builder.Property(e => e.Title).HasTextColumn("title");
+        builder.Property(e => e.Description).HasTextColumn("description");
+        builder.HasBooleanColumn(e => e.IsMandatory, "is_mandatory", defaultValue: true);
+        builder.Property(e => e.SortOrder).HasIntegerColumn("sort_order");
+
+        builder.HasRestrictedReference<ReceiptCheckDef, ExpectedReceipt>(e => e.ReceiptId, "receipt_id");
+        builder.HasRestrictedReference<ReceiptCheckDef, CheckDefinition>(e => e.DefinitionId, "definition_id");
+        builder.HasIndex(e => new { e.ReceiptId, e.CheckCode }).IsUnique().HasDatabaseName("ux_rcp_receipt_check_def_receipt_id_check_code");
+    }
+}
+
+/// <summary><c>rcp_check_decision</c>: one board member's own decision on one check.</summary>
+internal sealed class CheckDecisionConfiguration : IEntityTypeConfiguration<CheckDecision>
+{
+    public void Configure(EntityTypeBuilder<CheckDecision> builder)
+    {
+        builder.ToTable("rcp_check_decision");
+        builder.HasGuidPrimaryKey(e => e.Id);
+        builder.Property(e => e.ReceiptId).HasTextColumn("receipt_id");
+        builder.Property(e => e.ReceiptCheckDefId).HasTextColumn("receipt_check_def_id");
+        builder.Property(e => e.PersonId).HasTextColumn("person_id");
+        builder.Property(e => e.ResultCode).HasTextColumn("result_code");
+        builder.Property(e => e.Remarks).HasTextColumn("remarks");
+        builder.Property(e => e.DecidedByUserId).HasTextColumn("decided_by_user_id");
+        builder.Property(e => e.DecidedAt).HasUtcTimestampColumn("decided_at");
+        builder.Property(e => e.VersionNo).HasIntegerColumn("version_no");
+        builder.HasRowVersion(e => e.RowVersion);
+
+        builder.HasCodeCheck("result_code", ReceiptCheckResults.All);
+        builder.HasCheck("version_no", "version_no > 0");
+        builder.HasRestrictedReference<CheckDecision, ExpectedReceipt>(e => e.ReceiptId, "receipt_id");
+        builder.HasRestrictedReference<CheckDecision, ReceiptCheckDef>(e => e.ReceiptCheckDefId, "receipt_check_def_id");
+        builder.HasRestrictedReference<CheckDecision, Person>(e => e.PersonId, "person_id");
+        builder.HasRestrictedReference<CheckDecision, User>(e => e.DecidedByUserId, "decided_by_user_id");
+        builder.HasIndex(e => new { e.ReceiptCheckDefId, e.PersonId }).IsUnique().HasDatabaseName("ux_rcp_check_decision_receipt_check_def_id_person_id");
+        builder.HasIndex(e => e.ReceiptId).HasDatabaseName("ix_rcp_check_decision_receipt_id");
+    }
+}
+
+/// <summary><c>rcp_check_decision_history</c>: every version of every decision (insert-only).</summary>
+internal sealed class CheckDecisionHistoryConfiguration : IEntityTypeConfiguration<CheckDecisionHistory>
+{
+    public void Configure(EntityTypeBuilder<CheckDecisionHistory> builder)
+    {
+        builder.ToTable("rcp_check_decision_history");
+        builder.HasGuidPrimaryKey(e => e.Id);
+        builder.Property(e => e.DecisionId).HasTextColumn("decision_id");
+        builder.Property(e => e.VersionNo).HasIntegerColumn("version_no");
+        builder.Property(e => e.ResultCode).HasTextColumn("result_code");
+        builder.Property(e => e.Remarks).HasTextColumn("remarks");
+        builder.Property(e => e.DecidedByUserId).HasTextColumn("decided_by_user_id");
+        builder.Property(e => e.DecidedAt).HasUtcTimestampColumn("decided_at");
+        builder.Property(e => e.ChangeKind).HasTextColumn("change_kind");
+
+        builder.HasCodeCheck("result_code", ReceiptCheckResults.All);
+        builder.HasCodeCheck("change_kind", [DecisionChangeKinds.Recorded, DecisionChangeKinds.Edited]);
+        builder.HasRestrictedReference<CheckDecisionHistory, CheckDecision>(e => e.DecisionId, "decision_id");
+        builder.HasRestrictedReference<CheckDecisionHistory, User>(e => e.DecidedByUserId, "decided_by_user_id");
+        builder.HasIndex(e => new { e.DecisionId, e.VersionNo }).IsUnique().HasDatabaseName("ux_rcp_check_decision_history_decision_id_version_no");
+    }
+}
+
+/// <summary><c>rcp_expected_line_serial</c>: one expected serial number per row.</summary>
+internal sealed class ExpectedLineSerialConfiguration : IEntityTypeConfiguration<ExpectedLineSerial>
+{
+    public void Configure(EntityTypeBuilder<ExpectedLineSerial> builder)
+    {
+        builder.ToTable("rcp_expected_line_serial");
+        builder.HasGuidPrimaryKey(e => e.Id);
+        builder.Property(e => e.LineId).HasTextColumn("line_id");
+        builder.Property(e => e.Position).HasIntegerColumn("position");
+        builder.Property(e => e.SerialNumber).HasTextColumn("serial_number").UseCollation(SchemaConventions.CaseInsensitiveCollation);
+
+        builder.HasCheck("position", "position > 0");
+        builder.HasCheck("serial_number", "length(trim(serial_number)) > 0");
+        builder.HasRestrictedReference<ExpectedLineSerial, ExpectedReceiptLine>(e => e.LineId, "line_id");
+        builder.HasIndex(e => new { e.LineId, e.Position }).IsUnique().HasDatabaseName("ux_rcp_expected_line_serial_line_id_position");
+        builder.HasIndex(e => new { e.LineId, e.SerialNumber }).IsUnique().HasDatabaseName("ux_rcp_expected_line_serial_line_id_serial_number");
+    }
+}
+
+/// <summary><c>rcp_receipt_attachment</c>: supporting documents stored as BLOBs in the database (so backups carry them).</summary>
+internal sealed class ReceiptAttachmentConfiguration : IEntityTypeConfiguration<ReceiptAttachment>
+{
+    public void Configure(EntityTypeBuilder<ReceiptAttachment> builder)
+    {
+        builder.ToTable("rcp_receipt_attachment");
+        builder.HasGuidPrimaryKey(e => e.Id);
+        builder.Property(e => e.ReceiptId).HasTextColumn("receipt_id");
+        builder.Property(e => e.FileName).HasTextColumn("file_name");
+        builder.Property(e => e.ContentType).HasTextColumn("content_type");
+        builder.Property(e => e.SizeBytes).HasColumnName("size_bytes").HasColumnType("INTEGER");
+        builder.Property(e => e.Sha256).HasTextColumn("sha256");
+        builder.Property(e => e.Content).HasColumnName("content").HasColumnType("BLOB");
+        builder.Property(e => e.UploadedByUserId).HasTextColumn("uploaded_by_user_id");
+        builder.Property(e => e.UploadedAt).HasUtcTimestampColumn("uploaded_at");
+        builder.Property(e => e.RemovedByUserId).HasTextColumn("removed_by_user_id");
+        builder.Property(e => e.RemovedAt).HasUtcTimestampColumn("removed_at");
+        builder.Property(e => e.RemoveReason).HasTextColumn("remove_reason");
+
+        builder.HasCheck("size", "size_bytes > 0 AND size_bytes <= 10485760");
+        builder.HasCheck("removed", "(removed_at IS NULL) = (removed_by_user_id IS NULL)");
+        builder.HasRestrictedReference<ReceiptAttachment, ExpectedReceipt>(e => e.ReceiptId, "receipt_id");
+        builder.HasRestrictedReference<ReceiptAttachment, User>(e => e.UploadedByUserId, "uploaded_by_user_id");
+        builder.HasRestrictedReference<ReceiptAttachment, User>(e => e.RemovedByUserId, "removed_by_user_id");
+        builder.HasIndex(e => e.ReceiptId).HasDatabaseName("ix_rcp_receipt_attachment_receipt_id");
+    }
+}

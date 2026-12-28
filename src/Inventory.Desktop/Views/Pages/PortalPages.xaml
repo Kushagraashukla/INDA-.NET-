@@ -221,10 +221,50 @@
             </DockPanel>
           </Border>
 
-          <Border Style="{StaticResource Panel}" Margin="0,0,0,16" Visibility="{Binding PermanentIssueText, Converter={StaticResource NullToVisible}}">
+          <!-- W1 process bar: the approved permanent-issue chain -->
+          <Border Style="{StaticResource Panel}" Margin="0,0,0,16" Padding="12,10" Visibility="{Binding IsPermanentIssue, Converter={StaticResource BoolToVisible}}">
             <StackPanel>
-              <TextBlock Text="{l:T Demand.Section.PermanentIssue}" Style="{StaticResource Text.Overline}" Margin="0,0,0,6" />
-              <TextBlock Text="{Binding PermanentIssueText}" TextWrapping="Wrap" />
+              <ItemsControl ItemsSource="{Binding IssueSteps}" Focusable="False" AutomationProperties.Name="{l:T Demand.Section.IssueApprovals}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border x:Name="Step" Margin="0,0,3,0" Padding="4,8" CornerRadius="4" Background="{DynamicResource Brush.SurfaceSubtle}" ToolTip="{Binding Label}">
+                      <TextBlock x:Name="StepText" Text="{Binding Label}" FontSize="11" TextWrapping="Wrap" TextAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Brush.TextSecondary}" />
+                    </Border>
+                    <DataTemplate.Triggers>
+                      <DataTrigger Binding="{Binding State}" Value="Done">
+                        <Setter TargetName="Step" Property="Background" Value="{DynamicResource Brush.SuccessTint}" />
+                        <Setter TargetName="StepText" Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                      </DataTrigger>
+                      <DataTrigger Binding="{Binding State}" Value="Current">
+                        <Setter TargetName="Step" Property="Background" Value="{DynamicResource Brush.Primary}" />
+                        <Setter TargetName="StepText" Property="Foreground" Value="{DynamicResource Brush.TextOnPrimary}" />
+                        <Setter TargetName="StepText" Property="FontWeight" Value="SemiBold" />
+                      </DataTrigger>
+                    </DataTemplate.Triggers>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Text="{Binding IssueOffChainText}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Warning}" Margin="0,8,0,0"
+                         Visibility="{Binding IssueOffChainText, Converter={StaticResource NullToVisible}}" />
+            </StackPanel>
+          </Border>
+
+          <!-- W1 summary facts -->
+          <Border Style="{StaticResource Panel}" Margin="0,0,0,16" Visibility="{Binding IsPermanentIssue, Converter={StaticResource BoolToVisible}}">
+            <StackPanel>
+              <TextBlock Text="{l:T Demand.Section.PermanentIssue}" Style="{StaticResource Text.Overline}" Margin="0,0,0,8" />
+              <ItemsControl ItemsSource="{Binding IssueFacts}" Focusable="False">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Margin="0,0,24,10" MinWidth="260" MaxWidth="560" ToolTip="{Binding Value}">
+                      <TextBlock Text="{Binding Label}" Style="{StaticResource Text.Label}" />
+                      <TextBlock Text="{Binding Value}" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
             </StackPanel>
           </Border>
           <ContentControl Content="{Binding Guide}" Margin="0,0,0,16" Focusable="False" Visibility="{Binding IsPermanentIssue, Converter={StaticResource BoolToCollapsed}}" />
@@ -264,7 +304,7 @@
 
           <Border Style="{StaticResource Panel.Flush}" Margin="0,0,0,16" Visibility="{Binding IsPermanentIssue, Converter={StaticResource BoolToVisible}}">
             <StackPanel>
-              <TextBlock Text="{l:T Demand.Section.IssueApprovals}" Style="{StaticResource Text.Subtitle}" Margin="20,14,20,10" />
+              <Expander Header="{l:T Demand.Section.IssueApprovals}" IsExpanded="False" Margin="12,6,12,6">
               <DataGrid ItemsSource="{Binding IssueStages}" AutomationProperties.Name="{l:T Demand.Section.IssueApprovals}">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="{l:T Hav.Col.Step}" Binding="{Binding Stage.StepNo}" Width="60" />
@@ -276,13 +316,13 @@
                   <DataGridTextColumn Header="{l:T Hav.Col.Reason}" Binding="{Binding Stage.Remarks}" Width="2*" />
                 </DataGrid.Columns>
               </DataGrid>
+              </Expander>
             </StackPanel>
           </Border>
 
           <Border Style="{StaticResource Panel.Flush}" Margin="0,0,0,16" Visibility="{Binding IsPermanentIssue, Converter={StaticResource BoolToVisible}}">
             <StackPanel>
-              <TextBlock Text="{l:T Demand.Section.IssueTimeline}" Style="{StaticResource Text.Subtitle}" Margin="20,14,20,2" />
-              <TextBlock Text="{l:T Demand.Section.IssueTimeline.Hint}" Style="{StaticResource Text.Caption}" Margin="20,0,20,10" />
+              <Expander Header="{l:T Demand.Section.IssueTimeline}" IsExpanded="False" Margin="12,6,12,6">
               <DataGrid ItemsSource="{Binding IssueEvents}" AutomationProperties.Name="{l:T Demand.Section.IssueTimeline}">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="{l:T Column.When}" Binding="{Binding When}" Width="150" />
@@ -292,6 +332,7 @@
                   <DataGridTextColumn Header="{l:T Hav.Col.Reason}" Binding="{Binding Event.Remarks}" Width="2*" />
                 </DataGrid.Columns>
               </DataGrid>
+              </Expander>
             </StackPanel>
           </Border>
 

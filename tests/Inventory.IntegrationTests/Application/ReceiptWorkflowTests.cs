@@ -1,4 +1,4 @@
-using Inventory.Application.Common.Errors;
+﻿using Inventory.Application.Common.Errors;
 using Inventory.Application.Common.Security;
 using Inventory.Application.Modules.Receipts;
 using Inventory.Domain.Modules.Personnel;
@@ -51,9 +51,23 @@ public sealed class ReceiptWorkflowTests
 
     private static CreateExpectedReceipt Receipt(ServiceTestHost host, string type = ReceiptTypes.SupplyOrder) =>
         new(host.World.Battalion.Id, host.World.Store.Id, type, Today, null, "Ordnance Depot", "SO/2026/77", Today, null,
-            [new ExpectedReceiptLineInput(host.World.Rifle.Id, 4, null, "SO/2026/77 item 1")]);
+            [new ExpectedReceiptLineInput(host.World.Rifle.Id, 4, null, "SO/2026/77 item 1", ["EXP-1", "EXP-2", "EXP-3", "EXP-4"])]);
 
     private static Task<ReceiptDetail> Get(ServiceTestHost host, Guid id) => host.RunAsync<ReceiptQueries, ReceiptDetail>(q => q.GetAsync(id, Ct));
+
+    private static async Task<T> As<T>(ServiceTestHost host, Guid user, Func<Task<T>> action)
+    {
+        var previous = host.CurrentUser.UserId;
+        host.CurrentUser.UserId = user;
+        try
+        {
+            return await action();
+        }
+        finally
+        {
+            host.CurrentUser.UserId = previous;
+        }
+    }
 
     private static async Task As(ServiceTestHost host, Guid user, Func<Task> action)
     {
@@ -124,7 +138,7 @@ public sealed class ReceiptWorkflowTests
     }
 
     [Fact]
-    public async Task The_board_certifies_only_after_every_mandatory_member_has_taken_part_and_no_check_failed()
+    public async Task The_board_certifies_only_after_every_mandatory_member_has_recorded_every_mandatory_check_and_nothing_failed()
     {
         using var host = await ServiceTestHost.CreateAsync();
         var crew = await BuildCrewAsync(host);
@@ -132,55 +146,88 @@ public sealed class ReceiptWorkflowTests
         host.CurrentUser.UserId = crew.Qm;
         var receipt = await host.RunAsync<ReceiptService, Guid>(s => s.CreateAsync(Receipt(host), Ct));
 
-        Task Check(string code, string result, string? remarks = null) => host.RunAsync<ReceiptService>(s => s.RecordCheckAsync(receipt, new RecordReceiptCheck(code, result, remarks), Ct));
+        Task Check(Guid user, string code, string result, string? remarks = null) =>
+            As(host, user, () => host.RunAsync<ReceiptService>(s => s.RecordCheckAsync(receipt, new RecordReceiptCheck(code, result, remarks), Ct)));
         async Task<string> CodeOf(Func<Task> action) => (await Assert.ThrowsAsync<BusinessRuleException>(action)).Code;
+        Task Certify() => As(host, crew.Armourer, () => host.RunAsync<ReceiptService>(s => s.CertifyAsync(receipt, Ct)));
 
-        // The Quartermaster is a board member, so can check; the user who is not a member cannot.
-        await Check(ReceiptCheckCodes.Documents, ReceiptCheckResults.Pass);
-        await Check(ReceiptCheckCodes.ConsignorAuthority, ReceiptCheckResults.Pass);
-        Assert.Equal("rcp.checks.incomplete", await CodeOf(() => host.RunAsync<ReceiptService>(s => s.CertifyAsync(receipt, Ct))));
-        await Check(ReceiptCheckCodes.PhysicalItems, ReceiptCheckResults.Fail, "Serial A103 does not match the order");
-        Assert.Equal("rcp.certify.failed_check", await CodeOf(() => host.RunAsync<ReceiptService>(s => s.CertifyAsync(receipt, Ct))));
-        Assert.Equal("rcp.check.remarks", await CodeOf(() => Check(ReceiptCheckCodes.PhysicalItems, ReceiptCheckResults.Fail)));
+        // One member recording everything does not complete the board: the other two have not recorded anything.
+        foreach (var code in ReceiptCheckCodes.All)
+        {
+            await Check(crew.Qm, code, ReceiptCheckResults.Pass);
+        }
 
-        await Check(ReceiptCheckCodes.PhysicalItems, ReceiptCheckResults.Pass);
-        Assert.Equal("rcp.certify.members", await CodeOf(() => host.RunAsync<ReceiptService>(s => s.CertifyAsync(receipt, Ct))));
+        var partial = await As(host, crew.Qm, () => Get(host, receipt));
+        Assert.Equal(2, partial.Pending!.Count);
+        Assert.Contains(partial.Blockers, b => b.StartsWith("PENDING|", StringComparison.Ordinal));
+        Assert.DoesNotContain(ReceiptActions.Certify, partial.Actions);
+        Assert.Equal("rcp.certify.pending", await CodeOf(Certify));
 
-        await As(host, crew.Qm, () => host.RunAsync<ReceiptService>(s => s.ParticipateAsync(receipt, null, Ct)));
-        await As(host, crew.Jco, () => host.RunAsync<ReceiptService>(s => s.ParticipateAsync(receipt, null, Ct)));
-        Assert.Equal("rcp.certify.members", await CodeOf(() => host.RunAsync<ReceiptService>(s => s.CertifyAsync(receipt, Ct))));
-        await As(host, crew.Armourer, () => host.RunAsync<ReceiptService>(s => s.ParticipateAsync(receipt, "Items seen", Ct)));
+        // A failed check by any member blocks certification, with the reason recorded.
+        Assert.Equal("rcp.check.remarks", await CodeOf(() => Check(crew.Jco, ReceiptCheckCodes.PhysicalItems, ReceiptCheckResults.Fail)));
+        await Check(crew.Jco, ReceiptCheckCodes.PhysicalItems, ReceiptCheckResults.Fail, "Serial A103 does not match the order");
+        Assert.Equal("rcp.certify.failed_check", await CodeOf(Certify));
 
-        var ready = await Get(host, receipt);
+        // The JCO corrects their own decision (still before certification) and finishes; the Armourer records theirs.
+        await Check(crew.Jco, ReceiptCheckCodes.PhysicalItems, ReceiptCheckResults.Pass);
+        await Check(crew.Jco, ReceiptCheckCodes.Documents, ReceiptCheckResults.Pass);
+        await Check(crew.Jco, ReceiptCheckCodes.ConsignorAuthority, ReceiptCheckResults.Pass);
+        Assert.Equal("rcp.certify.pending", await CodeOf(Certify));
+        foreach (var code in ReceiptCheckCodes.All)
+        {
+            await Check(crew.Armourer, code, ReceiptCheckResults.NotApplicable);
+        }
+
+        var ready = await As(host, crew.Armourer, () => Get(host, receipt));
         Assert.Empty(ready.Blockers);
         Assert.Contains(ReceiptActions.Certify, ready.Actions);
+        Assert.All(ready.Members, m => Assert.NotNull(m.ParticipatedAt));
 
-        await host.RunAsync<ReceiptService>(s => s.CertifyAsync(receipt, Ct));
+        await Certify();
         var done = await Get(host, receipt);
         Assert.Equal((ReceiptStatuses.Certified, ReceiptStages.DraftVoucher), (done.StatusCode, done.Stage));
         Assert.Equal("armourer", done.CertifiedBy);
-        Assert.Equal("rcp.state", await CodeOf(() => host.RunAsync<ReceiptService>(s => s.CertifyAsync(receipt, Ct))));
+        Assert.Equal("rcp.state", await CodeOf(Certify));
+
+        // Certification locks the decisions: nobody can change one any more.
+        Assert.Equal("rcp.state", await CodeOf(() => Check(crew.Qm, ReceiptCheckCodes.Documents, ReceiptCheckResults.Fail, "late")));
     }
 
     [Fact]
-    public async Task Changing_a_check_takes_back_every_members_confirmation()
+    public async Task Every_member_keeps_their_own_decision_and_edits_keep_the_history()
     {
         using var host = await ServiceTestHost.CreateAsync();
         var crew = await BuildCrewAsync(host);
         await ConfigureBoardAsync(host, crew);
         host.CurrentUser.UserId = crew.Qm;
         var receipt = await host.RunAsync<ReceiptService, Guid>(s => s.CreateAsync(Receipt(host), Ct));
-        foreach (var code in ReceiptCheckCodes.All)
-        {
-            await host.RunAsync<ReceiptService>(s => s.RecordCheckAsync(receipt, new RecordReceiptCheck(code, ReceiptCheckResults.Pass, null), Ct));
-        }
+        Task Check(Guid user, string result, string? remarks = null, int? version = null) =>
+            As(host, user, () => host.RunAsync<ReceiptService>(s => s.RecordCheckAsync(receipt, new RecordReceiptCheck(ReceiptCheckCodes.Documents, result, remarks, version), Ct)));
 
-        await host.RunAsync<ReceiptService>(s => s.ParticipateAsync(receipt, null, Ct));
-        Assert.Contains((await Get(host, receipt)).Members, m => m.ParticipatedAt is not null);
+        await Check(crew.Qm, ReceiptCheckResults.Pass);
+        await Check(crew.Armourer, ReceiptCheckResults.Pass);
+        await Check(crew.Jco, ReceiptCheckResults.Fail, "Seal broken");
 
-        await host.RunAsync<ReceiptService>(s => s.RecordCheckAsync(receipt, new RecordReceiptCheck(ReceiptCheckCodes.Documents, ReceiptCheckResults.NotApplicable, null), Ct));
+        var sheet = (await Get(host, receipt)).CheckSheet!.Single(c => c.CheckCode == ReceiptCheckCodes.Documents);
+        Assert.Equal(3, sheet.Decisions.Count);
+        Assert.Equal(2, sheet.Decisions.Count(d => d.ResultCode == ReceiptCheckResults.Pass));
+        Assert.Equal("Seal broken", sheet.Decisions.Single(d => d.ResultCode == ReceiptCheckResults.Fail).Remarks);
 
-        Assert.All((await Get(host, receipt)).Members, m => Assert.Null(m.ParticipatedAt));
+        // The QM edits their own decision: version 2, the first version stays in the history, the others are untouched.
+        await Check(crew.Qm, ReceiptCheckResults.NotApplicable, version: 1);
+        var after = (await Get(host, receipt)).CheckSheet!.Single(c => c.CheckCode == ReceiptCheckCodes.Documents);
+        var qm = after.Decisions.Single(d => d.PersonId == crew.QmPerson);
+        Assert.Equal((ReceiptCheckResults.NotApplicable, 2), (qm.ResultCode, qm.VersionNo));
+        Assert.Equal(["PASS", "NOT_APPLICABLE"], qm.History.Select(h => h.ResultCode));
+        Assert.Equal(["RECORDED", "EDITED"], qm.History.Select(h => h.ChangeKind));
+        Assert.Equal("FAIL", after.Decisions.Single(d => d.PersonId == crew.JcoPerson).ResultCode);
+        Assert.Equal("PASS", after.Decisions.Single(d => d.PersonId == crew.ArmourerPerson).ResultCode);
+
+        // Saving the same thing again changes nothing; an edit on a stale version is refused.
+        await Check(crew.Qm, ReceiptCheckResults.NotApplicable, version: 2);
+        Assert.Equal(2, (await Get(host, receipt)).CheckSheet!.Single(c => c.CheckCode == ReceiptCheckCodes.Documents).Decisions.Single(d => d.PersonId == crew.QmPerson).VersionNo);
+        var stale = await Assert.ThrowsAsync<BusinessRuleException>(() => Check(crew.Qm, ReceiptCheckResults.Pass, version: 1));
+        Assert.Equal("rcp.check.stale", stale.Code);
     }
 
     [Fact]

@@ -9,6 +9,23 @@ public static class TrackingModes
     public static IReadOnlyList<string> All { get; } = [Serialized, Quantity];
 }
 
+/// <summary>
+/// How an item type's serial number is handled (<c>inv_item_type.serial_policy</c>). Valid pairs with <see cref="TrackingModes"/>:
+/// SERIALIZED+REQUIRED (each physical item has a manufacturer serial), SERIALIZED+OPTIONAL (each physical asset has its own record and
+/// Asset ID; a manufacturer serial may be missing) and QUANTITY+NONE (counted, no individual serials or Asset IDs).
+/// </summary>
+public static class SerialPolicies
+{
+    public const string Required = "REQUIRED";
+    public const string Optional = "OPTIONAL";
+    public const string None = "NONE";
+
+    public static IReadOnlyList<string> All { get; } = [Required, Optional, None];
+
+    /// <summary>The policy a tracking mode implies when none is chosen.</summary>
+    public static string DefaultFor(string trackingModeCode) => trackingModeCode == TrackingModes.Serialized ? Required : None;
+}
+
 /// <summary>Codes allowed in <c>inv_serialized_item.charge_status_code</c> (DATABASE_DESIGN T26).</summary>
 public static class ChargeStatuses
 {

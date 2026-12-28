@@ -103,6 +103,9 @@ public enum Capability
     /// <summary><c>rcp.register</c> on the working unit (the Quartermaster registers expected receipts, Workflow 5).</summary>
     ReceiptRegister,
 
+    /// <summary><c>rcp.catalogue.create</c> on the working unit (the Quartermaster adds a new item from the expected-receipt form).</summary>
+    ReceiptCatalogueCreate,
+
     /// <summary><c>rcp.enter</c> on the working unit (the Kote NCO prepares the receipt voucher).</summary>
     ReceiptEnter,
 
