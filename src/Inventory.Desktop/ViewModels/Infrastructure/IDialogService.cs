@@ -37,6 +37,8 @@ public interface IDialogService
     /// <summary>Lets the user choose a PNG or JPEG picture; returns its bytes or null when cancelled.</summary>
     Task<byte[]?> PickImageAsync();
 
+    /// <summary>Lets the user choose an evidence file (PDF, PNG, JPEG or TXT, up to 5 MB).</summary>
+    Task<(string FileName, byte[] Content)?> PickEvidenceFileAsync();
     /// <summary>Lets the user choose a PDF, JPG or PNG document; returns it or null when cancelled.</summary>
     Task<PickedFile?> PickDocumentAsync();
 

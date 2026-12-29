@@ -11,19 +11,23 @@ namespace Inventory.Desktop.ViewModels.Pages;
 /// <summary>A recorded count against the book quantity the API captured when the count was entered.</summary>
 public sealed record LotChoice(Guid Id, string Number);
 
-/// <summary>A recorded count against the book quantity the API captured when the count was entered.</summary>
-public sealed record CountRow(string Item, string Identity, int Book, int Counted, string? Remarks)
+/// <summary>A recorded count against the book quantity the API captured when the count was entered (masked during an open blind count).</summary>
+public sealed record CountRow(string Item, string Identity, int Book, int Counted, string? Remarks, bool BookHidden = false)
 {
-    public int Difference => Counted - Book;
+    public int Difference => BookHidden ? 0 : Counted - Book;
 
-    public bool Matches => Difference == 0;
+    public bool Matches => BookHidden || Difference == 0;
 
-    public string DifferenceText => Difference switch
-    {
-        < 0 => Localization.Loc.Instance.Format("Reconciliation.Fewer", -Difference),
-        > 0 => Localization.Loc.Instance.Format("Reconciliation.More", Difference),
-        _ => Localization.Loc.Instance["StockCount.Matches"],
-    };
+    public string BookText => BookHidden ? "—" : Book.ToString(CultureInfo.InvariantCulture);
+
+    public string DifferenceText => BookHidden
+        ? Localization.Loc.Instance["StockCount.Hidden"]
+        : Difference switch
+        {
+            < 0 => Localization.Loc.Instance.Format("Reconciliation.Fewer", -Difference),
+            > 0 => Localization.Loc.Instance.Format("Reconciliation.More", Difference),
+            _ => Localization.Loc.Instance["StockCount.Matches"],
+        };
 }
 
 /// <summary>
@@ -50,6 +54,8 @@ public sealed partial class StockCountViewModel(PageContext context) : PageViewM
 
     public ObservableCollection<CountRow> Counts { get; } = [];
 
+    public ObservableCollection<DiscrepancyListItem> RaisedCases { get; } = [];
+
     /// <summary>Lots of the chosen item present in the store's holdings (lot-tracked items are counted per lot).</summary>
     public ObservableCollection<LotChoice> Lots { get; } = [];
 
@@ -59,7 +65,7 @@ public sealed partial class StockCountViewModel(PageContext context) : PageViewM
     public bool IsLotTracked => Item?.IsLotTracked == true;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsStarted), nameof(IsOpen))]
+    [NotifyPropertyChangedFor(nameof(IsStarted), nameof(IsOpen), nameof(IsBlindOpen), nameof(ShowBookColumns), nameof(HasRaisedCases))]
     public partial VerificationDetail? Detail { get; set; }
 
     [ObservableProperty]
@@ -67,6 +73,12 @@ public sealed partial class StockCountViewModel(PageContext context) : PageViewM
 
     [ObservableProperty]
     public partial string? SourceReference { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsAnnual { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsBlindCount { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsSerialized), nameof(IsLotTracked))]
@@ -90,6 +102,12 @@ public sealed partial class StockCountViewModel(PageContext context) : PageViewM
     public bool IsStarted => Detail is not null;
 
     public bool IsOpen => Detail?.Verification.StatusCode == "OPEN";
+
+    public bool IsBlindOpen => IsOpen && Detail?.IsBlindCount == true;
+
+    public bool ShowBookColumns => !IsBlindOpen;
+
+    public bool HasRaisedCases => RaisedCases.Count > 0;
 
     public bool IsSerialized => Item?.TrackingModeCode == "SERIALIZED";
 
@@ -154,11 +172,22 @@ public sealed partial class StockCountViewModel(PageContext context) : PageViewM
         foreach (var c in Detail.Counts)
         {
             var identity = c.SerializedItemId is { } s ? serials.TryGetValue(s, out var info) ? info.Serial : ReferenceData.Short(s) : "—";
-            Counts.Add(new CountRow(Reference.ItemName(c.ItemTypeId), identity, c.BookQuantity, c.CountedQuantity, c.Remarks));
+            Counts.Add(new CountRow(Reference.ItemName(c.ItemTypeId), identity, c.BookQuantity, c.CountedQuantity, c.Remarks, c.BookHidden));
         }
 
-        Summary = L.Format("StockCount.Summary", Counts.Count, Counts.Count(c => !c.Matches));
+        RaisedCases.Clear();
+        foreach (var d in Detail.Discrepancies ?? [])
+        {
+            RaisedCases.Add(d);
+        }
+
+        Summary = IsBlindOpen
+            ? L.Format("StockCount.Summary.Blind", Counts.Count)
+            : L.Format("StockCount.Summary", Counts.Count, Counts.Count(c => !c.Matches));
         OnPropertyChanged(nameof(Number));
+        OnPropertyChanged(nameof(HasRaisedCases));
+        OnPropertyChanged(nameof(IsBlindOpen));
+        OnPropertyChanged(nameof(ShowBookColumns));
     }
 
     [RelayCommand]
@@ -173,12 +202,32 @@ public sealed partial class StockCountViewModel(PageContext context) : PageViewM
         FormError = null;
         IdResponse? created = null;
         if (await RunActionAsync(async () => created = await Api.StartVerificationAsync(
-                new VerificationRequest(UnitId, Store.Id, DateTime.UtcNow, string.IsNullOrWhiteSpace(SourceReference) ? null : SourceReference.Trim(), null), ct, $"{_attempt}:start")))
+                new VerificationRequest(UnitId, Store.Id, DateTime.UtcNow, string.IsNullOrWhiteSpace(SourceReference) ? null : SourceReference.Trim(), null, IsAnnual, IsBlindCount), ct, $"{_attempt}:start")))
         {
             _attempt = Guid.NewGuid().ToString("N");
             _id = created!.Id;
             await ReloadAsync(created.Id, ct);
             Announce(UserMessage.Success(L.Format("StockCount.Started", Number)), L.Format("StockCount.Started", Number), Number);
+        }
+    }
+
+    [RelayCommand]
+    private async Task PrintCountSheetAsync(CancellationToken ct)
+    {
+        if (Detail is null)
+        {
+            return;
+        }
+
+        DownloadedFile? file = null;
+        if (await RunActionAsync(async () => file = await Api.VerificationCountSheetAsync(Detail.Verification.Id, IsBlindOpen ? true : null, ct)) && file is not null)
+        {
+            var path = await Dialogs.SaveFileAsync($"CountSheet_{Number.Replace('/', '-')}.html", file.Content);
+            if (path is not null)
+            {
+                Announce(UserMessage.Success(L.Format("StockCount.SheetSaved", Number), path));
+                Dialogs.OpenFile(path);
+            }
         }
     }
 
@@ -230,7 +279,10 @@ public sealed partial class StockCountViewModel(PageContext context) : PageViewM
         }
 
         var differences = Counts.Count(c => !c.Matches);
-        if (!await Dialogs.ConfirmAsync(new ConfirmRequest(L["StockCount.Complete.Title"], L.Format("StockCount.Complete.Message", Number, Counts.Count, differences),
+        var message = IsBlindOpen
+            ? L.Format("StockCount.Complete.Message.Blind", Number, Counts.Count)
+            : L.Format("StockCount.Complete.Message", Number, Counts.Count, differences);
+        if (!await Dialogs.ConfirmAsync(new ConfirmRequest(L["StockCount.Complete.Title"], message,
                 L["StockCount.Complete.Confirm"], Consequence: L["StockCount.Complete.Consequence"])))
         {
             return;
@@ -241,7 +293,7 @@ public sealed partial class StockCountViewModel(PageContext context) : PageViewM
         {
             var text = L.Format("StockCount.Completed", Number, discrepancies!.Count);
             Announce(UserMessage.Success(text), text, Number);
-            await NavigateAsync(PageKey.Reconciliation);
+            await ReloadAsync(Detail.Verification.Id, ct);
         }
     }
 }

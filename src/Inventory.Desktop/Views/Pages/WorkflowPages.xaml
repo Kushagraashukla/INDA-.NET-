@@ -532,9 +532,9 @@
                       <DataTemplate DataType="{x:Type p:ReturnLine}">
                         <Grid>
                           <CheckBox IsChecked="{Binding Selected, UpdateSourceTrigger=PropertyChanged}" Content="{l:T Return.Tick}"
-                                    Visibility="{Binding IsSerialized, Converter={StaticResource BoolToVisible}}" />
+                                    Visibility="{Binding UsesTick, Converter={StaticResource BoolToVisible}}" />
                           <TextBox Text="{Binding ReturnQuantity, UpdateSourceTrigger=PropertyChanged}" Width="90" HorizontalAlignment="Left" MinHeight="30" Padding="8,2"
-                                   Visibility="{Binding IsSerialized, Converter={StaticResource BoolToCollapsed}}" AutomationProperties.Name="{l:T Column.ReturnNow}" />
+                                   Visibility="{Binding UsesTick, Converter={StaticResource BoolToCollapsed}}" AutomationProperties.Name="{l:T Column.ReturnNow}" />
                         </Grid>
                       </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>

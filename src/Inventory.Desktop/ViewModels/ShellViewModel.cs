@@ -57,8 +57,6 @@ public sealed partial class NavEntry(NavItem item) : ObservableObject
         [PageKey.Inspections] = "Nav.Tip.Inspections",
         [PageKey.Reconciliation] = "Nav.Tip.Reconciliation",
         [PageKey.Receive] = "Nav.Tip.Receive",
-        [PageKey.ScanWeapon] = "Nav.Tip.ScanWeapon",
-        [PageKey.WeaponRegistrations] = "Nav.Tip.WeaponRegistrations",
         [PageKey.Issue] = "Nav.Tip.Issue",
         [PageKey.Return] = "Nav.Tip.Return",
         [PageKey.Replace] = "Nav.Tip.Replace",
@@ -80,8 +78,12 @@ public sealed partial class NavEntry(NavItem item) : ObservableObject
         [PageKey.IncomingDispatches] = "Nav.Tip.IncomingDispatches",
         [PageKey.MyCharge] = "Nav.Tip.MyCharge",
         [PageKey.AmmunitionPortal] = "Nav.Tip.AmmunitionPortal",
+        [PageKey.AmmunitionAccounts] = "Nav.Tip.AmmunitionAccounts",
         [PageKey.Approvals] = "Nav.Tip.Approvals",
+        [PageKey.ScanWeapon] = "Nav.Tip.ScanWeapon",
+        [PageKey.WeaponRegistrations] = "Nav.Tip.WeaponRegistrations",
     };
+
 
     [ObservableProperty]
     public partial bool IsActive { get; set; }
@@ -109,6 +111,8 @@ public sealed class NavSection(NavGroup group, IReadOnlyList<NavEntry> entries)
 public sealed partial class ShellViewModel : ObservableObject
 {
     private readonly InventoryApi _api;
+    private readonly PhoneScanReceiver _phoneScanner;
+    private readonly ScanSessionService _scans;
     private readonly ApiSession _apiSession;
     private readonly CapabilityProbe _probe;
     private readonly ReferenceData _reference;
@@ -125,8 +129,12 @@ public sealed partial class ShellViewModel : ObservableObject
         PreferenceStore preferences,
         SignInViewModel signIn,
         SetupViewModel setup,
-        ChangePasswordViewModel changePassword)
+        ChangePasswordViewModel changePassword,
+        PhoneScanReceiver phoneScanner,
+        ScanSessionService scans)
     {
+        _phoneScanner = phoneScanner;
+        _scans = scans;
         _api = api;
         _apiSession = apiSession;
         _probe = probe;
@@ -303,6 +311,7 @@ public sealed partial class ShellViewModel : ObservableObject
             await ApplyUnitAsync(initial);
             Mode = ShellMode.Workspace;
             await Navigator.NavigateAsync(PageKey.Workspace, addToHistory: false);
+            StartPhoneScanListener();
         }
         catch (ApiException ex)
         {
@@ -466,8 +475,82 @@ public sealed partial class ShellViewModel : ObservableObject
         EndSession(expired: false);
     }
 
+    /// <summary>
+    /// While signed in, the Bluetooth receiver passes on what the paired phone sends. A <c>token|assetId</c> payload goes to the open scan session
+    /// (Scan &amp; Issue / Scan &amp; Return); a bare Asset ID just opens that weapon's record.
+    /// </summary>
+    private void StartPhoneScanListener()
+    {
+        _phoneScanner.Handler = OnPhonePayload;
+        _scans.Opened -= OnScanSessionOpened;
+        _scans.Opened += OnScanSessionOpened;
+        _ = _phoneScanner.StartAsync();
+    }
+
+    private void OnScanSessionOpened(object? sender, ScanSession session) => _ = _phoneScanner.PushAsync(_scans.PairingCode(session));
+
+    private void StopPhoneScanListener()
+    {
+        _phoneScanner.Handler = null;
+        _scans.Opened -= OnScanSessionOpened;
+        _phoneScanner.Stop();
+        _scans.Cancel();
+    }
+
+    private bool OnPhonePayload(string payload)
+    {
+        var result = _scans.Submit(payload);
+        if (result != ScanSubmitResult.NoSession)
+        {
+            return result == ScanSubmitResult.Accepted;
+        }
+
+        if (!ScanSessionService.IsPlausibleAssetId(payload))
+        {
+            return false;
+        }
+
+        System.Windows.Application.Current?.Dispatcher.BeginInvoke(async () =>
+        {
+            try
+            {
+                if (Session.CurrentUnit is { } unit)
+                {
+                    await OpenScannedWeaponAsync(unit.Id, payload, CancellationToken.None);
+                }
+            }
+            catch (ApiException)
+            {
+                // The user simply scans again.
+            }
+        });
+        return true;
+    }
+
+    private async Task OpenScannedWeaponAsync(Guid unitId, string code, CancellationToken ct)
+    {
+        var rows = await _api.WeaponsAsync(unitId, code, null, ct);
+        var exact = rows.Where(r => string.Equals(r.AssetId, code, StringComparison.OrdinalIgnoreCase) || string.Equals(r.SerialNumber, code, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (exact.Count == 1)
+        {
+            System.Windows.Application.Current?.MainWindow?.Activate();
+            await Navigator.NavigateAsync(PageKey.Weapon, exact[0].Id);
+        }
+        else if (await _api.DutyScannedWeaponAsync(unitId, code, ct) is { } card)
+        {
+            // Found through the unit's own scope (a company scanning what its battalion holds for it): the full record opens, read from this unit.
+            System.Windows.Application.Current?.MainWindow?.Activate();
+            await Navigator.NavigateAsync(PageKey.Weapon, card.SerializedItemId);
+        }
+        else
+        {
+            await Navigator.NavigateAsync(PageKey.ScanWeapon);
+        }
+    }
+
     private async Task SignOutQuietlyAsync()
     {
+        StopPhoneScanListener();
         try
         {
             if (_apiSession.HasToken)
@@ -490,6 +573,7 @@ public sealed partial class ShellViewModel : ObservableObject
             return;
         }
 
+        StopPhoneScanListener();
         _apiSession.Clear();
         Navigator.Reset();
         Session.End();

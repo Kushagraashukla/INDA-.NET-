@@ -41,6 +41,10 @@ public sealed record DirectDutyReturn(Guid IssueLineId, string? ReturnedSerialNu
 
 public sealed record DutyAvailableSerial(Guid SerializedItemId, string SerialNumber, Guid StoreId, string StoreName);
 
+public sealed record DutyScannedWeapon(
+    Guid SerializedItemId, string AssetId, Guid ItemTypeId, string Nomenclature, string CategoryName, string SerialNumber,
+    string StoreName, string PresenceCode, string ServiceabilityCode, bool Assigned);
+
 public sealed record DutyAvailableLot(Guid LotId, string LotNumber, int Quantity, Guid StoreId, string StoreName);
 
 public sealed record DutyAvailable(IReadOnlyList<DutyAvailableSerial> Serials, IReadOnlyList<DutyAvailableLot> Lots);

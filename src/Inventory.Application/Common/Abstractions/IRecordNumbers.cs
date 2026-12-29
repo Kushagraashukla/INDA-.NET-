@@ -44,6 +44,9 @@ public enum RecordSeries
     /// <summary><c>RET-yyyy-nnnn</c> (W3 return requests).</summary>
     ReturnRequest,
 
+    /// <summary><c>TRF-yyyy-nnnn</c> (W6 transfer requests).</summary>
+    TransferRequest,
+    RepairDemand,
     /// <summary><c>ERC-yyyy-nnnn</c> (Workflow 5 expected receipts).</summary>
     ExpectedReceipt,
 }

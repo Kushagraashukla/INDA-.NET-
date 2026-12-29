@@ -82,6 +82,14 @@ public static class SettingKeys
     public const string UrgentTimerHours = "URGENT_TIMER_HOURS";
 
     /// <summary>W2: local time (HH:mm) by which duty items are due back. Not set = no cut-off is applied.</summary>
+    /// <summary>W6: days a dispatched transfer may wait for the consignee's acknowledgement before it is flagged; empty = not flagged.</summary>
+    public const string TransferAckDays = "TRANSFER_ACK_DAYS";
+    public const string RepairAgeingDays = "REPAIR_AGEING_DAYS";
+    public const string RepairAgeingEscalationDays = "REPAIR_AGEING_ESCALATION_DAYS";
+
+    /// <summary>W6: "true" lets the hourly sweep open a missing-item discrepancy when a dispatched transfer has had no acknowledgement within TRANSFER_ACK_DAYS. Off by default.</summary>
+    public const string TransferAckAutoDiscrepancy = "TRANSFER_ACK_AUTO_DISCREPANCY";
+
     public const string DutyReturnCutoffTime = "DUTY_RETURN_CUTOFF_TIME";
 
     /// <summary>W2: minutes after the cut-off before an unreturned item goes to the Company Commander. Not set = not escalated.</summary>
@@ -92,6 +100,9 @@ public static class SettingKeys
 
     /// <summary>W2: days training items may stay out. Not set = no training deadline is applied.</summary>
     public const string TrainingMaxCustodyDays = "TRAINING_MAX_CUSTODY_DAYS";
+
+    /// <summary>W8: codes of the Item Catalogue categories (comma-separated; each includes its sub-categories) that hold ammunition types. Not set = not confirmed: no ammunition type is offered.</summary>
+    public const string AmmunitionCategoryCodes = "AMMUNITION_CATEGORY_CODES";
 
     public const string LossInquiryDays = "LOSS_INQUIRY_DAYS";
     public const int LossInquiryDaysSeed = 3;

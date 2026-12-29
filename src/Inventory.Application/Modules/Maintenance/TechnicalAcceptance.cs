@@ -43,7 +43,7 @@ public sealed record PendingAcceptance(int LineNo, Guid ItemTypeId, Guid? Serial
 /// Recording an inspection never makes an item acceptable by itself: its approval does.
 /// Quantity-only items (no serial, no lot) cannot be named on an inspection and are not gated.
 /// </summary>
-public sealed class TechnicalAcceptanceGate(IAcceptanceData data, ITransactionData transactions, IAdministrationReader administration) : IPostingCheck
+public sealed class TechnicalAcceptanceGate(IAcceptanceData data, ITransactionData transactions, IAdministrationReader administration, IRepairOutwardClearance repairs) : IPostingCheck
 {
     private static readonly HashSet<string> OnwardKinds =
         [DocumentKinds.Issue, DocumentKinds.Transfer, DocumentKinds.DutyOut, DocumentKinds.OwnershipTransfer];
@@ -119,6 +119,13 @@ public sealed class TechnicalAcceptanceGate(IAcceptanceData data, ITransactionDa
         {
             var receivedAt = await data.LastDispatchReceiptAtAsync(line.SerializedItemId, line.LotId, cancellationToken).ConfigureAwait(false);
             if (receivedAt is null)
+            {
+                continue;
+            }
+
+            // W4: an item the Armourer accepted after repair has its technical acceptance; one in a repair flow that is cleared for the workshop is going back, not onward.
+            if (line.SerializedItemId is { } serial
+                && (await repairs.IsClearedAsync(serial, cancellationToken).ConfigureAwait(false) || await repairs.IsAcceptedSinceAsync(serial, receivedAt.Value, cancellationToken).ConfigureAwait(false)))
             {
                 continue;
             }

@@ -1,4 +1,4 @@
-using Inventory.Application.Common.Abstractions;
+﻿using Inventory.Application.Common.Abstractions;
 using Inventory.Application.Common.Errors;
 using Inventory.Application.Common.Security;
 using Inventory.Application.Modules.Administration;
@@ -24,6 +24,91 @@ public sealed class DutyQueries(
     }
 
     /// <summary>Soldiers of the unit (and its sub-units) for naming against an indent line or an interim handover; read access follows the duty roles.</summary>
+    /// <summary>
+    /// The W2 steps that wait for the signed-in user: an approved indent whose lines are still to be prepared (Kote NCO, <c>duty.issue</c>), a prepared issue line
+    /// to counter-check and a prepared return to verify (Kote JCO, <c>duty.verify</c>). A step is listed only for a unit where the user holds the permission.
+    /// </summary>
+    public async Task<IReadOnlyList<DutyTaskRow>> PendingForUserAsync(CancellationToken cancellationToken)
+    {
+        var rows = new List<DutyTaskRow>();
+        var holds = new Dictionary<(string Permission, Guid Unit), bool>();
+
+        async Task<bool> HoldsAsync(string permission, Guid unitId)
+        {
+            if (!holds.TryGetValue((permission, unitId), out var held))
+            {
+                try
+                {
+                    await access.DemandAsync(permission, unitId, cancellationToken).ConfigureAwait(false);
+                    held = true;
+                }
+                catch (AccessDeniedException)
+                {
+                    held = false;
+                }
+
+                holds[(permission, unitId)] = held;
+            }
+
+            return held;
+        }
+
+        foreach (var indent in await data.ListIndentsAsync(null, DutyIndentStatuses.Approved, null, cancellationToken).ConfigureAwait(false))
+        {
+            if (!await HoldsAsync(PermissionCatalog.DutyIssue, indent.UnitId).ConfigureAwait(false))
+            {
+                continue;
+            }
+
+            var open = (await data.GetIndentLinesAsync(indent.Id, cancellationToken).ConfigureAwait(false)).Count(l => l.StatusCode == DutyIndentLineStatuses.Open);
+            var waiting = (await data.ListIssueLinesAsync(null, [DutyIssueStatuses.Prepared, DutyIssueStatuses.Verified], indent.Id, cancellationToken).ConfigureAwait(false)).Count;
+            if (open > waiting)
+            {
+                rows.Add(new DutyTaskRow(indent.Id, "dmd_duty_indent", indent.IndentNumber, DutyTaskActions.PrepareIssue, indent.UnitId, indent.SubmittedAt ?? indent.CreatedAt, indent.DutyReference));
+            }
+        }
+
+        foreach (var line in await data.ListIssueLinesAsync(null, [DutyIssueStatuses.Prepared, DutyIssueStatuses.ReturnPrepared], null, cancellationToken).ConfigureAwait(false))
+        {
+            // A controlled item's return that the Kote JCO has already verified waits for the second person's approval (an approval task), not for the JCO.
+            if (line.StatusCode == DutyIssueStatuses.ReturnPrepared && line.ReturnVerifiedAt is not null)
+            {
+                continue;
+            }
+
+            if (await HoldsAsync(PermissionCatalog.DutyVerify, line.UnitId).ConfigureAwait(false))
+            {
+                var action = line.StatusCode == DutyIssueStatuses.Prepared ? DutyTaskActions.VerifyIssue : DutyTaskActions.VerifyReturn;
+                rows.Add(new DutyTaskRow(line.Id, "dmd_duty_issue_line", line.IndentNumber, action, line.UnitId, line.ReturnedAt ?? line.PreparedAt, $"{line.PersonName} - {line.SerialNumber ?? line.ItemName}"));
+            }
+        }
+
+        // W2 step 7: every duty day that had items issued must be closed by the Kote JCO (each line returned, or kept out with a reason).
+        var issued = await data.ListIssueLinesAsync(null, null, null, cancellationToken).ConfigureAwait(false);
+        var today = await administration.GetLocalTodayAsync(clock, cancellationToken).ConfigureAwait(false);
+        var days = new SortedSet<(Guid Unit, DateOnly Date)>();
+        foreach (var line in issued.Where(l => l.IssuedAt is not null))
+        {
+            var date = await administration.ToLocalDateAsync(line.IssuedAt!.Value, cancellationToken).ConfigureAwait(false);
+            if (date <= today)
+            {
+                days.Add((line.UnitId, date));
+            }
+        }
+
+        foreach (var (unit, date) in days)
+        {
+            if (await HoldsAsync(PermissionCatalog.DutyVerify, unit).ConfigureAwait(false)
+                && await data.FindDayCloseAsync(unit, date, cancellationToken).ConfigureAwait(false) is null)
+            {
+                rows.Add(new DutyTaskRow(unit, "dmd_duty_day_close", date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), DutyTaskActions.CloseDay, unit,
+                    date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc), null));
+            }
+        }
+
+        return rows;
+    }
+
     public async Task<IReadOnlyList<SoldierListItem>> SoldiersAsync(Guid unitId, string? search, int take, CancellationToken cancellationToken)
     {
         await RequireAnyAsync(unitId, cancellationToken).ConfigureAwait(false);
@@ -59,6 +144,14 @@ public sealed class DutyQueries(
         await RequireAnyAsync(unitId, cancellationToken).ConfigureAwait(false);
         return (await data.ListAvailableSerialsAsync(unitId, itemTypeId, cancellationToken).ConfigureAwait(false),
             await data.ListAvailableLotsAsync(unitId, itemTypeId, cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>Finds a weapon by the Asset ID on its barcode, within the same scope as the availability list (this unit and its ancestors' stores).</summary>
+    public async Task<DutyScannedWeapon?> ScannedWeaponAsync(Guid unitId, string assetId, CancellationToken cancellationToken)
+    {
+        await RequireAnyAsync(unitId, cancellationToken).ConfigureAwait(false);
+        var id = assetId?.Trim();
+        return string.IsNullOrEmpty(id) || id.Length > 64 ? null : await data.FindScannedWeaponAsync(unitId, id, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<DutyHandoverView>> HandoversAsync(Guid unitId, CancellationToken cancellationToken)

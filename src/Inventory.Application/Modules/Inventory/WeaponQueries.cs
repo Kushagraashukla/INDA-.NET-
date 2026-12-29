@@ -22,31 +22,17 @@ public sealed class WeaponQueries(IWeaponData data, IAccessControl access, Asset
     /// The Code 128 barcode of a weapon's Asset ID, shown on its record. Same read scope as the record. A valid legacy item that still has no Asset ID is repaired
     /// through the shared identity service (never a second identity), so the record always shows a barcode.
     /// </summary>
-    public async Task<Code128Barcode> GetBarcodeAsync(Guid serializedItemId, CancellationToken cancellationToken)
+    public async Task<Code128Barcode> GetBarcodeAsync(Guid serializedItemId, Guid? viewingUnitId, CancellationToken cancellationToken)
     {
-        if (await data.ScopeUnitAsync(serializedItemId, cancellationToken).ConfigureAwait(false) is { } unitId)
-        {
-            await access.DemandAsync(PermissionCatalog.StockView, unitId, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            await access.DemandInstallationWideAsync(PermissionCatalog.CatalogueManage, cancellationToken).ConfigureAwait(false);
-        }
+        await DemandReadAsync(serializedItemId, viewingUnitId, cancellationToken).ConfigureAwait(false);
 
         return (await identity.EnsureAssetIdentityAsync(serializedItemId, cancellationToken).ConfigureAwait(false)).Barcode;
     }
 
-    public async Task<WeaponRecord> GetAsync(Guid serializedItemId, CancellationToken cancellationToken)
+    public async Task<WeaponRecord> GetAsync(Guid serializedItemId, Guid? viewingUnitId, CancellationToken cancellationToken)
     {
         var record = Guard.Found(await data.GetAsync(serializedItemId, cancellationToken).ConfigureAwait(false), "Weapon", serializedItemId);
-        if (await data.ScopeUnitAsync(serializedItemId, cancellationToken).ConfigureAwait(false) is { } unitId)
-        {
-            await access.DemandAsync(PermissionCatalog.StockView, unitId, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            await access.DemandInstallationWideAsync(PermissionCatalog.CatalogueManage, cancellationToken).ConfigureAwait(false);
-        }
+        await DemandReadAsync(serializedItemId, viewingUnitId, cancellationToken).ConfigureAwait(false);
 
         IReadOnlyList<WeaponAuditEntry>? audit = null;
         try
@@ -60,5 +46,31 @@ public sealed class WeaponQueries(IWeaponData data, IAccessControl access, Asset
         }
 
         return record with { HolderPeriods = WeaponHistory.HolderPeriods(record.Movements), Audit = audit, HistoryLimitation = WeaponHistory.Limitation };
+    }
+
+    /// <summary>
+    /// Read access to one item: stock view on the owning unit, or - for a user working in a unit whose store the item sits in or whose parent unit's store holds it
+    /// (a company and its battalion) - stock view on that working unit. Nothing else widens.
+    /// </summary>
+    private async Task DemandReadAsync(Guid serializedItemId, Guid? viewingUnitId, CancellationToken cancellationToken)
+    {
+        if (await data.ScopeUnitAsync(serializedItemId, cancellationToken).ConfigureAwait(false) is not { } unitId)
+        {
+            await access.DemandInstallationWideAsync(PermissionCatalog.CatalogueManage, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        try
+        {
+            await access.DemandAsync(PermissionCatalog.StockView, unitId, cancellationToken).ConfigureAwait(false);
+        }
+        catch (AccessDeniedException) when (viewingUnitId is { } viewing)
+        {
+            await access.DemandAsync(PermissionCatalog.StockView, viewing, cancellationToken).ConfigureAwait(false);
+            if (!await data.HeldWithinScopeOfAsync(serializedItemId, viewing, cancellationToken).ConfigureAwait(false))
+            {
+                throw;
+            }
+        }
     }
 }

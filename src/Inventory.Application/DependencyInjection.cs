@@ -40,6 +40,7 @@ public static class DependencyInjection
         services.AddScoped<CatalogueService>();
         services.AddScoped<StockPositionQueries>();
         services.AddScoped<WeaponQueries>();
+        services.AddScoped<WeaponLabels>();
         services.AddScoped<ReceiptService>();
         services.AddScoped<WeaponRegistrationService>();
         services.AddScoped<WeaponRegistrationQueries>();
@@ -57,6 +58,7 @@ public static class DependencyInjection
         services.AddScoped<AccountingPeriodService>();
         services.AddScoped<AssignmentService>();
         services.AddScoped<MaintenanceService>();
+        services.AddScoped<FaultyItemService>();
         services.AddScoped<SopStarterService>();
         services.AddScoped<ReconciliationService>();
         services.AddScoped<ReportService>();
@@ -77,6 +79,12 @@ public static class DependencyInjection
         services.AddScoped<RepairLegLookup>();
         services.AddScoped<IDocumentEventHandler, RepairLegReversalHandler>();
         services.AddScoped<TrainingService>();
+        services.AddScoped<Modules.Inspections.VerificationAuthorityResolver>();
+        services.AddScoped<Modules.Inspections.VerificationService>();
+        services.AddScoped<Modules.Inspections.VerificationQueries>();
+        services.AddScoped<Modules.Inspections.VerificationSeeder>();
+        services.AddScoped<Modules.Ammunition.AmmunitionService>();
+        services.AddScoped<Modules.Ammunition.AmmunitionQueries>();
         services.AddScoped<WorkflowQueries>();
 
         // Events up the module stack: approval outcomes and document postings (ADR-02).
@@ -106,7 +114,13 @@ public static class DependencyInjection
         services.AddScoped<DutyService>();
         services.AddScoped<DutyQueries>();
         services.AddScoped<ReturnRequestService>();
-        services.AddScoped<IReturnAccessGate, PendingApprovalReturnAccessGate>();
+        services.AddScoped<IReturnAccessGate, PermissionReturnAccessGate>();
+        services.AddScoped<IDocumentEventHandler, ReturnRequestDocumentHandler>();
+        services.AddScoped<ReturnQueries>();
+        services.AddScoped<TransferService>();
+        services.AddScoped<ITransferAccessGate, PermissionTransferAccessGate>();
+        services.AddScoped<TransferQueries>();
+        services.AddScoped<FaultyItemQueries>();
         services.AddScoped<RepairFlowService>();
         services.AddScoped<IRepairAccessGate, PendingApprovalRepairAccessGate>();
         services.AddScoped<RepairDispatchService>();

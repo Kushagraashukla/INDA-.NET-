@@ -11,6 +11,9 @@ public enum PageKey
     Receive,
     Issue,
     Return,
+    ReturnDesk,
+    TransferDesk,
+    FaultyDesk,
     Replace,
     Transactions,
     DocumentDetail,
@@ -24,6 +27,7 @@ public enum PageKey
     RecordReviewAction,
     OrderBoard,
     RecordObservation,
+    Observations,
     CloseDocument,
     AppointmentRoles,
     SopStarter,
@@ -52,6 +56,7 @@ public enum PageKey
     HavPortal,
     IssueDesk,
     AmmunitionPortal,
+    AmmunitionAccounts,
     DutyIndents,
     DutyDesk,
     DutyVerification,
@@ -70,6 +75,16 @@ public enum PageKey
     ReceiptNew,
     ReceiptBoard,
     ReceiptVoucher,
+    Verification,
+    InspectionRequests,
+    CoordOverview,
+    CoordGenerate,
+    CoordHistory,
+    CoordAwaiting,
+    CoordInProgress,
+    CoordReview,
+    CoordReturned,
+    CoordExceptions,
     WeaponRegistrations,
     RegisterWeapons,
     ScanWeapon,
@@ -78,7 +93,11 @@ public enum PageKey
 /// <summary>One entry of the left navigation. Visible when the account has any of <see cref="RequiresAny"/> (or always when empty).</summary>
 public sealed record NavItem(PageKey Key, string LabelKey, string Glyph, params Capability[] RequiresAny)
 {
+    /// <summary>An extra condition on the account (for example "only the dedicated coordinator profile").</summary>
+    public Func<UserSession, bool>? When { get; init; }
+
     public bool IsAvailable(UserSession session) =>
+        (When?.Invoke(session) ?? true) &&
         // Appointment handover is not part of the company havildar's work (it appears for him only because he can view stock).
         !(Key == PageKey.Handovers && session.IsCompanyHavildar) && (RequiresAny.Length == 0 || RequiresAny.Any(session.Can));
 }
@@ -94,7 +113,21 @@ public static class NavigationCatalog
     [
         new("Nav.Group.Workspace", Glyphs.Home,
         [
-            new(PageKey.Workspace, "Nav.Workspace", Glyphs.Home),
+            new(PageKey.Workspace, "Nav.Workspace", Glyphs.Home) { When = s => !s.IsCoordinatorPortal },
+        ]),
+        new("Nav.Group.CoordMain", Glyphs.Home,
+        [
+            new(PageKey.CoordOverview, "Nav.Coord.Overview", Glyphs.Home, Capability.VerificationCoordinate) { When = s => s.IsCoordinatorPortal },
+            new(PageKey.CoordGenerate, "Nav.Coord.Generate", Glyphs.Calendar, Capability.VerificationCoordinate) { When = s => s.IsCoordinatorPortal },
+            new(PageKey.CoordHistory, "Nav.Coord.History", Glyphs.History, Capability.VerificationCoordinate) { When = s => s.IsCoordinatorPortal },
+        ]),
+        new("Nav.Group.CoordStages", Glyphs.Checklist,
+        [
+            new(PageKey.CoordAwaiting, "Nav.Coord.Awaiting", Glyphs.Contact, Capability.VerificationCoordinate) { When = s => s.IsCoordinatorPortal },
+            new(PageKey.CoordInProgress, "Nav.Coord.InProgress", Glyphs.Checklist, Capability.VerificationCoordinate) { When = s => s.IsCoordinatorPortal },
+            new(PageKey.CoordReview, "Nav.Coord.Review", Glyphs.Approve, Capability.VerificationCoordinate) { When = s => s.IsCoordinatorPortal },
+            new(PageKey.CoordReturned, "Nav.Coord.Returned", Glyphs.Return, Capability.VerificationCoordinate) { When = s => s.IsCoordinatorPortal },
+            new(PageKey.CoordExceptions, "Nav.Coord.Exceptions", Glyphs.Warning, Capability.VerificationCoordinate) { When = s => s.IsCoordinatorPortal },
         ]),
         new("Nav.Group.Demands", Glyphs.Checklist,
         [
@@ -102,6 +135,7 @@ public static class NavigationCatalog
             new(PageKey.HavPortal, "Nav.HavPortal", Glyphs.People, Capability.DemandRaise),
             new(PageKey.IssueDesk, "Nav.IssueDesk", Glyphs.Checklist, Capability.IssueDesk, Capability.HandoverWitness),
             new(PageKey.AmmunitionPortal, "Nav.AmmunitionPortal", Glyphs.Package, Capability.AmmunitionAccount),
+            new(PageKey.AmmunitionAccounts, "Nav.AmmunitionAccounts", Glyphs.Ammunition, Capability.AmmunitionAny),
             new(PageKey.DutyIndents, "Nav.DutyIndents", Glyphs.Calendar, Capability.DutyRaise),
             new(PageKey.DutyDesk, "Nav.DutyDesk", Glyphs.Issue, Capability.DutyIssue, Capability.MaintenanceRecord),
             new(PageKey.DutyVerification, "Nav.DutyVerification", Glyphs.Approve, Capability.DutyVerify),
@@ -122,6 +156,9 @@ public static class NavigationCatalog
             new(PageKey.Receive, "Nav.Receive", Glyphs.Receive, Capability.RecordStock),
             new(PageKey.Issue, "Nav.Issue", Glyphs.Issue, Capability.RecordStock),
             new(PageKey.Return, "Nav.Return", Glyphs.Return, Capability.RecordStock),
+            new(PageKey.ReturnDesk, "Nav.ReturnDesk", Glyphs.Return, Capability.ReturnRaise, Capability.ReturnReceive, Capability.ReturnVerify, Capability.ReturnAcknowledge, Capability.ReturnAccount, Capability.MaintenanceRecord),
+            new(PageKey.TransferDesk, "Nav.TransferDesk", Glyphs.Transfer, Capability.TransferRaise, Capability.TransferApprove, Capability.TransferPrepare, Capability.TransferVerify, Capability.TransferReceive, Capability.TransferAccount),
+            new(PageKey.FaultyDesk, "Nav.FaultyDesk", Glyphs.Repair, Capability.RepairTakeIn, Capability.RepairReview, Capability.RepairDemand, Capability.RepairApprove, Capability.MaintenanceCertify, Capability.MaintenanceRecord),
             new(PageKey.Replace, "Nav.Replace", Glyphs.Replace, Capability.RecordStock),
             new(PageKey.Transactions, "Nav.Transactions", Glyphs.Document, Stock),
             new(PageKey.Catalogue, "Nav.Catalogue", Glyphs.Library),
@@ -135,19 +172,29 @@ public static class NavigationCatalog
         new("Nav.Group.Maintenance", Glyphs.Repair,
         [
             new(PageKey.Maintenance, "Nav.Maintenance", Glyphs.Repair, Capability.MaintenanceView),
-            new(PageKey.ReportDefect, "Nav.ReportDefect", Glyphs.Warning, Capability.MaintenanceView),
+            new(PageKey.ReportDefect, "Nav.ReportDefect", Glyphs.Warning, Capability.MaintenanceView, Capability.DefectReport),
             new(PageKey.ReportLoss, "Nav.ReportLoss", Glyphs.Warning, Capability.ReconciliationRecord),
             new(PageKey.Firings, "Nav.Firings", Glyphs.Checklist, Capability.TrainingRecord),
             new(PageKey.StartFiring, "Nav.StartFiring", Glyphs.Checklist, Capability.TrainingRecord),
             new(PageKey.PrivateArms, "Nav.PrivateArms", Glyphs.Package, Capability.PrivateArmsRecord),
             new(PageKey.Handovers, "Nav.Handovers", Glyphs.Contact, Capability.ReconciliationView),
             new(PageKey.RecordReviewAction, "Nav.RecordReviewAction", Glyphs.Checklist, Capability.ReconciliationRecord),
+            new(PageKey.Observations, "Nav.Observations", Glyphs.Checklist, Capability.ReconciliationView, Capability.OwnCharge),
             new(PageKey.RecordObservation, "Nav.RecordObservation", Glyphs.Checklist, Capability.ReconciliationRecord),
             new(PageKey.OrderBoard, "Nav.OrderBoard", Glyphs.Checklist, Capability.BoardOrder),
             new(PageKey.CloseDocument, "Nav.CloseDocument", Glyphs.Report, Capability.ReconciliationRecord),
             new(PageKey.RegisterPrivateArm, "Nav.RegisterPrivateArm", Glyphs.Package, Capability.PrivateArmsRecord),
             new(PageKey.ProposeDocument, "Nav.ProposeDocument", Glyphs.Report, Capability.SettingsManage),
             new(PageKey.Inspections, "Nav.Inspections", Glyphs.Checklist, Capability.MaintenanceRecord, Capability.MaintenanceView, Capability.StockView),
+        ]),
+        new("Nav.Group.Verification", Glyphs.Checklist,
+        [
+            new(PageKey.Verification, "Nav.Verification", Glyphs.Checklist,
+                Capability.VerificationCoordinate, Capability.VerificationInspect, Capability.VerificationReview, Capability.VerificationSchedule, Capability.VerificationSpecial, Capability.VerificationView,
+                Capability.VerificationVerify, Capability.VerificationOwnActions, Capability.VerificationAuthority) { When = s => !s.IsCoordinatorPortal },
+            new(PageKey.InspectionRequests, "Nav.InspectionRequests", Glyphs.Document,
+                Capability.VerificationInspect, Capability.VerificationReview, Capability.VerificationVerify, Capability.VerificationOwnActions, Capability.VerificationView,
+                Capability.VerificationSchedule, Capability.VerificationSpecial) { When = s => !s.IsCoordinatorPortal },
         ]),
         new("Nav.Group.Approvals", Glyphs.Approve,
         [
@@ -187,6 +234,7 @@ public static class Glyphs
     public const string Receive = "";
     public const string Issue = "";
     public const string Return = "";
+    public const string Transfer = "\uE8AB";
     public const string Replace = "";
     public const string Document = "";
     public const string Library = "";
@@ -204,6 +252,7 @@ public static class Glyphs
     public const string Backup = "";
     public const string Lock = "";
     public const string Calendar = "";
+    public const string Ammunition = "\uE8EF";
 }
 
 /// <summary>
@@ -222,6 +271,12 @@ public sealed partial class Navigator(Func<PageKey, PageViewModel> createPage, U
 
     public async Task NavigateAsync(PageKey key, object? parameter = null, bool addToHistory = true)
     {
+        if (key == PageKey.Workspace && session.IsCoordinatorPortal)
+        {
+            // The coordinator's home is the coordinator overview (the general home has nothing for this profile).
+            key = PageKey.CoordOverview;
+        }
+
         var item = NavigationCatalog.Find(key);
         if (key == PageKey.MyCharge && item is not null && item.IsAvailable(session) && session.Profile?.PersonId is { } self)
         {

@@ -22,6 +22,16 @@ public sealed record PositionRow(Guid ItemTypeId, string Item, string Code, stri
     public string WithPeopleText => WithPeople?.ToString(Localization.Loc.Instance.Culture) ?? "—";
 }
 
+/// <summary>What the bulk barcode printing covers.</summary>
+public enum LabelScope
+{
+    SelectedModel,
+    Category,
+    Everything,
+}
+
+public sealed record LabelScopeOption(LabelScope Scope, string Label);
+
 /// <summary>One holding with its separate facets: owner, store (location), presence, custodian, assignee.</summary>
 public sealed record HoldingRow(
     string Identity,
@@ -72,6 +82,27 @@ public sealed partial class StockPositionViewModel(PageContext context) : PageVi
 
     [ObservableProperty]
     public partial string Totals { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool ShowPrint { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCategoryScope))]
+    public partial LabelScopeOption? SelectedScope { get; set; }
+
+    [ObservableProperty]
+    public partial CategoryListItem? SelectedCategory { get; set; }
+
+    public bool IsCategoryScope => SelectedScope?.Scope == LabelScope.Category;
+
+    public IReadOnlyList<LabelScopeOption> LabelScopes { get; } =
+    [
+        new(LabelScope.SelectedModel, Localization.Loc.Instance["Stock.Print.Scope.Model"]),
+        new(LabelScope.Category, Localization.Loc.Instance["Stock.Print.Scope.Category"]),
+        new(LabelScope.Everything, Localization.Loc.Instance["Stock.Print.Scope.All"]),
+    ];
+
+    public IReadOnlyList<CategoryListItem> LabelCategories => Reference.Categories.Where(c => c.IsActive).OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
 
     public bool IsByStore => View == StockLens.ByStore;
 
@@ -173,6 +204,94 @@ public sealed partial class StockPositionViewModel(PageContext context) : PageVi
 
     [RelayCommand]
     private Task OpenWeaponAsync(HoldingRow? row) => row?.WeaponId is { } id ? NavigateAsync(PageKey.Weapon, id) : Task.CompletedTask;
+
+    [RelayCommand]
+    private void TogglePrint()
+    {
+        SelectedScope ??= LabelScopes[0];
+        ShowPrint = !ShowPrint;
+        ActionMessage = null;
+    }
+
+    /// <summary>Labels (barcode with all register details) for one item, from its row in the holdings list.</summary>
+    [RelayCommand]
+    private async Task PrintHoldingLabelAsync(HoldingRow? row, CancellationToken ct)
+    {
+        if (row?.WeaponId is not { } id || SelectedRow is not { } model)
+        {
+            return;
+        }
+
+        await PrintAsync(id, [model.ItemTypeId], null, ct);
+    }
+
+    [RelayCommand]
+    private async Task PrintLabelsAsync(CancellationToken ct)
+    {
+        switch (SelectedScope?.Scope)
+        {
+            case LabelScope.SelectedModel:
+                if (SelectedRow is not { } row || !string.Equals(row.Tracking, "SERIALIZED", StringComparison.OrdinalIgnoreCase))
+                {
+                    ActionMessage = UserMessage.Validation(L[SelectedRow is null ? "Stock.Print.NeedModel" : "Stock.Print.NotTracked"]);
+                    return;
+                }
+
+                await PrintAsync(null, [row.ItemTypeId], null, ct);
+                break;
+            case LabelScope.Category:
+                if (SelectedCategory is not { } category)
+                {
+                    ActionMessage = UserMessage.Validation(L["Stock.Print.NeedCategory"]);
+                    return;
+                }
+
+                var ids = CategoryAndChildren(category.Id);
+                var types = Reference.ItemTypes.Where(t => t.IsActive && ids.Contains(t.CategoryId) && string.Equals(t.TrackingModeCode, "SERIALIZED", StringComparison.OrdinalIgnoreCase))
+                    .Select(t => t.Id).Take(100).ToList();
+                if (types.Count == 0)
+                {
+                    ActionMessage = UserMessage.Validation(L["Stock.Print.NoneInCategory"]);
+                    return;
+                }
+
+                await PrintAsync(null, types, category.Id, ct);
+                break;
+            case LabelScope.Everything:
+                await PrintAsync(null, [], null, ct);
+                break;
+        }
+    }
+
+    private HashSet<Guid> CategoryAndChildren(Guid root)
+    {
+        var found = new HashSet<Guid> { root };
+        for (var added = true; added;)
+        {
+            added = false;
+            foreach (var c in Reference.Categories.Where(c => c.ParentCategoryId is { } p && found.Contains(p) && !found.Contains(c.Id)))
+            {
+                found.Add(c.Id);
+                added = true;
+            }
+        }
+
+        return found;
+    }
+
+    private async Task PrintAsync(Guid? weaponId, IReadOnlyCollection<Guid> itemTypeIds, Guid? categoryId, CancellationToken ct)
+    {
+        DownloadedFile? file = null;
+        if (await RunActionAsync(async () => file = await Api.WeaponLabelsAsync(UnitId, weaponId, itemTypeIds, categoryId, ct)) && file is not null)
+        {
+            var path = await Dialogs.SaveFileAsync($"BarcodeLabels_{DateTime.Now:yyyyMMdd_HHmm}.html", file.Content);
+            if (path is not null)
+            {
+                Announce(UserMessage.Success(L["Stock.Print.Saved"], path));
+                Dialogs.OpenFile(path);
+            }
+        }
+    }
 
     [RelayCommand]
     private Task ReceiveAsync() => NavigateAsync(PageKey.Receive);

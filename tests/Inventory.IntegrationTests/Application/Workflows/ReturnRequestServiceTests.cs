@@ -41,6 +41,14 @@ public sealed class ReturnRequestServiceTests
         public Task DemandPresentAsync(Guid unitId, CancellationToken cancellationToken) => Task.CompletedTask;
 
         public Task DemandReceiveAsync(Guid unitId, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task DemandConditionAsync(Guid unitId, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task DemandVerifyAsync(Guid unitId, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task DemandAcknowledgeAsync(Guid unitId, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task DemandAccountAsync(Guid unitId, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class FixedNumbers(string number) : Inventory.Application.Common.Abstractions.IRecordNumbers
@@ -126,11 +134,13 @@ public sealed class ReturnRequestServiceTests
     // ---------- access ----------
 
     [Fact]
-    public async Task By_default_nobody_can_use_the_service_not_even_the_administrator()
+    public async Task Without_a_ret_permission_the_registered_gate_refuses_everything()
     {
         using var world = await CreateAsync();
         var issue = await world.IssueAsync(world.Person, world.W.Helmets(4));
         var line = await world.LineOfAsync(issue);
+        // A user who may create documents but holds no ret.* and no stock-view permission.
+        world.W.Host.CurrentUser.UserId = await world.W.Host.CreateUserWithGrantAsync("no.ret", world.W.Core.Battalion.Id, true, [Inventory.Application.Common.Security.PermissionCatalog.DocumentCreate]);
 
         await Assert.ThrowsAsync<AccessDeniedException>(() => world.W.Host.RunAsync<ReturnRequestService, ReturnRequestCreated>(s =>
             s.CreateAsync(new CreateReturnRequest(world.Unit, world.Person, world.Reason, null, null, [new NewReturnLine(line)]), Ct)));

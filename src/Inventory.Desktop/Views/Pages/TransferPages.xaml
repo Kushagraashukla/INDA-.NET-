@@ -1,0 +1,220 @@
+<!-- W6 transfer (inter-unit, to company, temporary custody): one desk for the six steps (raise, approve, voucher and verify, carrier signs, consignee acknowledges, account entry). -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:l="clr-namespace:Inventory.Desktop.Localization"
+                    xmlns:c="clr-namespace:Inventory.Desktop.Views.Components"
+                    xmlns:p="clr-namespace:Inventory.Desktop.ViewModels.Pages">
+
+  <DataTemplate DataType="{x:Type p:TransferDeskViewModel}">
+    <c:StatePanel State="{Binding State}" Error="{Binding LoadError}" RetryCommand="{Binding RefreshCommand}"
+                  EmptyTitle="{l:T TransferDesk.Empty.Title}" EmptyText="{l:T TransferDesk.Empty.Text}" EmptyGlyph="&#xE8AB;">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+          <c:MessageBar Message="{Binding ActionMessage}" />
+
+          <!-- ===== the transfers ===== -->
+          <TextBlock Text="{l:T TransferDesk.Section.Requests}" Style="{StaticResource Text.Overline}" Margin="0,0,0,8" />
+          <Border Style="{StaticResource Panel.Flush}" Margin="0,0,0,12">
+            <DataGrid ItemsSource="{Binding Requests}" SelectedItem="{Binding SelectedRequest}" MaxHeight="260" AutomationProperties.Name="{l:T TransferDesk.Section.Requests}">
+              <DataGrid.Columns>
+                <DataGridTemplateColumn Header="{l:T ReturnDesk.Col.Tick}" Width="70">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate DataType="{x:Type p:TransferRow}">
+                      <CheckBox IsChecked="{Binding Marked, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" AutomationProperties.Name="{l:T ReturnDesk.Col.Tick}" />
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Number}" Width="*" />
+                <DataGridTextColumn Header="{l:T TransferDesk.Col.Route}" Binding="{Binding Route}" Width="3*" />
+                <DataGridTextColumn Header="{l:T Column.Status}" Binding="{Binding Status}" Width="*" />
+                <DataGridTextColumn Header="{l:T TransferDesk.Col.Kind}" Binding="{Binding Kind}" Width="*" />
+                <DataGridTextColumn Header="{l:T TransferDesk.Col.Flags}" Binding="{Binding Flags}" Width="1.6*" />
+                <DataGridTextColumn Header="{l:T TransferDesk.Col.Lines}" Binding="{Binding Lines}" Width="*" />
+                <DataGridTextColumn Header="{l:T TransferDesk.Col.Raised}" Binding="{Binding RequestedText}" Width="*" />
+              </DataGrid.Columns>
+            </DataGrid>
+          </Border>
+          <WrapPanel Margin="0,0,0,12" Visibility="{Binding HasBulk, Converter={StaticResource BoolToVisible}}">
+            <Button Style="{StaticResource Button.Primary}" Content="{l:T TransferDesk.Bulk.Approve}" Command="{Binding BulkApproveCommand}" Margin="0,0,8,8" Visibility="{Binding ShowBulkApprove, Converter={StaticResource BoolToVisible}}" />
+            <Button Style="{StaticResource Button.Primary}" Content="{l:T TransferDesk.Bulk.Verify}" Command="{Binding BulkVerifyCommand}" Margin="0,0,8,8" Visibility="{Binding ShowBulkVerify, Converter={StaticResource BoolToVisible}}" />
+            <Button Style="{StaticResource Button.Primary}" Content="{l:T TransferDesk.Bulk.Carrier}" Command="{Binding BulkCarrierCommand}" Margin="0,0,8,8" Visibility="{Binding ShowBulkCarrier, Converter={StaticResource BoolToVisible}}" />
+            <Button Style="{StaticResource Button.Primary}" Content="{l:T TransferDesk.Bulk.Receive}" Command="{Binding BulkReceiveCommand}" Margin="0,0,8,8" Visibility="{Binding ShowBulkReceive, Converter={StaticResource BoolToVisible}}" />
+            <Button Style="{StaticResource Button.Primary}" Content="{l:T TransferDesk.Bulk.Account}" Command="{Binding BulkAccountCommand}" Margin="0,0,8,8" Visibility="{Binding ShowBulkAccount, Converter={StaticResource BoolToVisible}}" />
+          </WrapPanel>
+          <Button Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left" Content="{l:T TransferDesk.PrintPending}" Command="{Binding PrintPendingCommand}" Margin="0,0,0,12" />
+
+          <!-- ===== the selected transfer ===== -->
+          <Border Style="{StaticResource Panel}" Margin="0,0,0,16" Visibility="{Binding HasDetail, Converter={StaticResource BoolToVisible}}">
+            <StackPanel>
+              <TextBlock Text="{Binding DetailText}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,12" AutomationProperties.Name="{l:T TransferDesk.Section.Detail}" />
+              <Border Style="{StaticResource Panel.Flush}" Margin="0,0,0,12">
+                <DataGrid ItemsSource="{Binding Lines}" MaxHeight="200" AutomationProperties.Name="{l:T TransferDesk.Section.Lines}">
+                  <DataGrid.Columns>
+                    <DataGridTextColumn Header="{l:T Column.Item}" Binding="{Binding Item}" Width="3*" />
+                    <DataGridTextColumn Header="{l:T TransferDesk.Col.SerialOrLot}" Binding="{Binding Serial}" Width="2*" />
+                    <DataGridTextColumn Header="{l:T Column.Quantity}" Binding="{Binding Quantity}" Width="*" />
+                  </DataGrid.Columns>
+                </DataGrid>
+              </Border>
+
+              <TextBlock Text="{l:T TransferDesk.NoStep}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,0,0,8"
+                         Visibility="{Binding NoStepForYou, Converter={StaticResource BoolToVisible}}" />
+
+              <!-- step 2: CO -->
+              <StackPanel Margin="0,0,0,12" Visibility="{Binding ShowDecide, Converter={StaticResource BoolToVisible}}">
+                <TextBlock Text="{l:T TransferDesk.Step.Decide}" Style="{StaticResource Text.Overline}" Margin="0,0,0,6" />
+                <TextBlock Text="{l:T TransferDesk.Step.Decide.Hint}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <WrapPanel>
+                  <Button Style="{StaticResource Button.Primary}" Content="{l:T TransferDesk.Approve}" Command="{Binding ApproveCommand}" Margin="0,0,8,8" />
+                  <Button Style="{StaticResource Button.Secondary}" Content="{l:T TransferDesk.Reject}" Command="{Binding RejectCommand}" Margin="0,0,8,8" />
+                </WrapPanel>
+              </StackPanel>
+
+              <!-- step 3: Kote NCO prepares the voucher by serial -->
+              <StackPanel Margin="0,0,0,12" Visibility="{Binding ShowPrepare, Converter={StaticResource BoolToVisible}}">
+                <TextBlock Text="{l:T TransferDesk.Step.Prepare}" Style="{StaticResource Text.Overline}" Margin="0,0,0,6" />
+                <TextBlock Text="{l:T TransferDesk.Step.Prepare.Hint}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <ItemsControl ItemsSource="{Binding PrepareLines}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type p:PrepareLine}">
+                      <c:FormField Label="{Binding Item}" IsRequired="{Binding NeedsChoice}" Margin="0,0,0,8" Width="420" HorizontalAlignment="Left">
+                        <Grid>
+                          <ComboBox ItemsSource="{Binding Available}" SelectedItem="{Binding Chosen}" Visibility="{Binding NeedsChoice, Converter={StaticResource BoolToVisible}}"
+                                    AutomationProperties.Name="{l:T TransferDesk.Field.SerialOrLot}">
+                            <ComboBox.ItemTemplate>
+                              <DataTemplate>
+                                <TextBlock>
+                                  <Run Text="{Binding SerialNumber, Mode=OneWay}" /><Run Text="{Binding LotNumber, Mode=OneWay}" />
+                                </TextBlock>
+                              </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                          </ComboBox>
+                          <TextBlock Text="{l:T TransferDesk.NoSerialNeeded}" Style="{StaticResource Text.Caption}" Visibility="{Binding NeedsChoice, Converter={StaticResource BoolToCollapsed}}" />
+                        </Grid>
+                      </c:FormField>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="{l:T TransferDesk.Prepare}" Command="{Binding PrepareCommand}" />
+              </StackPanel>
+
+              <!-- step 3b: Kote JCO verifies -->
+              <StackPanel Margin="0,0,0,12" Visibility="{Binding ShowVerify, Converter={StaticResource BoolToVisible}}">
+                <TextBlock Text="{l:T TransferDesk.Step.Verify}" Style="{StaticResource Text.Overline}" Margin="0,0,0,6" />
+                <TextBlock Text="{l:T TransferDesk.Step.Verify.Hint}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="{l:T TransferDesk.Verify}" Command="{Binding VerifyCommand}" />
+              </StackPanel>
+
+              <!-- step 4: the carrier takes custody and signs -->
+              <StackPanel Margin="0,0,0,12" Visibility="{Binding ShowCarrier, Converter={StaticResource BoolToVisible}}">
+                <TextBlock Text="{l:T TransferDesk.Step.Carrier}" Style="{StaticResource Text.Overline}" Margin="0,0,0,6" />
+                <TextBlock Text="{l:T TransferDesk.Step.Carrier.Hint}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <c:FormField Label="{l:T TransferDesk.Field.CarrierReference}" Margin="0,0,0,8" Width="320" HorizontalAlignment="Left">
+                  <TextBox Text="{Binding CarrierReference, UpdateSourceTrigger=PropertyChanged}" MaxLength="120" AutomationProperties.Name="{l:T TransferDesk.Field.CarrierReference}" />
+                </c:FormField>
+                <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="{l:T TransferDesk.CarrierSign}" Command="{Binding CarrierSignCommand}" />
+              </StackPanel>
+
+              <!-- step 5: consignee acknowledgement, or the way out -->
+              <StackPanel Margin="0,0,0,12" Visibility="{Binding ShowReceive, Converter={StaticResource BoolToVisible}}">
+                <TextBlock Text="{l:T TransferDesk.Step.Receive}" Style="{StaticResource Text.Overline}" Margin="0,0,0,6" />
+                <TextBlock Text="{l:T TransferDesk.Step.Receive.Hint}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <c:FormField Label="{l:T TransferDesk.Field.Consignee}" IsRequired="True" Margin="0,0,0,8" Width="320" HorizontalAlignment="Left">
+                  <TextBox Text="{Binding ConsigneeName, UpdateSourceTrigger=PropertyChanged}" MaxLength="120" AutomationProperties.Name="{l:T TransferDesk.Field.Consignee}" />
+                </c:FormField>
+                <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="{l:T TransferDesk.Receive}" Command="{Binding ReceiveCommand}" />
+              </StackPanel>
+
+              <!-- step 6: Quartermaster's account entry -->
+              <StackPanel Margin="0,0,0,12" Visibility="{Binding ShowAccount, Converter={StaticResource BoolToVisible}}">
+                <TextBlock Text="{l:T TransferDesk.Step.Account}" Style="{StaticResource Text.Overline}" Margin="0,0,0,6" />
+                <TextBlock Text="{l:T TransferDesk.Step.Account.Hint}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="{l:T TransferDesk.Account}" Command="{Binding AccountCommand}" />
+              </StackPanel>
+
+              <!-- one reason box serves every step that needs a reason -->
+              <StackPanel Margin="0,0,0,12" Visibility="{Binding HasReasonStep, Converter={StaticResource BoolToVisible}}">
+                <TextBlock Text="{l:T TransferDesk.Step.Exceptions}" Style="{StaticResource Text.Overline}" Margin="0,0,0,6" />
+                <TextBlock Text="{l:T TransferDesk.Step.Exceptions.Hint}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <c:FormField Label="{l:T TransferDesk.Field.Reason}" IsRequired="True" Margin="0,0,0,8">
+                  <ComboBox IsEditable="True" ItemsSource="{Binding ReasonChoices}" Text="{Binding Reason, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{l:T TransferDesk.Field.Reason}" />
+                </c:FormField>
+                <WrapPanel>
+                  <Button Style="{StaticResource Button.Secondary}" Content="{l:T TransferDesk.Cancel}" Command="{Binding CancelRequestCommand}" Margin="0,0,8,8"
+                          Visibility="{Binding ShowCancel, Converter={StaticResource BoolToVisible}}" />
+                  <Button Style="{StaticResource Button.Secondary}" Content="{l:T TransferDesk.ReturnToKote}" Command="{Binding ReturnToKoteCommand}" Margin="0,0,8,8"
+                          Visibility="{Binding ShowReturnToKote, Converter={StaticResource BoolToVisible}}" />
+                  <Button Style="{StaticResource Button.Secondary}" Content="{l:T TransferDesk.ReportLost}" Command="{Binding ReportLostCommand}" Margin="0,0,8,8"
+                          Visibility="{Binding ShowLost, Converter={StaticResource BoolToVisible}}" />
+                </WrapPanel>
+              </StackPanel>
+
+              <TextBlock Text="{Binding Problem}" Foreground="{DynamicResource Brush.Danger}" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+              <WrapPanel Margin="0,4,0,0">
+                <Button Style="{StaticResource Button.Secondary}" Content="{l:T TransferDesk.PrintVoucher}" Command="{Binding PrintVoucherCommand}" Margin="0,0,8,8"
+                        Visibility="{Binding CanPrintVoucher, Converter={StaticResource BoolToVisible}}" />
+                <Button Style="{StaticResource Button.Secondary}" Content="{l:T TransferDesk.PrintRecord}" Command="{Binding PrintRecordCommand}" Margin="0,0,8,8"
+                        Visibility="{Binding CanPrintRecord, Converter={StaticResource BoolToVisible}}" />
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- ===== step 1: raise (Quartermaster) ===== -->
+          <Border Style="{StaticResource Panel}" Margin="0,0,0,16" Visibility="{Binding CanRaise, Converter={StaticResource BoolToVisible}}">
+            <StackPanel>
+              <TextBlock Text="{l:T TransferDesk.Section.Raise}" Style="{StaticResource Text.Overline}" Margin="0,0,0,4" />
+              <TextBlock Text="{l:T TransferDesk.Section.Raise.Hint}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,10" />
+              <WrapPanel>
+                <c:FormField Label="{l:T TransferDesk.Field.From}" IsRequired="True" Margin="0,0,12,8" Width="300">
+                  <ComboBox ItemsSource="{Binding FromStores}" SelectedItem="{Binding RaiseFrom}" DisplayMemberPath="Name" AutomationProperties.Name="{l:T TransferDesk.Field.From}" />
+                </c:FormField>
+                <c:FormField Label="{l:T TransferDesk.Field.To}" IsRequired="True" Margin="0,0,12,8" Width="300">
+                  <ComboBox ItemsSource="{Binding Destinations}" SelectedItem="{Binding RaiseTo}" DisplayMemberPath="Name" AutomationProperties.Name="{l:T TransferDesk.Field.To}" />
+                </c:FormField>
+                <c:FormField Label="{l:T TransferDesk.Field.Authority}" IsRequired="True" Margin="0,0,12,8" Width="300">
+                  <TextBox Text="{Binding RaiseAuthority, UpdateSourceTrigger=PropertyChanged}" MaxLength="120" AutomationProperties.Name="{l:T TransferDesk.Field.Authority}" />
+                </c:FormField>
+                <c:FormField Label="{l:T TransferDesk.Field.Carrier}" IsRequired="True" Margin="0,0,12,8" Width="300">
+                  <TextBox Text="{Binding RaiseCarrier, UpdateSourceTrigger=PropertyChanged}" MaxLength="120" AutomationProperties.Name="{l:T TransferDesk.Field.Carrier}" />
+                </c:FormField>
+              </WrapPanel>
+              <WrapPanel>
+                <CheckBox IsChecked="{Binding RaiseTemporary}" Content="{l:T TransferDesk.Field.Temporary}" Margin="0,8,16,8" VerticalAlignment="Center" />
+                <c:FormField Label="{l:T TransferDesk.Field.ReturnOn}" IsRequired="{Binding RaiseTemporary}" Margin="0,0,12,8" Width="220" Visibility="{Binding RaiseTemporary, Converter={StaticResource BoolToVisible}}">
+                  <DatePicker SelectedDate="{Binding RaiseReturnOn}" AutomationProperties.Name="{l:T TransferDesk.Field.ReturnOn}" />
+                </c:FormField>
+                <c:FormField Label="{l:T TransferDesk.Field.Remarks}" Margin="0,0,12,8" Width="360">
+                  <TextBox Text="{Binding RaiseRemarks, UpdateSourceTrigger=PropertyChanged}" MaxLength="300" AutomationProperties.Name="{l:T TransferDesk.Field.Remarks}" />
+                </c:FormField>
+              </WrapPanel>
+
+              <TextBlock Text="{l:T TransferDesk.Section.Items}" Style="{StaticResource Text.Overline}" Margin="0,4,0,6" />
+              <WrapPanel>
+                <c:FormField Label="{l:T TransferDesk.Field.Item}" IsRequired="True" Margin="0,0,12,8" Width="360">
+                  <ComboBox ItemsSource="{Binding ItemTypes}" SelectedItem="{Binding RaiseItem}" DisplayMemberPath="Nomenclature" AutomationProperties.Name="{l:T TransferDesk.Field.Item}" />
+                </c:FormField>
+                <c:FormField Label="{l:T Column.Quantity}" IsRequired="True" Margin="0,0,12,8" Width="120">
+                  <TextBox Text="{Binding RaiseQuantity, UpdateSourceTrigger=PropertyChanged}" MaxLength="6" AutomationProperties.Name="{l:T Column.Quantity}" />
+                </c:FormField>
+                <Button Style="{StaticResource Button.Secondary}" Content="{l:T TransferDesk.AddLine}" Command="{Binding AddLineCommand}" VerticalAlignment="Bottom" Margin="0,0,0,8" />
+              </WrapPanel>
+              <Border Style="{StaticResource Panel.Flush}" Margin="0,0,0,12">
+                <DataGrid ItemsSource="{Binding NewLines}" MaxHeight="180" AutomationProperties.Name="{l:T TransferDesk.Section.Items}">
+                  <DataGrid.Columns>
+                    <DataGridTextColumn Header="{l:T Column.Item}" Binding="{Binding Item}" Width="3*" />
+                    <DataGridTextColumn Header="{l:T Column.Quantity}" Binding="{Binding Quantity}" Width="*" />
+                  </DataGrid.Columns>
+                </DataGrid>
+              </Border>
+              <TextBlock Text="{l:T TransferDesk.NoDestinations}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,8"
+                         Visibility="{Binding HasNoDestinations, Converter={StaticResource BoolToVisible}}" />
+              <TextBlock Text="{Binding RaiseProblem}" Foreground="{DynamicResource Brush.Danger}" TextWrapping="Wrap" Margin="0,0,0,8" />
+              <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="{l:T TransferDesk.Raise}" Command="{Binding RaiseCommand}" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </c:StatePanel>
+  </DataTemplate>
+</ResourceDictionary>

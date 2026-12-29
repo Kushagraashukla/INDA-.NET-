@@ -37,6 +37,14 @@ public sealed class ReturnReceivingServiceTests
         public Task DemandPresentAsync(Guid unitId, CancellationToken cancellationToken) { Check(unitId); return Task.CompletedTask; }
 
         public Task DemandReceiveAsync(Guid unitId, CancellationToken cancellationToken) { Check(unitId); return Task.CompletedTask; }
+
+        public Task DemandConditionAsync(Guid unitId, CancellationToken cancellationToken) { Check(unitId); return Task.CompletedTask; }
+
+        public Task DemandVerifyAsync(Guid unitId, CancellationToken cancellationToken) { Check(unitId); return Task.CompletedTask; }
+
+        public Task DemandAcknowledgeAsync(Guid unitId, CancellationToken cancellationToken) { Check(unitId); return Task.CompletedTask; }
+
+        public Task DemandAccountAsync(Guid unitId, CancellationToken cancellationToken) { Check(unitId); return Task.CompletedTask; }
     }
 
     private sealed class FixedClock(DateTime now) : IClock
@@ -112,10 +120,11 @@ public sealed class ReturnReceivingServiceTests
     // ---------- access ----------
 
     [Fact]
-    public async Task By_default_the_gate_blocks_presenting_and_receiving_even_for_the_administrator()
+    public async Task Without_ret_receive_the_registered_gate_blocks_presenting_and_receiving()
     {
         using var world = await CreateAsync();
         var request = await world.RequestAsync(null, await world.IssueLineAsync(world.W.Helmets(3)));
+        world.W.Host.CurrentUser.UserId = await world.W.Host.CreateUserWithGrantAsync("no.receive", world.W.Core.Battalion.Id, true, [Inventory.Application.Common.Security.PermissionCatalog.DocumentCreate]);
 
         await Assert.ThrowsAsync<AccessDeniedException>(() => world.W.Host.RunAsync<ReturnRequestService, ReturnPresented>(s => s.PresentAsync(new PresentReturn(request), Ct)));
         await Assert.ThrowsAsync<AccessDeniedException>(() => world.W.Host.RunAsync<ReturnRequestService, ReturnLineReceived>(
@@ -211,7 +220,13 @@ public sealed class ReturnReceivingServiceTests
         Assert.Equal(ReturnLineStatuses.Received, after.LineStatusCode);
         Assert.Equal(1, after.ReceivedQuantity);
         Assert.Equal("RIF-8001", after.ReceivedSerialNumber);
-        Assert.Null(after.ReturnDocumentLineId); // nothing is posted
+        Assert.NotNull(after.ReturnDocumentLineId); // the RETURN voucher is drafted, nothing is posted
+        await using (var context = world.W.Host.NewContext())
+        {
+            var voucher = await context.Documents.AsNoTracking().SingleAsync(d => d.DocumentKindCode == "RETURN", Ct);
+            Assert.Equal("DRAFT", voucher.StatusCode);
+        }
+
         var row = await world.RequestRowAsync(request);
         Assert.Equal(ReturnRequestStatuses.Received, row.StatusCode);
         Assert.Equal(world.W.AdminUserId, row.ReceivedByUserId);

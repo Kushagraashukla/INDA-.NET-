@@ -96,7 +96,10 @@ public static class ReturnRequestStatuses
     public const string Closed = "CLOSED";
     public const string Cancelled = "CANCELLED";
 
-    public static IReadOnlyList<string> All { get; } = [Requested, Presented, Received, Verified, Acknowledged, Accounted, Closed, Cancelled];
+    /// <summary>The soldier is gone and the items were never brought. Kept in cancel_reason; the W7 discrepancies carry the recovery.</summary>
+    public const string Unreturned = "UNRETURNED";
+
+    public static IReadOnlyList<string> All { get; } = [Requested, Presented, Received, Verified, Acknowledged, Accounted, Closed, Cancelled, Unreturned];
 }
 
 /// <summary>W3 P1 line statuses: exactly EXPECTED, RECEIVED, POSTED, CANCELLED.</summary>

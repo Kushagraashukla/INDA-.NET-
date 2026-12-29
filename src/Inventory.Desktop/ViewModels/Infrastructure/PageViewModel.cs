@@ -15,8 +15,11 @@ public enum ViewState
 }
 
 /// <summary>The services every page needs, grouped so page constructors stay readable.</summary>
-public sealed class PageContext(InventoryApi api, UserSession session, ReferenceData reference, IDialogService dialogs, StatusFeed feed)
+public sealed class PageContext(InventoryApi api, UserSession session, ReferenceData reference, IDialogService dialogs, StatusFeed feed, ScanSessionService? scans = null)
 {
+    /// <summary>Phone scanner sessions (shared by every page that offers "Scan &amp; ...").</summary>
+    public ScanSessionService Scans { get; } = scans ?? new ScanSessionService(TimeProvider.System, session);
+
     public InventoryApi Api { get; } = api;
 
     public UserSession Session { get; } = session;
@@ -147,6 +150,8 @@ public abstract partial class PageViewModel(PageContext context) : ObservableObj
         catch (ApiException ex)
         {
             ActionMessage = UserMessage.From(ex, UnitName);
+            // A long page may be scrolled so that its own message bar is out of sight: the shell strip shows the refusal as well.
+            Context.Feed.Show(ActionMessage);
             return false;
         }
         finally

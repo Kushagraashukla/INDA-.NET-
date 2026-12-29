@@ -30,7 +30,7 @@ public sealed class ReceiptMigrationRollbackTests
         .UseSqlite(SqliteConnectionStrings.ForRuntime(file)).AddInterceptors(new SqlitePragmaInterceptor()).Options);
 
     /// <summary>The direct-duty-issue migration's Down rebuilds these two tables (SQLite cannot drop a CHECK in place), so their stored SQL text differs from the original though the structure is the same.</summary>
-    private static bool IsRebuiltDutyTable(string key) => key is "table:dmd_duty_indent" or "table:dmd_duty_issue_line";
+    private static bool IsRebuiltDutyTable(string key) => key is "table:dmd_duty_indent" or "table:dmd_duty_issue_line" or "table:mnt_training_firing";
 
     private static async Task<Dictionary<string, string>> DumpAsync(string file)
     {
@@ -88,7 +88,8 @@ public sealed class ReceiptMigrationRollbackTests
         var full = await DumpAsync(file);
         var users = await ScalarAsync(file, "SELECT count(*) FROM idn_user");
         // 13 receipt-workflow tables plus the 3 tables of the existing-weapon registration migration that follows.
-        Assert.Equal(tablesAtWeapon + 16, await ScalarAsync(file, TableCount));
+        var laterModuleTables = await ScalarAsync(file, "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND (name LIKE 'ver\\_%' ESCAPE '\\' OR name LIKE 'amm\\_%' ESCAPE '\\')");   // inspection-verification and ammunition tables of the merged branch
+        Assert.Equal(tablesAtWeapon + 16 + laterModuleTables, await ScalarAsync(file, TableCount));
         Assert.All(ReceiptTables, table => Assert.True(full.ContainsKey($"table:{table}"), table));
 
         await using (var context = Open(file))

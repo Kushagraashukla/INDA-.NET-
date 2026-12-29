@@ -235,7 +235,7 @@ public sealed partial class RecordReviewActionViewModel(PageContext context) : P
 {
     public override string TitleKey => "Nav.RecordReviewAction";
 
-    public override string GroupKey => "Nav.Group.Maintenance";
+    public override string GroupKey => "Nav.Group.Approvals";
 
     public override string? SubtitleKey => "Review.Subtitle";
 
@@ -498,11 +498,16 @@ public sealed partial class RecordObservationViewModel(PageContext context) : Pa
 {
     public override string TitleKey => "Nav.RecordObservation";
 
-    public override string GroupKey => "Nav.Group.Maintenance";
+    public override string GroupKey => "Nav.Group.Approvals";
 
     public override string? SubtitleKey => "Observation.Subtitle";
 
     public IReadOnlyList<PersonListItem> People => Reference.People;
+
+    public ObservableCollection<ChoiceRow> Inspections { get; } = [];
+
+    [ObservableProperty]
+    public partial ChoiceRow? Inspection { get; set; }
 
     [ObservableProperty]
     public partial string? Observation { get; set; }
@@ -538,8 +543,39 @@ public sealed partial class RecordObservationViewModel(PageContext context) : Pa
     public partial bool IsDone { get; set; }
 
     private string _attempt = Guid.NewGuid().ToString("N");
+    private Guid? _preselectedInspectionId;
 
-    protected override Task<bool> LoadAsync(CancellationToken ct) => Task.FromResult(true);
+    public override Task OnNavigatedToAsync(object? parameter, CancellationToken ct)
+    {
+        _preselectedInspectionId = parameter as Guid?;
+        return base.OnNavigatedToAsync(parameter, ct);
+    }
+
+    protected override async Task<bool> LoadAsync(CancellationToken ct)
+    {
+        Inspections.Clear();
+        if (Session.Can(Capability.StockView) || Session.Can(Capability.MaintenanceRecord))
+        {
+            try
+            {
+                foreach (var i in (await Api.InspectionsAsync(new ListQuery(Take: 100, Sort: "inspectedAt", Desc: true, UnitId: UnitId), ct)).Items)
+                {
+                    Inspections.Add(new ChoiceRow(i.Id, $"{i.InspectionNumber} — {i.InspectedAt:yyyy-MM-dd} ({i.StatusCode})"));
+                }
+            }
+            catch (ApiException)
+            {
+                // optional link: observations may still be recorded without listing inspections
+            }
+        }
+
+        if (_preselectedInspectionId is { } preId)
+        {
+            Inspection = Inspections.FirstOrDefault(x => x.Id == preId);
+        }
+
+        return true;
+    }
 
     [RelayCommand]
     private async Task SubmitAsync(CancellationToken ct)
@@ -548,13 +584,15 @@ public sealed partial class RecordObservationViewModel(PageContext context) : Pa
         RiskError = string.IsNullOrWhiteSpace(Risk) ? L["Observation.Problem.Risk"] : null;
         ActionError = string.IsNullOrWhiteSpace(CorrectiveAction) ? L["Observation.Problem.Action"] : null;
         OwnerError = Owner is null ? L["Observation.Problem.Owner"] : null;
-        DueError = DueDate is null ? L["Observation.Problem.Due"] : null;
+        DueError = DueDate is null
+            ? L["Observation.Problem.Due"]
+            : DueDate.Value.Date < DateTime.Today ? L["Observation.Problem.DuePast"] : null;
         if (ObservationError is not null || RiskError is not null || ActionError is not null || OwnerError is not null || DueError is not null)
         {
             return;
         }
 
-        var request = new RecordObservationRequest(UnitId, Observation!.Trim(), Risk!.Trim(), CorrectiveAction!.Trim(), Owner!.Id, DateOnly.FromDateTime(DueDate!.Value), null);
+        var request = new RecordObservationRequest(UnitId, Observation!.Trim(), Risk!.Trim(), CorrectiveAction!.Trim(), Owner!.Id, DateOnly.FromDateTime(DueDate!.Value), Inspection?.Id);
         if (await RunActionAsync(() => Api.RecordObservationAsync(request, ct, _attempt)))
         {
             _attempt = Guid.NewGuid().ToString("N");
@@ -570,6 +608,353 @@ public sealed partial class RecordObservationViewModel(PageContext context) : Pa
         Owner = null;
         IsDone = false;
         ActionMessage = null;
+    }
+
+    [RelayCommand]
+    private Task ViewAllAsync() => NavigateAsync(PageKey.Observations);
+}
+
+public sealed partial class ObservationRow(ReviewActionListItem item) : ObservableObject
+{
+    public ReviewActionListItem Item { get; } = item;
+
+    /// <summary>Ticked so one step can be done for several observations together.</summary>
+    [ObservableProperty]
+    public partial bool Marked { get; set; }
+
+    public bool IsObservation => Item.KindCode == "OBSERVATION";
+
+    public bool IsOpen => Item.ObservationState == "OPEN";
+
+    public bool IsAwaitingReview => Item.ObservationState == "AWAITING_REVIEW";
+
+    public bool IsClosed => Item.ObservationState == "CLOSED";
+
+    public bool IsOverdue => !IsClosed && Item.TargetDate < DateOnly.FromDateTime(DateTime.Today);
+
+    public bool HasInspection => Item.InspectionId is not null;
+
+    public string InspectionDisplay => Item.InspectionNumber ?? "—";
+
+    public string Status => Item.ObservationState;
+
+    public string DisplayText => IsObservation ? Item.Observation ?? Item.Decision : Item.Decision;
+}
+
+/// <summary>
+/// Full Workflow 11 hub: Annexure C inspection observations (record, owner corrective action + evidence upload,
+/// reviewing authority accept closure or reopen) and Annexure E monthly review tracking.
+/// </summary>
+public sealed partial class ObservationsViewModel(PageContext context) : PageViewModel(context)
+{
+    public override string TitleKey => "Nav.Observations";
+
+    public override string GroupKey => "Nav.Group.Approvals";
+
+    public override string? SubtitleKey => "Observations.Subtitle";
+
+    public ObservableCollection<ObservationRow> Rows { get; } = [];
+
+    public ObservableCollection<ObservationEvidenceItem> Evidence { get; } = [];
+
+    public IReadOnlyList<CodeOption> States { get; } =
+        CodeOption.For("Status", "Filter.AllStatuses", "OPEN", "AWAITING_REVIEW", "CLOSED");
+
+    [ObservableProperty]
+    public partial string? StateFilter { get; set; }
+
+    [ObservableProperty]
+    public partial bool ShowReviewDecisions { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(CanComplete), nameof(CanUploadEvidence), nameof(CanAcceptOrReopen))]
+    public partial ObservationRow? Selected { get; set; }
+
+    [ObservableProperty]
+    public partial ObservationEvidenceItem? SelectedEvidence { get; set; }
+
+    public bool HasSelection => Selected is not null;
+
+    public bool CanRecord => Session.Can(Capability.ReconciliationRecord);
+
+    public bool CanComplete => Selected is { IsOpen: true } row && (CanRecord || Session.Profile?.PersonId == row.Item.OwnerPersonId);
+
+    public bool CanUploadEvidence => Selected is { IsObservation: true, IsClosed: false } row && (CanRecord || Session.Profile?.PersonId == row.Item.OwnerPersonId);
+
+    public bool CanAcceptOrReopen =>
+        Selected is { IsObservation: true, IsOpen: false } row
+        && CanRecord
+        && row.Item.OwnerPersonId != Session.Profile?.PersonId
+        && (row.Item.RecordedByUserId == Guid.Empty || row.Item.RecordedByUserId != Session.UserId);
+
+    protected override async Task<bool> LoadAsync(CancellationToken ct)
+    {
+        var kind = ShowReviewDecisions ? null : "OBSERVATION";
+        var items = await Api.ReviewActionsAsync(UnitId, kind, StateFilter, null, ct);
+        Rows.Clear();
+        foreach (var item in items)
+        {
+            var row = new ObservationRow(item);
+            row.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(ObservationRow.Marked))
+                {
+                    OnPropertyChanged(string.Empty);
+                }
+            };
+            Rows.Add(row);
+        }
+
+        Evidence.Clear();
+        OnPropertyChanged(string.Empty); // the bulk buttons follow the (now cleared) ticks
+        return Rows.Count > 0;
+    }
+
+    partial void OnStateFilterChanged(string? value) => _ = LoadSafelyAsync(CancellationToken.None);
+
+    partial void OnShowReviewDecisionsChanged(bool value) => _ = LoadSafelyAsync(CancellationToken.None);
+
+    partial void OnSelectedChanged(ObservationRow? value)
+    {
+        _ = LoadEvidenceAsync(value);
+    }
+
+    private async Task LoadEvidenceAsync(ObservationRow? row)
+    {
+        Evidence.Clear();
+        if (row is not { IsObservation: true })
+        {
+            return;
+        }
+
+        try
+        {
+            foreach (var file in await Api.ObservationEvidenceAsync(row.Item.Id, CancellationToken.None))
+            {
+                Evidence.Add(file);
+            }
+        }
+        catch (ApiException)
+        {
+            // leave empty if unavailable
+        }
+    }
+
+    [RelayCommand]
+    private Task NewObservationAsync() => NavigateAsync(PageKey.RecordObservation);
+
+    [RelayCommand]
+    private Task NewReviewDecisionAsync() => NavigateAsync(PageKey.RecordReviewAction);
+
+    [RelayCommand]
+    private Task OpenReportsAsync() => NavigateAsync(PageKey.Reports);
+
+    [RelayCommand]
+    private Task OpenInspectionAsync(ObservationRow? row) =>
+        row?.Item.InspectionId is { } id ? NavigateAsync(PageKey.Inspection, id) : Task.CompletedTask;
+
+    [RelayCommand]
+    private async Task CompleteAsync(CancellationToken ct)
+    {
+        if (Selected is not { IsOpen: true } row)
+        {
+            return;
+        }
+
+        var remarks = await Dialogs.PromptAsync(new PromptRequest(
+            L["Observations.Complete.Title"],
+            L.Format("Observations.Complete.Message", row.Item.ActionNumber),
+            L["Observations.Complete.Label"],
+            L["Observations.Complete.Confirm"]));
+        if (remarks is null)
+        {
+            return;
+        }
+
+        if (await RunActionAsync(() => Api.CompleteReviewActionAsync(row.Item.Id, remarks, ct)))
+        {
+            Announce(UserMessage.Success(L.Format("Observations.Complete.Done", row.Item.ActionNumber)));
+            await LoadSafelyAsync(ct);
+        }
+    }
+
+    [RelayCommand]
+    private async Task UploadEvidenceAsync(CancellationToken ct)
+    {
+        if (Selected is not { IsObservation: true, IsClosed: false } row)
+        {
+            return;
+        }
+
+        var file = await Dialogs.PickEvidenceFileAsync();
+        if (file is null)
+        {
+            return;
+        }
+
+        var remarks = await Dialogs.PromptAsync(new PromptRequest(
+            L["Observations.Evidence.Title"],
+            L.Format("Observations.Evidence.Message", file.Value.FileName, row.Item.ActionNumber),
+            L["Observations.Evidence.Remarks"],
+            L["Observations.Evidence.Upload"],
+            Required: false));
+        if (remarks is null)
+        {
+            return;
+        }
+
+        if (await RunActionAsync(() => Api.UploadObservationEvidenceAsync(row.Item.Id, file.Value.FileName, file.Value.Content, string.IsNullOrWhiteSpace(remarks) ? null : remarks, ct)))
+        {
+            Announce(UserMessage.Success(L.Format("Observations.Evidence.Done", file.Value.FileName)));
+            await LoadEvidenceAsync(row);
+        }
+    }
+
+    [RelayCommand]
+    private async Task DownloadEvidenceAsync(CancellationToken ct)
+    {
+        if (Selected is not { } row || SelectedEvidence is not { } item)
+        {
+            return;
+        }
+
+        DownloadedFile? file = null;
+        if (await RunActionAsync(async () => file = await Api.DownloadObservationEvidenceAsync(row.Item.Id, item.Id, ct)) && file is not null)
+        {
+            var path = await Dialogs.SaveFileAsync(file.FileName, file.Content);
+            if (path is not null)
+            {
+                Announce(UserMessage.Success(L.Format("Reports.Saved", file.FileName), path));
+                Dialogs.OpenFile(path);
+            }
+        }
+    }
+
+    // ---- several observations at once --------------------------------------------------------------------------------
+
+    private IEnumerable<ObservationRow> MarkedRows(Func<ObservationRow, bool> where) => Rows.Where(r => r.Marked && r.IsObservation && where(r));
+
+    private bool MayReview(ObservationRow r) =>
+        CanRecord && r.Item.OwnerPersonId != Session.Profile?.PersonId && (r.Item.RecordedByUserId == Guid.Empty || r.Item.RecordedByUserId != Session.UserId);
+
+    public bool ShowBulkComplete => MarkedRows(r => r.IsOpen && (CanRecord || Session.Profile?.PersonId == r.Item.OwnerPersonId)).Count() > 1;
+
+    public bool ShowBulkAccept => MarkedRows(r => r.IsAwaitingReview && MayReview(r)).Count() > 1;
+
+    public bool ShowBulkReopen => MarkedRows(r => !r.IsOpen && MayReview(r)).Count() > 1;
+
+    public bool HasBulk => ShowBulkComplete || ShowBulkAccept || ShowBulkReopen;
+
+    [RelayCommand]
+    private async Task BulkCompleteAsync(CancellationToken ct)
+    {
+        var rows = MarkedRows(r => r.IsOpen && (CanRecord || Session.Profile?.PersonId == r.Item.OwnerPersonId)).ToList();
+        var remarks = await Dialogs.PromptAsync(new PromptRequest(
+            L["Observations.Complete.Title"], L.Format("Observations.Bulk.Message", rows.Count), L["Observations.Complete.Label"], L["Observations.Complete.Confirm"]));
+        if (remarks is not null)
+        {
+            await BulkAsync(rows, r => Api.CompleteReviewActionAsync(r.Item.Id, remarks, ct), ct);
+        }
+    }
+
+    [RelayCommand]
+    private async Task BulkAcceptAsync(CancellationToken ct)
+    {
+        var rows = MarkedRows(r => r.IsAwaitingReview && MayReview(r)).ToList();
+        if (await Dialogs.ConfirmAsync(new ConfirmRequest(L["Observations.Accept.Title"], L.Format("Observations.Bulk.Message", rows.Count), L["Observations.Accept.Confirm"])))
+        {
+            await BulkAsync(rows, r => Api.AcceptObservationClosureAsync(r.Item.Id, ct), ct);
+        }
+    }
+
+    [RelayCommand]
+    private async Task BulkReopenAsync(CancellationToken ct)
+    {
+        var rows = MarkedRows(r => !r.IsOpen && MayReview(r)).ToList();
+        var reason = await Dialogs.PromptAsync(new PromptRequest(
+            L["Observations.Reopen.Title"], L.Format("Observations.Bulk.Message", rows.Count), L["Observations.Reopen.Label"], L["Observations.Reopen.Confirm"], IsDestructive: true));
+        if (reason is not null)
+        {
+            await BulkAsync(rows, r => Api.ReopenObservationAsync(r.Item.Id, reason, ct), ct);
+        }
+    }
+
+    /// <summary>Does the same step for every ticked observation. One that is refused is named and the rest go on.</summary>
+    private async Task BulkAsync(IReadOnlyList<ObservationRow> rows, Func<ObservationRow, Task> step, CancellationToken ct)
+    {
+        var done = new List<string>();
+        var refused = new List<string>();
+        foreach (var row in rows)
+        {
+            if (await RunActionAsync(() => step(row)))
+            {
+                done.Add(row.Item.ActionNumber);
+            }
+            else
+            {
+                refused.Add(row.Item.ActionNumber);
+            }
+        }
+
+        await LoadSafelyAsync(ct);
+        if (refused.Count > 0)
+        {
+            Announce(UserMessage.Validation(L.Format("Observations.Bulk.Refused", string.Join(", ", refused))));
+        }
+
+        if (done.Count > 0)
+        {
+            Announce(UserMessage.Success(L.Format("Observations.Bulk.Done", done.Count), string.Join(", ", done)));
+        }
+    }
+
+    [RelayCommand]
+    private async Task AcceptClosureAsync(CancellationToken ct)
+    {
+        if (Selected is not { IsObservation: true, IsAwaitingReview: true } row)
+        {
+            return;
+        }
+
+        if (!await Dialogs.ConfirmAsync(new ConfirmRequest(
+                L["Observations.Accept.Title"],
+                L.Format("Observations.Accept.Message", row.Item.ActionNumber),
+                L["Observations.Accept.Confirm"])))
+        {
+            return;
+        }
+
+        if (await RunActionAsync(() => Api.AcceptObservationClosureAsync(row.Item.Id, ct)))
+        {
+            Announce(UserMessage.Success(L.Format("Observations.Accept.Done", row.Item.ActionNumber)));
+            await LoadSafelyAsync(ct);
+        }
+    }
+
+    [RelayCommand]
+    private async Task ReopenAsync(CancellationToken ct)
+    {
+        if (Selected is not { IsObservation: true, IsOpen: false } row)
+        {
+            return;
+        }
+
+        var reason = await Dialogs.PromptAsync(new PromptRequest(
+            L["Observations.Reopen.Title"],
+            L.Format("Observations.Reopen.Message", row.Item.ActionNumber),
+            L["Observations.Reopen.Label"],
+            L["Observations.Reopen.Confirm"],
+            IsDestructive: true));
+        if (reason is null)
+        {
+            return;
+        }
+
+        if (await RunActionAsync(() => Api.ReopenObservationAsync(row.Item.Id, reason, ct)))
+        {
+            Announce(UserMessage.Success(L.Format("Observations.Reopen.Done", row.Item.ActionNumber)));
+            await LoadSafelyAsync(ct);
+        }
     }
 }
 

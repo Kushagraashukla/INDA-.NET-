@@ -83,6 +83,8 @@ public sealed partial class ReportsViewModel(PageContext context) : PageViewMode
         new("CONTROL_POINTS", "Report.Group.Audit", false, true),
         new("MONTHLY_DASHBOARD", "Report.Group.Daily", true, false),
         new("AUTHORISATION_REGISTER", "Report.Group.Accountability", false, false),
+        new("INSPECTION_CHECKLIST", "Report.Group.Maintenance", true, false),
+        new("STOCK_VERIFICATION_CERTIFICATE", "Report.Group.Accountability", true, false),
     ];
 
     public IReadOnlyList<ReportDefinition> Available => Definitions.Where(d => !d.NeedsAudit || Session.Can(Capability.AuditView)).ToList();

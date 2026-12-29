@@ -28,6 +28,9 @@ public enum Capability
     /// <summary><c>mnt.record</c> on the working unit (inspections).</summary>
     MaintenanceRecord,
 
+    /// <summary><c>mnt.defect.report</c> on the working unit (the Company Havildar or the Kote NCO reports a defect, W4).</summary>
+    DefectReport,
+
     /// <summary><c>rec.record</c> or <c>inv.stock.view</c> on the working unit.</summary>
     ReconciliationView,
 
@@ -91,6 +94,15 @@ public enum Capability
     /// <summary><c>amm.account</c> on the working unit (the Ammunition Custodian portal).</summary>
     AmmunitionAccount,
 
+    /// <summary>Any <c>amm.*</c> permission on the working unit (the Ammunition Accounts module, W8).</summary>
+    AmmunitionAny,
+
+    /// <summary><c>amm.require</c> on the working unit (the Training Authority's requirement and expenditure authority).</summary>
+    AmmunitionRequire,
+
+    /// <summary>Any of <c>amm.view</c>, <c>amm.account</c>, <c>amm.reconcile</c>, <c>amm.verify</c> (see accounts, ledger and balance statements).</summary>
+    AmmunitionLedger,
+
     /// <summary><c>duty.raise</c> on the working unit (the Company Havildar's duty indents, W2).</summary>
     DutyRaise,
 
@@ -100,12 +112,53 @@ public enum Capability
     /// <summary><c>duty.verify</c> on the working unit (the Kote JCO's counter-check and day-close, W2).</summary>
     DutyVerify,
 
-    /// <summary><c>duty.direct</c>: the Company NCO's daily issue and takeback.</summary>
-    DutyDirect,
+    /// <summary><c>ret.raise</c> on the working unit (the Company Havildar raises a return request, W3).</summary>
+    ReturnRaise,
 
-    /// <summary><c>duty.sheet.approve</c>: the Company JCO's approval of the daily sheet.</summary>
-    DutySheetApprove,
+    /// <summary><c>ret.receive</c> on the working unit (the Kote NCO receives the returned item, W3).</summary>
+    ReturnReceive,
 
+    /// <summary><c>ret.verify</c> on the working unit (the Kote JCO verifies and countersigns, W3).</summary>
+    ReturnVerify,
+
+    /// <summary><c>ret.acknowledge</c> on the working unit (the soldier's acknowledgement is recorded, W3).</summary>
+    ReturnAcknowledge,
+
+    /// <summary><c>ret.account</c> on the working unit (the Quartermaster's account entry, W3).</summary>
+    ReturnAccount,
+
+    /// <summary><c>trf.raise</c> on the working unit (the Quartermaster raises a transfer, W6).</summary>
+    TransferRaise,
+
+    /// <summary><c>trf.approve</c> on the working unit (the CO approves a transfer, W6).</summary>
+    TransferApprove,
+
+    /// <summary><c>trf.prepare</c> on the working unit (the Kote NCO prepares the dispatch voucher and hands to the carrier, W6).</summary>
+    TransferPrepare,
+
+    /// <summary><c>trf.verify</c> on the working unit (the Kote JCO verifies the voucher, W6).</summary>
+    TransferVerify,
+
+    /// <summary><c>trf.receive</c> on the working unit (the consignee records the signed acknowledgement, W6).</summary>
+    TransferReceive,
+
+    /// <summary><c>trf.account</c> on the working unit (the Quartermaster makes the account entry, W6).</summary>
+    TransferAccount,
+
+    /// <summary><c>rpr.take_in</c> on the working unit (the Kote NCO takes a faulty item in, tags it and records its dispatch and return, W4).</summary>
+    RepairTakeIn,
+
+    /// <summary><c>rpr.review</c> on the working unit (the Kote JCO reviews the Armourer's classification, W4).</summary>
+    RepairReview,
+
+    /// <summary><c>rpr.demand</c> on the working unit (the Quartermaster raises and tracks the repair demand, W4).</summary>
+    RepairDemand,
+
+    /// <summary><c>rpr.approve</c> on the working unit (the CO approves the repair demand, W4).</summary>
+    RepairApprove,
+
+    /// <summary><c>mnt.certify</c> on the working unit (the Armourer classifies and technically accepts, W4).</summary>
+    MaintenanceCertify,
     /// <summary><c>rcp.register</c> on the working unit (the Quartermaster registers expected receipts, Workflow 5).</summary>
     ReceiptRegister,
 
@@ -121,6 +174,44 @@ public enum Capability
     /// <summary><c>rcp.custody</c> on the working unit (the Kote JCO takes custody).</summary>
     ReceiptCustody,
 
+    /// <summary><c>duty.direct</c>: the Company NCO's daily issue and takeback.</summary>
+    DutyDirect,
+
+    /// <summary><c>duty.sheet.approve</c>: the Company JCO's approval of the daily sheet.</summary>
+    DutySheetApprove,
+
+
+
+
+
+
     /// <summary>The account is linked to a person record (a soldier sees their own items on charge).</summary>
     OwnCharge,
+
+    /// <summary><c>ver.coordinate</c> on the working unit (assign inspections to inspectors).</summary>
+    VerificationCoordinate,
+
+    /// <summary><c>ver.inspect</c> on the working unit (carry out inspections).</summary>
+    VerificationInspect,
+
+    /// <summary><c>ver.review</c> on the working unit (review inspection reports and verify closure of actions).</summary>
+    VerificationReview,
+
+    /// <summary><c>ver.schedule.manage</c> on the working unit (manage inspection schedules).</summary>
+    VerificationSchedule,
+
+    /// <summary><c>ver.special</c> on the working unit (request a special inspection).</summary>
+    VerificationSpecial,
+
+    /// <summary><c>ver.view</c> on the working unit (read the inspection register and reports).</summary>
+    VerificationView,
+
+    /// <summary><c>ver.verify</c> on the working unit (verify, return or confirm closure of corrective actions).</summary>
+    VerificationVerify,
+
+    /// <summary><c>ver.action.own</c> on the working unit (My Actions: only the corrective actions assigned to the user).</summary>
+    VerificationOwnActions,
+
+    /// <summary><c>ver.authority.manage</c> (record and withdraw the authority / appointment configuration).</summary>
+    VerificationAuthority,
 }

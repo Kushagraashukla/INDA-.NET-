@@ -6,9 +6,14 @@ using Inventory.Desktop.ViewModels.Infrastructure;
 
 namespace Inventory.Desktop.ViewModels.Pages;
 
-public sealed record AssignmentChoice(AssignmentListItem Assignment, string Holder, string Started)
+public sealed record AssignmentChoice(AssignmentListItem Assignment, string Holder, string Started, IReadOnlyList<AssignmentListItem>? All = null)
 {
-    public string Number => Assignment.AssignmentNumber;
+    /// <summary>Every assignment the soldier holds when the choice stands for the soldier (the return desk), else just this one.</summary>
+    public IReadOnlyList<AssignmentListItem> Assignments => All ?? [Assignment];
+
+    public string Number => Assignments.Count > 1 ? $"{Assignment.AssignmentNumber} +{Assignments.Count - 1}" : Assignment.AssignmentNumber;
+
+    public bool Matches(string term) => Holder.Contains(term, StringComparison.OrdinalIgnoreCase) || Assignments.Any(a => a.AssignmentNumber.Contains(term, StringComparison.OrdinalIgnoreCase));
 }
 
 /// <summary>An issued line of the chosen assignment and how much of it is being returned now.</summary>
@@ -25,6 +30,9 @@ public sealed partial class ReturnLine(DocumentLineItem issued, string item, str
 
     public bool IsSerialized => Issued.SerializedItemId is not null;
 
+    /// <summary>One tick is enough when only one is held; the quantity box is shown only when more than one of a quantity item is held.</summary>
+    public bool UsesTick => IsSerialized || Outstanding <= 1;
+
     [ObservableProperty]
     public partial bool Selected { get; set; }
 
@@ -37,7 +45,7 @@ public sealed partial class ReturnLine(DocumentLineItem issued, string item, str
     [ObservableProperty]
     public partial string? LineRemarks { get; set; }
 
-    public int? Chosen => IsSerialized ? (Selected ? 1 : null)
+    public int? Chosen => UsesTick ? (Selected ? 1 : null)
         : int.TryParse(ReturnQuantity?.Trim(), out var q) && q > 0 ? q : null;
 }
 
@@ -155,7 +163,7 @@ public partial class ReturnViewModel(PageContext context) : WorkflowViewModel(co
         }
 
         EffectiveAtUtc();
-        foreach (var line in Lines.Where(l => !l.IsSerialized && !string.IsNullOrWhiteSpace(l.ReturnQuantity)))
+        foreach (var line in Lines.Where(l => !l.UsesTick && !string.IsNullOrWhiteSpace(l.ReturnQuantity)))
         {
             if (line.Chosen is not { } q)
             {

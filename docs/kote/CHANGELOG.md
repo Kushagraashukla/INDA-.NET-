@@ -2,6 +2,14 @@
 
 Branch `kote-sop-gap-fill` (local only; not pushed, not committed). Newest first.
 
+## Cleaning of the arms in the training firing · 2026-12-29
+
+- Schema (approved): migration `AddFiringCleaning` adds `pre_cleaning_id` and `post_cleaning_id` (nullable, restricted FK to `mnt_inspection`) to `mnt_training_firing`.
+- Cleaning is an inspection of the new types `PRE_FIRING_CLEANING` / `POST_FIRING_CLEANING` (loaded by the SOP lists loader; names are working names, no checklist points yet, pending the client's OQ-09 content).
+- Flow: plan → inspect → **clean (before issue)** → issue → **clean (after firing)** → return and close. Rounds cannot be issued without the pre-cleaning, and the firing cannot close without the post-cleaning (`trn.pre_cleaning.required`, `trn.post_cleaning.required`; a wrong type gives `trn.cleaning.type`).
+- Print: `GET /api/maintenance/firings/{id}/record` is one document with the firing, the rounds, and the four inspection records (inspection and cleaning, before and after). Desktop: **Print firing record** on Training firings, plus a **Next step** column.
+- Training register report gains the two cleaning columns. English and Hindi strings.
+
 ## End-to-end verification pass · 2026-12-15
 
 - Fixed: English titles of the reports Annex A, Annex F, Board Register and Register Map were mixed up with their descriptions (Hindi text appeared in the English list).

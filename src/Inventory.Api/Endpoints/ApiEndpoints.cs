@@ -76,9 +76,45 @@ internal sealed record DutyAvailableQuery(Guid ItemTypeId);
 
 internal sealed record DutyUnitAvailableQuery(Guid UnitId, Guid ItemTypeId);
 
+internal sealed record DutyScannedWeaponQuery(Guid UnitId, string AssetId);
+
 internal sealed record DutyDayQuery(Guid UnitId, DateOnly? Date);
 
 internal sealed record DutyDocumentQuery(Guid? UnitId, Guid? Id, DateOnly? Date);
+
+internal sealed record ReturnListQuery(Guid UnitId, Guid? PersonId, string? Status);
+
+internal sealed record ReturnPresentRequest(IReadOnlyList<Guid>? LineIds);
+
+internal sealed record ReturnReceiveRequest(Guid ReceivingUnitId, int Quantity, string? Serial, Guid? LotId, Guid? ConditionValueId);
+
+internal sealed record ReturnConditionRequest(Guid ConditionValueId);
+
+internal sealed record ReturnMissingRequest(string Reason);
+
+internal sealed record ReturnDefectRequest(string Description, Guid? DefectTypeValueId);
+
+internal sealed record ReturnCancelRequest(string Reason);
+
+internal sealed record TransferListQuery(Guid UnitId, string? Status, bool? PendingOnly);
+
+internal sealed record TransferDecisionBody(bool Approve, string? Reason);
+
+internal sealed record TransferPrepareBody(IReadOnlyList<TransferLineChoice> Choices);
+
+internal sealed record TransferCarrierBody(string? Reference);
+
+internal sealed record TransferReceiveBody(string ConsigneeName);
+
+internal sealed record TransferReasonBody(string Reason);
+
+internal sealed record FaultyAssessBody(string Classification, string? Findings, bool NegligenceSuspected);
+
+internal sealed record FaultyTextBody(string? Text);
+
+internal sealed record FaultyDecisionBody(bool Approve, string? Reason);
+
+internal sealed record FaultyAcceptBody(bool Accepted, string? Findings);
 
 internal sealed record DutyDefectRequest(string Description, Guid? DefectTypeValueId);
 
@@ -132,7 +168,15 @@ internal sealed record RecordReviewActionRequest(Guid UnitId, string ReviewMonth
 
 internal sealed record CompleteReviewActionRequest(string Remarks);
 
-internal sealed record RecordObservationRequest(Guid UnitId, string Observation, string Risk, string CorrectiveAction, Guid OwnerPersonId, DateOnly DueDate, Guid? InspectionId);
+internal sealed record RecordObservationRequest(Guid UnitId, string Observation, string Risk, string CorrectiveAction, Guid? OwnerPersonId, DateOnly? DueDate, Guid? InspectionId);
+
+internal sealed record ReopenObservationRequest(string Reason);
+
+internal sealed record UploadEvidenceRequest(string FileName, byte[] Content, string? Remarks);
+
+internal sealed record ReviewActionsQuery(Guid UnitId, string? Kind, string? Status, string? Month);
+
+internal sealed record CountSheetQuery(bool? Blind);
 
 internal sealed record ProposeDocumentRequest(Guid UnitId, string DocumentCode, string Title, string CategoryCode, string Summary, DateTime IssuedOn, DateTime? ReviewDueOn);
 
@@ -148,7 +192,7 @@ internal sealed record LinkDocumentRequest(Guid DocumentId);
 
 internal sealed record CloseFiringRequest(Guid ReturnDocumentId, Guid PostInspectionId);
 
-internal sealed record VerificationRequest(Guid UnitId, Guid? StoreId, DateTime StartedAt, string? SourceReference, string? Remarks);
+internal sealed record VerificationRequest(Guid UnitId, Guid? StoreId, DateTime StartedAt, string? SourceReference, string? Remarks, bool IsAnnual = false, bool IsBlindCount = false);
 
 internal sealed record MemberRequest(Guid PersonId, string? MemberRole);
 
@@ -189,8 +233,13 @@ internal static class ApiEndpoints
         MapCatalogue(api);
         MapTransactions(api);
         MapAssignmentsAndApprovals(api);
+        MapReturns(api);
+        MapTransfers(api);
+        MapFaultyItems(api);
         MapMaintenance(api);
         MapReconciliation(api);
+        api.MapVerificationEndpoints();
+        api.MapAmmunitionEndpoints();
         MapReports(api);
         MapAdministration(api);
         return endpoints;
@@ -202,6 +251,10 @@ internal static class ApiEndpoints
             : await next(context).ConfigureAwait(false);
 
     private static IResult Id(Guid id) => Results.Ok(new IdResponse(id));
+
+    /// <summary>A comma-separated list of ids (invalid ones are ignored; at most 100).</summary>
+    private static List<Guid> ParseIds(string? csv) =>
+        (csv ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(s => Guid.TryParse(s, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).Take(100).ToList();
 
     private static async Task<IResult> DutySheetAsync(DutyDayQuery q, DutyService s, IClock clock, IAdministrationReader admin, CancellationToken ct)
     {
@@ -471,8 +524,10 @@ internal static class ApiEndpoints
         api.MapGet("/receipt-boards/current", (Guid unitId, ReceiptQueries s, CancellationToken ct) => s.CurrentBoardAsync(unitId, ct));
         api.MapPost("/receipt-boards", async (SetReceivingBoard cmd, ReceiptService s, CancellationToken ct) => Id(await s.SetBoardAsync(cmd, ct).ConfigureAwait(false)));
         api.MapGet("/weapons", (Guid unitId, string? text, Guid? itemTypeId, WeaponQueries s, CancellationToken ct) => s.ListAsync(unitId, text, itemTypeId, ct));
-        api.MapGet("/weapons/{id:guid}", (Guid id, WeaponQueries s, CancellationToken ct) => s.GetAsync(id, ct));
-        api.MapGet("/weapons/{id:guid}/barcode", (Guid id, WeaponQueries s, CancellationToken ct) => s.GetBarcodeAsync(id, ct));
+        api.MapGet("/weapons/labels", async (Guid unitId, Guid? weaponId, string? itemTypeIds, Guid? categoryId, WeaponLabels s, CancellationToken ct) =>
+            Results.Content(await s.RenderAsync(new WeaponLabelRequest(unitId, weaponId, ParseIds(itemTypeIds), categoryId), ct).ConfigureAwait(false), "text/html; charset=utf-8"));
+        api.MapGet("/weapons/{id:guid}", (Guid id, Guid? viewingUnitId, WeaponQueries s, CancellationToken ct) => s.GetAsync(id, viewingUnitId, ct));
+        api.MapGet("/weapons/{id:guid}/barcode", (Guid id, Guid? viewingUnitId, WeaponQueries s, CancellationToken ct) => s.GetBarcodeAsync(id, viewingUnitId, ct));
         stock.MapGet("/stores/{id:guid}/holdings", (Guid id, StockPositionQueries s, CancellationToken ct) => s.GetStoreHoldingsAsync(id, ct));
         stock.MapGet("/stores/{id:guid}/position", (Guid id, StockPositionQueries s, CancellationToken ct) => s.GetStoreStockPositionAsync(id, ct));
         stock.MapGet("/units/{id:guid}/position", (Guid id, StockPositionQueries s, CancellationToken ct) => s.GetOwnedStockPositionAsync(id, ct));
@@ -669,6 +724,8 @@ internal static class ApiEndpoints
             var (serials, lots) = await s.AvailableForUnitAsync(q.UnitId, q.ItemTypeId, ct).ConfigureAwait(false);
             return Results.Ok(new { serials, lots });
         });
+        duty.MapGet("/scanned-weapon", async ([AsParameters] DutyScannedWeaponQuery q, DutyQueries s, CancellationToken ct) =>
+            await s.ScannedWeaponAsync(q.UnitId, q.AssetId, ct).ConfigureAwait(false) is { } w ? Results.Ok(w) : Results.NotFound());
         duty.MapPost("/issues", (PrepareDutyIssue cmd, DutyService s, CancellationToken ct) => s.PrepareIssueAsync(cmd, ct));
         duty.MapGet("/issue-lines", ([AsParameters] DutyListQuery q, DutyQueries s, CancellationToken ct) =>
             s.IssueLinesAsync(q.UnitId, string.IsNullOrWhiteSpace(q.Status) ? null : q.Status.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), ct));
@@ -746,6 +803,74 @@ internal static class ApiEndpoints
         wf.MapGet("/tasks", (WorkflowQueries s, CancellationToken ct) => s.TasksAsync(ct));
     }
 
+    /// <summary>W3 return / take back an item. Every step is a separate permission checked by the service (<c>ret.raise</c>, <c>ret.receive</c>, <c>ret.verify</c>, <c>ret.acknowledge</c>, <c>ret.account</c>).</summary>
+    private static void MapReturns(RouteGroupBuilder api)
+    {
+        var ret = api.MapGroup("/returns").WithTags("Return / take back an item (W3)");
+        ret.MapGet("/", ([AsParameters] ReturnListQuery q, ReturnRequestService s, CancellationToken ct) => s.ListAsync(new ReturnRequestFilter(q.UnitId, q.PersonId, string.IsNullOrWhiteSpace(q.Status) ? null : q.Status), ct));
+        ret.MapGet("/assignments", (Guid unitId, ReturnRequestService s, CancellationToken ct) => s.ReturnableAssignmentsAsync(unitId, ct));
+        ret.MapGet("/assignments/{assignmentId:guid}/lines", (Guid assignmentId, ReturnRequestService s, CancellationToken ct) => s.ReturnableLinesAsync(assignmentId, ct));
+        ret.MapGet("/{id:guid}", (Guid id, ReturnRequestService s, CancellationToken ct) => s.GetAsync(id, ct));
+        ret.MapPost("/", (CreateReturnRequest cmd, ReturnRequestService s, CancellationToken ct) => s.CreateAsync(cmd, ct));
+        ret.MapPost("/{id:guid}/cancel", (Guid id, ReturnCancelRequest r, ReturnRequestService s, CancellationToken ct) => s.CancelAsync(new CancelReturnRequest(id, r.Reason), ct));
+        ret.MapPost("/{id:guid}/unreturned", (Guid id, ReturnCancelRequest r, ReturnRequestService s, CancellationToken ct) => s.MarkUnreturnedAsync(new MarkReturnUnreturned(id, r.Reason), ct));
+        ret.MapPost("/{id:guid}/present", (Guid id, ReturnPresentRequest r, ReturnRequestService s, CancellationToken ct) => s.PresentAsync(new PresentReturn(id, r.LineIds), ct));
+        ret.MapPost("/{id:guid}/lines/{lineId:guid}/receive", (Guid id, Guid lineId, ReturnReceiveRequest r, ReturnRequestService s, CancellationToken ct) =>
+            s.ReceiveAsync(new ReceiveReturnLine(id, lineId, r.ReceivingUnitId, r.Quantity, r.Serial, r.LotId, r.ConditionValueId), ct));
+        ret.MapPost("/{id:guid}/lines/{lineId:guid}/missing", (Guid id, Guid lineId, ReturnMissingRequest r, ReturnRequestService s, CancellationToken ct) =>
+            s.ReportMissingAsync(new ReportMissingReturn(id, lineId, r.Reason), ct));
+        ret.MapPost("/{id:guid}/lines/{lineId:guid}/condition", (Guid id, Guid lineId, ReturnConditionRequest r, ReturnRequestService s, CancellationToken ct) =>
+            s.RecordConditionAsync(new RecordReturnCondition(id, lineId, r.ConditionValueId), ct));
+        ret.MapPost("/{id:guid}/lines/{lineId:guid}/defect", async (Guid id, Guid lineId, ReturnDefectRequest r, ReturnRequestService s, CancellationToken ct) =>
+            Id(await s.ReportDefectAsync(new ReportReturnDefect(id, lineId, r.Description, r.DefectTypeValueId), ct).ConfigureAwait(false)));
+        ret.MapPost("/{id:guid}/verify", (Guid id, ReturnRequestService s, CancellationToken ct) => s.VerifyAsync(new VerifyReturn(id), ct));
+        ret.MapPost("/{id:guid}/acknowledge", (Guid id, ReturnRequestService s, CancellationToken ct) => s.AcknowledgeAsync(new AcknowledgeReturn(id), ct));
+        ret.MapPost("/{id:guid}/account", (Guid id, ReturnRequestService s, CancellationToken ct) => s.AccountAsync(new AccountReturn(id), ct));
+        ret.MapGet("/clearance/{personId:guid}", (Guid personId, ReturnRequestService s, CancellationToken ct) => s.ClearanceAsync(personId, ct));
+        ret.MapGet("/documents/{kind}/{id:guid}", async (string kind, Guid id, ReturnQueries s, CancellationToken ct) =>
+            Results.Content(await s.DocumentAsync(kind, id, ct).ConfigureAwait(false), "text/html; charset=utf-8"));
+    }
+
+    private static void MapTransfers(RouteGroupBuilder api)
+    {
+        var trf = api.MapGroup("/transfers").WithTags("Transfer (W6)");
+        trf.MapGet("/", ([AsParameters] TransferListQuery q, TransferService s, CancellationToken ct) =>
+            s.ListAsync(new TransferFilter(q.UnitId, string.IsNullOrWhiteSpace(q.Status) ? null : q.Status, q.PendingOnly ?? false), ct));
+        trf.MapGet("/{id:guid}", (Guid id, TransferService s, CancellationToken ct) => s.GetAsync(id, ct));
+        trf.MapPost("/", (CreateTransferRequest cmd, TransferService s, CancellationToken ct) => s.CreateAsync(cmd, ct));
+        trf.MapPost("/{id:guid}/decision", (Guid id, TransferDecisionBody r, TransferService s, CancellationToken ct) => s.DecideAsync(new DecideTransfer(id, r.Approve, r.Reason), ct));
+        trf.MapPost("/{id:guid}/prepare", (Guid id, TransferPrepareBody r, TransferService s, CancellationToken ct) => s.PrepareAsync(new PrepareTransfer(id, r.Choices), ct));
+        trf.MapPost("/{id:guid}/verify", (Guid id, TransferService s, CancellationToken ct) => s.VerifyAsync(id, ct));
+        trf.MapPost("/{id:guid}/carrier-sign", (Guid id, TransferCarrierBody r, TransferService s, CancellationToken ct) => s.CarrierSignAsync(new CarrierSignTransfer(id, r.Reference), ct));
+        trf.MapPost("/{id:guid}/receive", (Guid id, TransferReceiveBody r, TransferService s, CancellationToken ct) => s.ReceiveAsync(new ReceiveTransfer(id, r.ConsigneeName), ct));
+        trf.MapPost("/{id:guid}/return-to-kote", (Guid id, TransferReasonBody r, TransferService s, CancellationToken ct) => s.ReturnToKoteAsync(new TransferReasonCommand(id, r.Reason), ct));
+        trf.MapPost("/{id:guid}/lost", (Guid id, TransferReasonBody r, TransferService s, CancellationToken ct) => s.ReportLostAsync(new TransferReasonCommand(id, r.Reason), ct));
+        trf.MapPost("/{id:guid}/cancel", (Guid id, TransferReasonBody r, TransferService s, CancellationToken ct) => s.CancelAsync(new TransferReasonCommand(id, r.Reason), ct));
+        trf.MapPost("/{id:guid}/account", (Guid id, TransferService s, CancellationToken ct) => s.AccountAsync(id, ct));
+        trf.MapGet("/{id:guid}/lines/{lineId:guid}/available", (Guid id, Guid lineId, TransferService s, CancellationToken ct) => s.AvailableAsync(id, lineId, ct));
+        trf.MapGet("/documents/{kind}/{id:guid}", async (string kind, Guid id, TransferQueries s, CancellationToken ct) =>
+            Results.Content(await s.DocumentAsync(kind, id, ct).ConfigureAwait(false), "text/html; charset=utf-8"));
+    }
+
+    private static void MapFaultyItems(RouteGroupBuilder api)
+    {
+        var rpr = api.MapGroup("/repairs").WithTags("Faulty item (W4)");
+        rpr.MapGet("/reported", (Guid unitId, FaultyItemService s, CancellationToken ct) => s.ReportedAsync(unitId, ct));
+        rpr.MapGet("/open", (Guid unitId, FaultyItemService s, CancellationToken ct) => s.OpenAsync(unitId, ct));
+        rpr.MapGet("/{id:guid}", (Guid id, FaultyItemService s, CancellationToken ct) => s.GetAsync(id, ct));
+        rpr.MapPost("/take-in/{serializedItemId:guid}", (Guid serializedItemId, FaultyItemService s, CancellationToken ct) => s.TakeInAsync(serializedItemId, ct));
+        rpr.MapPost("/{id:guid}/assess", (Guid id, FaultyAssessBody r, FaultyItemService s, CancellationToken ct) => s.AssessAsync(new AssessFaulty(id, r.Classification, r.Findings, r.NegligenceSuspected), ct));
+        rpr.MapPost("/{id:guid}/review", (Guid id, FaultyTextBody r, FaultyItemService s, CancellationToken ct) => s.ReviewAsync(id, r.Text, ct));
+        rpr.MapPost("/{id:guid}/demand", (Guid id, FaultyTextBody r, FaultyItemService s, CancellationToken ct) => s.RaiseDemandAsync(new RaiseRepairDemand(id, r.Text ?? string.Empty), ct));
+        rpr.MapPost("/{id:guid}/decision", (Guid id, FaultyDecisionBody r, FaultyItemService s, CancellationToken ct) => s.DecideDemandAsync(id, r.Approve, r.Reason, ct));
+        rpr.MapPost("/{id:guid}/dispatched", (Guid id, FaultyItemService s, CancellationToken ct) => s.RecordDispatchedAsync(id, ct));
+        rpr.MapPost("/{id:guid}/returned", (Guid id, FaultyItemService s, CancellationToken ct) => s.RecordReturnedAsync(id, ct));
+        rpr.MapPost("/{id:guid}/acceptance", (Guid id, FaultyAcceptBody r, FaultyItemService s, CancellationToken ct) => s.AcceptAsync(id, r.Accepted, r.Findings, ct));
+        rpr.MapPost("/{id:guid}/confirm-records", (Guid id, FaultyItemService s, CancellationToken ct) => s.ConfirmRecordsAsync(id, ct));
+        rpr.MapGet("/documents/{kind}/{id:guid}", async (string kind, Guid id, FaultyItemQueries s, CancellationToken ct) =>
+            Results.Content(await s.DocumentAsync(kind, id, ct).ConfigureAwait(false), "text/html; charset=utf-8"));
+    }
+
     private static void MapMaintenance(RouteGroupBuilder api)
     {
         var mnt = api.MapGroup("/maintenance").WithTags("Maintenance");
@@ -754,6 +879,8 @@ internal static class ApiEndpoints
         mnt.MapGet("/templates", (DetailQueries s, CancellationToken ct) => s.TemplatesAsync(ct));
         mnt.MapGet("/schedules", ([AsParameters] ListQuery q, DetailQueries s, CancellationToken ct) => s.SchedulesAsync(q.UnitId ?? Guid.Empty, ct));
         mnt.MapGet("/inspections/{id:guid}", (Guid id, DetailQueries s, CancellationToken ct) => s.InspectionAsync(id, ct));
+        mnt.MapGet("/inspections/{id:guid}/checklist", async (Guid id, DetailQueries s, CancellationToken ct) =>
+            Results.Content(await s.InspectionChecklistHtmlAsync(id, ct).ConfigureAwait(false), "text/html; charset=utf-8"));
         mnt.MapPost("/inspection-types", async (InspectionTypeRequest r, MaintenanceService s, CancellationToken ct) => Id(await s.CreateInspectionTypeAsync(r.TypeCode, r.Name, r.FrequencyMonths, ct).ConfigureAwait(false)));
         mnt.MapPost("/templates", async (TemplateRequest r, MaintenanceService s, CancellationToken ct) => Id(await s.CreateTemplateAsync(r.TemplateCode, r.InspectionTypeId, r.ItemCategoryId, r.Name, ct).ConfigureAwait(false)));
         mnt.MapPost("/templates/{id:guid}/items", async (Guid id, ChecklistItemRequest r, MaintenanceService s, CancellationToken ct) =>
@@ -790,6 +917,18 @@ internal static class ApiEndpoints
             await s.RecordPreInspectionAsync(id, r.DocumentId, ct).ConfigureAwait(false);
             return Results.NoContent();
         });
+        mnt.MapPost("/firings/{id:guid}/pre-cleaning", async (Guid id, LinkDocumentRequest r, TrainingService s, CancellationToken ct) =>
+        {
+            await s.RecordPreCleaningAsync(id, r.DocumentId, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        mnt.MapPost("/firings/{id:guid}/post-cleaning", async (Guid id, LinkDocumentRequest r, TrainingService s, CancellationToken ct) =>
+        {
+            await s.RecordPostCleaningAsync(id, r.DocumentId, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        mnt.MapGet("/firings/{id:guid}/record", async (Guid id, DetailQueries s, CancellationToken ct) =>
+            Results.Content(await s.FiringRecordHtmlAsync(id, ct).ConfigureAwait(false), "text/html; charset=utf-8"));
         mnt.MapPost("/firings/{id:guid}/issue", async (Guid id, LinkDocumentRequest r, TrainingService s, CancellationToken ct) =>
         {
             await s.LinkIssueAsync(id, r.DocumentId, ct).ConfigureAwait(false);
@@ -871,14 +1010,32 @@ internal static class ApiEndpoints
             await s.CloseAsync(id, r.Remarks, ct).ConfigureAwait(false);
             return Results.NoContent();
         });
+        rec.MapGet("/review-actions", ([AsParameters] ReviewActionsQuery q, DetailQueries s, CancellationToken ct) =>
+            s.ReviewActionsAsync(q.UnitId, q.Kind, q.Status, q.Month, ct));
+        rec.MapGet("/observations", ([AsParameters] ReviewActionsQuery q, DetailQueries s, CancellationToken ct) =>
+            s.ReviewActionsAsync(q.UnitId, "OBSERVATION", q.Status, q.Month, ct));
         rec.MapPost("/review-actions", async (RecordReviewActionRequest r, ReviewActionService s, CancellationToken ct) =>
             Id(await s.RecordAsync(r.UnitId, r.ReviewMonth, r.Decision, r.OwnerPersonId, r.TargetDate, ct).ConfigureAwait(false)));
         rec.MapPost("/observations", async (RecordObservationRequest r, ReviewActionService s, CancellationToken ct) =>
-            Id(await s.RecordObservationAsync(r.UnitId, r.Observation, r.Risk, r.CorrectiveAction, r.OwnerPersonId, r.DueDate, r.InspectionId, ct).ConfigureAwait(false)));
+            Id(await s.RecordObservationAsync(r.UnitId, r.Observation, r.Risk, r.CorrectiveAction, r.OwnerPersonId ?? Guid.Empty, r.DueDate ?? default, r.InspectionId, ct).ConfigureAwait(false)));
         rec.MapPost("/review-actions/{id:guid}/review", async (Guid id, ReviewActionService s, CancellationToken ct) =>
         {
             await s.ReviewAsync(id, ct).ConfigureAwait(false);
             return Results.NoContent();
+        });
+        rec.MapPost("/review-actions/{id:guid}/reopen", async (Guid id, ReopenObservationRequest r, ReviewActionService s, CancellationToken ct) =>
+        {
+            await s.ReopenAsync(id, r.Reason, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        rec.MapPost("/review-actions/{id:guid}/evidence", (Guid id, UploadEvidenceRequest r, ReviewActionService s, CancellationToken ct) =>
+            s.UploadEvidenceAsync(id, r.FileName, r.Content, r.Remarks, ct));
+        rec.MapGet("/review-actions/{id:guid}/evidence", (Guid id, ReviewActionService s, CancellationToken ct) =>
+            s.ListEvidenceAsync(id, ct));
+        rec.MapGet("/review-actions/{id:guid}/evidence/{evidenceId:guid}", async (Guid id, Guid evidenceId, ReviewActionService s, CancellationToken ct) =>
+        {
+            var file = await s.GetEvidenceFileAsync(id, evidenceId, ct).ConfigureAwait(false);
+            return Results.File(file.Content, file.Metadata.ContentType, file.Metadata.FileName);
         });
         rec.MapPost("/review-actions/{id:guid}/complete", async (Guid id, CompleteReviewActionRequest r, ReviewActionService s, CancellationToken ct) =>
         {
@@ -895,7 +1052,9 @@ internal static class ApiEndpoints
             return Results.NoContent();
         });
         rec.MapPost("/verifications", async (VerificationRequest r, ReconciliationService s, CancellationToken ct) =>
-            Id(await s.StartVerificationAsync(r.UnitId, r.StoreId, r.StartedAt, r.SourceReference, r.Remarks, ct).ConfigureAwait(false)));
+            Id(await s.StartVerificationAsync(r.UnitId, r.StoreId, r.StartedAt, r.SourceReference, r.Remarks, r.IsAnnual, r.IsBlindCount, ct).ConfigureAwait(false)));
+        rec.MapGet("/verifications/{id:guid}/count-sheet", async (Guid id, [AsParameters] CountSheetQuery q, DetailQueries s, CancellationToken ct) =>
+            Results.Content(await s.VerificationCountSheetHtmlAsync(id, q.Blind, ct).ConfigureAwait(false), "text/html; charset=utf-8"));
         rec.MapPost("/verifications/{id:guid}/members", async (Guid id, MemberRequest r, ReconciliationService s, CancellationToken ct) =>
         {
             await s.AddMemberAsync(id, r.PersonId, r.MemberRole, ct).ConfigureAwait(false);

@@ -14,9 +14,12 @@ public sealed record PermanentIssueRow(PermanentIssueListItem Item)
 
     public string Reason => Item.LastReason ?? string.Empty;
 
+    /// <summary>The role whose step the issue is waiting on; blank once it is closed, cancelled or expired.</summary>
+    public string WaitingFor => Item.StageCode is "CLOSED" or "CANCELLED" or "EXPIRED" ? "—" : Item.WaitingForRoleCode ?? "—";
+
     public string Flags => string.Join(" · ", new[]
     {
-        Item.IsUrgent ? Localization.Loc.Instance["Issue.Flag.Urgent"] : null,
+        Item.IsUrgent && Item.StageCode is not ("CLOSED" or "CANCELLED" or "EXPIRED") ? Localization.Loc.Instance["Issue.Flag.Urgent"] : null,
         Item.NoDelegateFlag ? Localization.Loc.Instance["Issue.Flag.NoDelegate"] : null,
         Item.IdenticalItemHeld ? Localization.Loc.Instance["Issue.Flag.Duplicate"] : null,
     }.Where(x => x is not null));

@@ -14,11 +14,14 @@ public sealed class ReturnRequestRulesTests
     private static string CodeOf(Action act) => Assert.Throws<BusinessRuleException>(act).Code;
 
     [Fact]
-    public void Only_the_p1_status_vocabulary_exists()
+    public void The_status_vocabulary_has_unreturned_but_no_assessment_status()
     {
         Assert.Equal(["EXPECTED", "RECEIVED", "POSTED", "CANCELLED"], ReturnLineStatuses.All);
         Assert.DoesNotContain("ASSESSED", ReturnRequestStatuses.All);
-        Assert.DoesNotContain("UNRETURNED", ReturnRequestStatuses.All);
+        Assert.Contains("UNRETURNED", ReturnRequestStatuses.All);
+        Assert.True(ReturnRequestRules.CanMoveRequest("REQUESTED", "UNRETURNED"));
+        Assert.True(ReturnRequestRules.CanMoveRequest("PRESENTED", "UNRETURNED"));
+        Assert.False(ReturnRequestRules.CanMoveRequest("RECEIVED", "UNRETURNED"));
     }
 
     [Fact]

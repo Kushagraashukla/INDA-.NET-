@@ -1,4 +1,4 @@
-using Inventory.Domain.Modules.Demands;
+﻿using Inventory.Domain.Modules.Demands;
 
 namespace Inventory.Application.Modules.Demands;
 
@@ -61,6 +61,17 @@ public sealed record DutyIndentListItem(
     string StatusCode, string? RaisedByName, DateTime CreatedAt, DateTime? SubmittedAt, string? WaitingForRoleCode, string? LastReason, int LineCount, int IssuedLines, int OutstandingLines,
     bool IsDirect = false);
 
+/// <summary>One W2 step that waits for the signed-in user (Home "pending work").</summary>
+public sealed record DutyTaskRow(Guid SubjectId, string SubjectType, string Reference, string ActionCode, Guid UnitId, DateTime Since, string? Title);
+
+public static class DutyTaskActions
+{
+    public const string PrepareIssue = "PREPARE_ISSUE";
+    public const string VerifyIssue = "VERIFY_ISSUE";
+    public const string VerifyReturn = "VERIFY_RETURN";
+    public const string CloseDay = "CLOSE_DAY";
+}
+
 public sealed record DutyIndentLineView(
     Guid Id, int LineNo, Guid ItemTypeId, string ItemCode, string ItemName, bool IsSerialized, Guid PersonId, string PersonName, string PersonnelNumber,
     int RequestedQuantity, int? ApprovedQuantity, int IssuedQuantity, string? ActivityDescription, string StatusCode);
@@ -80,6 +91,11 @@ public sealed record DutyIndentDetail(
 
 /// <summary>A serial that may be drawn on duty: serviceable, in the store, unassigned, not reserved, not out and not awaiting maintenance.</summary>
 public sealed record DutyAvailableSerial(Guid SerializedItemId, string SerialNumber, Guid StoreId, string StoreName);
+
+/// <summary>A weapon found by its Asset ID (barcode) within a unit's duty scope. Facts only; nothing here authorises an issue or return.</summary>
+public sealed record DutyScannedWeapon(
+    Guid SerializedItemId, string AssetId, Guid ItemTypeId, string Nomenclature, string CategoryName, string SerialNumber,
+    string StoreName, string PresenceCode, string ServiceabilityCode, bool Assigned);
 
 public sealed record DutyAvailableLot(Guid LotId, string LotNumber, int Quantity, Guid StoreId, string StoreName);
 
@@ -152,6 +168,8 @@ public interface IDutyData
     Task<DutyIssueLineView?> GetIssueLineViewAsync(Guid id, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<DutyAvailableSerial>> ListAvailableSerialsAsync(Guid unitId, Guid itemTypeId, CancellationToken cancellationToken);
+
+    Task<DutyScannedWeapon?> FindScannedWeaponAsync(Guid unitId, string assetId, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<DutyAvailableLot>> ListAvailableLotsAsync(Guid unitId, Guid itemTypeId, CancellationToken cancellationToken);
 

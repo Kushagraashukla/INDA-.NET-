@@ -58,6 +58,9 @@ public sealed class ChecklistItem
     public string ResponseTypeCode { get; set; } = ChecklistResponseTypes.PassFail;
 
     public bool IsMandatory { get; set; } = true;
+
+    /// <summary>Checklist category (<c>VerificationCategories</c>) for Inspection &amp; Verification templates; null for equipment-inspection items.</summary>
+    public string? CategoryCode { get; set; }
 }
 
 /// <summary>Planned periodic inspection (table <c>mnt_schedule</c>, T45).</summary>
@@ -246,7 +249,7 @@ public static class CondemnationStatuses
 
 /// <summary>
 /// Training firing record (table <c>mnt_training_firing</c>): the training order, the pre-training inspection, the issue and return
-/// documents, the post-training inspection and the round count reconciliation. Administrative accounting only.
+/// documents, the post-training inspection, the cleaning of the arms before and after, and the round count reconciliation. Administrative accounting only.
 /// </summary>
 public sealed class TrainingFiring
 {
@@ -273,6 +276,12 @@ public sealed class TrainingFiring
 
     public Guid? PostInspectionId { get; set; }
 
+    /// <summary>The cleaning of the arms recorded before the rounds are issued (an inspection of the pre-firing cleaning type).</summary>
+    public Guid? PreCleaningId { get; set; }
+
+    /// <summary>The cleaning of the arms recorded after the firing, before the firing is closed.</summary>
+    public Guid? PostCleaningId { get; set; }
+
     public int? IssuedQuantity { get; set; }
 
     public int? ExpendedQuantity { get; set; }
@@ -286,6 +295,13 @@ public sealed class TrainingFiring
     public DateTime? ClosedAt { get; set; }
 
     public long RowVersion { get; set; } = 1;
+}
+
+/// <summary>Inspection type codes the training firing relies on for the cleaning of the arms.</summary>
+public static class FiringCleaningTypes
+{
+    public const string PreFiring = "PRE_FIRING_CLEANING";
+    public const string PostFiring = "POST_FIRING_CLEANING";
 }
 
 public static class FiringStatuses

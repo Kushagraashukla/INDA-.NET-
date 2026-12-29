@@ -18,6 +18,15 @@ internal sealed class WeaponData(InventoryDbContext db) : IWeaponData
             .OrderByDescending(e => e.EntrySeq).Select(e => (Guid?)e.OwnerUnitId).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task<bool> HeldWithinScopeOfAsync(Guid serializedItemId, Guid viewingUnitId, CancellationToken cancellationToken)
+    {
+        var scope = (await HierarchyQueries.UnitAncestorsAsync(db, viewingUnitId, cancellationToken).ConfigureAwait(false)).Append(viewingUnitId).ToList();
+        return await (from h in db.Holdings.AsNoTracking()
+                      join st in db.Stores.AsNoTracking() on h.StoreId equals st.Id
+                      where h.SerializedItemId == serializedItemId && h.Quantity > 0 && scope.Contains(st.UnitId)
+                      select h.Id).AnyAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task<WeaponRecord?> GetAsync(Guid serializedItemId, CancellationToken cancellationToken)
     {
         var identity = await (

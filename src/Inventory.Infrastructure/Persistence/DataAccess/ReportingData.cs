@@ -108,6 +108,15 @@ internal sealed class ReportingData(InventoryDbContext db) : IReportingData
     public async Task<IReadOnlyList<InspectionItem>> GetInspectionItemsAsync(IReadOnlyCollection<Guid> inspectionIds, CancellationToken cancellationToken) =>
         await db.InspectionItems.AsNoTracking().Where(i => inspectionIds.Contains(i.InspectionId)).ToListAsync(cancellationToken).ConfigureAwait(false);
 
+    public async Task<IReadOnlyList<InspectionResponse>> GetInspectionResponsesAsync(IReadOnlyCollection<Guid> inspectionItemIds, CancellationToken cancellationToken) =>
+        await db.InspectionResponses.AsNoTracking().Where(r => inspectionItemIds.Contains(r.InspectionItemId)).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<ChecklistTemplate>> GetChecklistTemplatesAsync(CancellationToken cancellationToken) =>
+        await db.ChecklistTemplates.AsNoTracking().OrderBy(t => t.TemplateCode).ThenByDescending(t => t.VersionNo).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<ChecklistItem>> GetChecklistItemsAsync(IReadOnlyCollection<Guid> templateIds, CancellationToken cancellationToken) =>
+        await db.ChecklistItems.AsNoTracking().Where(i => templateIds.Contains(i.TemplateId)).OrderBy(i => i.ItemNo).ToListAsync(cancellationToken).ConfigureAwait(false);
+
     public async Task<IReadOnlyList<InspectionSchedule>> GetSchedulesAsync(IReadOnlyCollection<Guid> unitIds, CancellationToken cancellationToken) =>
         await db.InspectionSchedules.AsNoTracking().Where(s => unitIds.Contains(s.UnitId)).ToListAsync(cancellationToken).ConfigureAwait(false);
 
@@ -124,6 +133,12 @@ internal sealed class ReportingData(InventoryDbContext db) : IReportingData
         await db.Verifications.AsNoTracking()
             .Where(v => unitIds.Contains(v.UnitId) && v.StartedAt >= fromUtc && v.StartedAt < toUtc)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<CountLine>> GetCountLinesAsync(IReadOnlyCollection<Guid> verificationIds, CancellationToken cancellationToken) =>
+        await db.CountLines.AsNoTracking().Where(c => verificationIds.Contains(c.VerificationId)).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<VerificationMember>> GetVerificationMembersAsync(IReadOnlyCollection<Guid> verificationIds, CancellationToken cancellationToken) =>
+        await db.VerificationMembers.AsNoTracking().Where(m => verificationIds.Contains(m.VerificationId)).ToListAsync(cancellationToken).ConfigureAwait(false);
 
     public async Task<IReadOnlyList<(ApprovalRequest Request, IReadOnlyList<ApprovalRequestStep> Steps)>> GetApprovalHistoryAsync(
         IReadOnlyCollection<Guid> unitIds, DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken)
@@ -225,7 +240,9 @@ internal sealed class ReportingData(InventoryDbContext db) : IReportingData
                 db.Inspections.Where(i => i.Id == f.PostInspectionId).Select(i => i.InspectionNumber).FirstOrDefault(),
                 db.Documents.Where(d => d.Id == f.IssueDocumentId).Select(d => d.DocumentNumber).FirstOrDefault(),
                 db.Documents.Where(d => d.Id == f.ReturnDocumentId).Select(d => d.DocumentNumber).FirstOrDefault(),
-                f.IssuedQuantity, f.ExpendedQuantity, f.ReturnedQuantity))
+                f.IssuedQuantity, f.ExpendedQuantity, f.ReturnedQuantity,
+                db.Inspections.Where(i => i.Id == f.PreCleaningId).Select(i => i.InspectionNumber).FirstOrDefault(),
+                db.Inspections.Where(i => i.Id == f.PostCleaningId).Select(i => i.InspectionNumber).FirstOrDefault()))
             .ToListAsync(cancellationToken).ConfigureAwait(false);
 
     public async Task<IReadOnlyList<ControlledDocumentRow>> GetControlledDocumentRowsAsync(IReadOnlyCollection<Guid> unitIds, CancellationToken cancellationToken) =>

@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -400,6 +400,45 @@ public sealed class DutyWorkflowTests
         await using var context = e.World.Host.NewContext();
         var posted = await context.Documents.SingleAsync(d => d.DocumentKindCode == DocumentKinds.DutyOut, Ct);
         Assert.Equal(DocumentStatuses.Posted, posted.StatusCode);
+    }
+
+    private static async Task<List<string>> DutyHomeAsync(Env e, string user)
+    {
+        var tasks = await OkAsync(e[user].GetAsync("/api/workflow/tasks", Ct));
+        return [.. tasks.EnumerateArray().Where(t => t.GetProperty("kind").GetString() == "DUTY" && t.GetProperty("actionCode").GetString() != "CLOSE_DAY").Select(t => t.GetProperty("actionCode").GetString()!)];
+    }
+
+    [Fact]
+    public async Task Each_duty_step_shows_on_the_Home_list_of_the_role_that_acts_next_and_leaves_it_when_done()
+    {
+        await using var e = await Env.CreateAsync();
+        Assert.Empty(await DutyHomeAsync(e, "knco"));
+
+        var indentId = await ApprovedAsync(e);
+        Assert.Contains("PREPARE_ISSUE", await DutyHomeAsync(e, "knco"));
+        Assert.Empty(await DutyHomeAsync(e, "kjco"));          // the counter check is not asked for before something is prepared
+        Assert.Empty(await DutyHomeAsync(e, "hav"));
+
+        var lineId = await PrepareAsync(e, indentId, e.Rifle1);
+        Assert.DoesNotContain("PREPARE_ISSUE", await DutyHomeAsync(e, "knco"));   // one rifle was asked for and it is prepared
+        Assert.Contains("VERIFY_ISSUE", await DutyHomeAsync(e, "kjco"));
+
+        await OkAsync(VerifyIssue(e, "kjco", lineId, "D-100"));
+        Assert.Empty(await DutyHomeAsync(e, "kjco"));
+
+        await OkAsync(Return(e, lineId, "D-100"));
+        Assert.Contains("VERIFY_RETURN", await DutyHomeAsync(e, "kjco"));
+        Assert.Empty(await DutyHomeAsync(e, "knco"));
+
+        await OkAsync(VerifyReturn(e, "kjco", lineId, "D-100"));
+        Assert.Empty(await DutyHomeAsync(e, "kjco"));
+
+        // W2 step 7: a day on which items were issued is a day-close task for the Kote JCO only, until the day is closed.
+        async Task<List<string>> DayCloseAsync(string user) => [.. (await OkAsync(e[user].GetAsync("/api/workflow/tasks", Ct))).EnumerateArray()
+            .Where(t => t.GetProperty("actionCode").GetString() == "CLOSE_DAY").Select(t => t.GetProperty("reference").GetString()!)];
+        Assert.Single(await DayCloseAsync("kjco"));
+        Assert.Empty(await DayCloseAsync("knco"));
+        Assert.Empty(await DayCloseAsync("hav"));
     }
 
     [Fact]

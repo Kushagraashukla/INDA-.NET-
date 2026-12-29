@@ -302,7 +302,7 @@ internal sealed class ListQueryData(InventoryDbContext db) : IListQueryData
         }
 
         return await PageAsync(query, page, new() { ["firingNumber"] = f => f.FiringNumber, ["trainingDate"] = f => f.TrainingDate },
-            f => new FiringListItem(f.Id, f.FiringNumber, f.UnitId, f.TrainingDate, f.Purpose, f.AuthorityReference, f.StatusCode, f.IssuedQuantity, f.ExpendedQuantity, f.ReturnedQuantity),
+            f => new FiringListItem(f.Id, f.FiringNumber, f.UnitId, f.TrainingDate, f.Purpose, f.AuthorityReference, f.StatusCode, f.IssuedQuantity, f.ExpendedQuantity, f.ReturnedQuantity, f.PreInspectionId, f.PreCleaningId, f.PostInspectionId, f.PostCleaningId),
             cancellationToken).ConfigureAwait(false);
     }
 

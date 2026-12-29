@@ -39,7 +39,8 @@ public sealed class ReportService(
     IUnitOfWork unitOfWork,
     IClock clock,
     IEnumerable<IReportRenderer> renderers,
-    Maintenance.TechnicalAcceptanceGate acceptance)
+    Maintenance.TechnicalAcceptanceGate acceptance,
+    Reconciliation.IObservationEvidenceStore evidenceStore)
 {
     private async Task<string> GeneratedByAsync(CancellationToken cancellationToken)
     {
@@ -138,6 +139,7 @@ public sealed class ReportService(
                     LossInquiryDays = await administration.GetIntegerAsync(SettingKeys.LossInquiryDays, SettingKeys.LossInquiryDaysSeed, ct).ConfigureAwait(false),
                     GeneratedBy = await GeneratedByAsync(ct).ConfigureAwait(false),
                     PendingAcceptance = async (receiptId, token) => (await acceptance.PendingForReceiptAsync(receiptId, token).ConfigureAwait(false)).Count,
+                    EvidenceByAction = evidenceStore.ListByActionsAsync,
                 };
                 // REQ-08-01: an administrator can switch a register off for the installation with the term "report.<CODE>.not_applicable" = "true"
                 // (and rename it with "report.<CODE>.title"); both live in the existing terminology table.

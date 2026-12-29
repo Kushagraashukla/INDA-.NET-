@@ -186,6 +186,16 @@ internal sealed class RecordNumbers(InventoryDbContext db) : IRecordNumbers
             return await NextReturnNumberAsync(year, cancellationToken).ConfigureAwait(false);
         }
 
+        if (series == RecordSeries.RepairDemand)
+        {
+            return await NextRepairDemandNumberAsync(year, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (series == RecordSeries.TransferRequest)
+        {
+            return await NextTransferNumberAsync(year, cancellationToken).ConfigureAwait(false);
+        }
+
         // W1 numbers follow the approved workflow's DEM-yyyy-nnnn, IO-yyyy-nnnn, ISV-yyyy-nnnn.
         if (series is RecordSeries.PermanentDemand or RecordSeries.IssueOrder or RecordSeries.IssueVoucher or RecordSeries.DutyIndent or RecordSeries.ExpectedReceipt or RecordSeries.WeaponRegistration)
         {
@@ -256,6 +266,40 @@ internal sealed class RecordNumbers(InventoryDbContext db) : IRecordNumbers
                 + Pending<Discrepancy>(e => e.DiscrepancyNumber, start),
         };
         return FormattableString.Invariant($"{start}{count + 1:D5}");
+    }
+
+    private async Task<string> NextRepairDemandNumberAsync(int year, CancellationToken cancellationToken)
+    {
+        var begin = FormattableString.Invariant($"RPD-{year}-");
+        var saved = await db.Set<Domain.Modules.Maintenance.RepairDemand>().AsNoTracking().Where(e => e.DemandNumber.StartsWith(begin)).Select(e => e.DemandNumber).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var pending = db.ChangeTracker.Entries<Domain.Modules.Maintenance.RepairDemand>().Where(e => e.State == EntityState.Added).Select(e => e.Entity.DemandNumber);
+        var highest = 0;
+        foreach (var number in saved.Concat(pending).Where(n => n.StartsWith(begin, StringComparison.Ordinal)))
+        {
+            if (int.TryParse(number.AsSpan(begin.Length), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var suffix) && suffix > highest)
+            {
+                highest = suffix;
+            }
+        }
+
+        return FormattableString.Invariant($"{begin}{highest + 1:D4}");
+    }
+
+    private async Task<string> NextTransferNumberAsync(int year, CancellationToken cancellationToken)
+    {
+        var begin = FormattableString.Invariant($"TRF-{year}-");
+        var saved = await db.TransferRequests.AsNoTracking().Where(e => e.TransferNumber.StartsWith(begin)).Select(e => e.TransferNumber).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var pending = db.ChangeTracker.Entries<Domain.Modules.Demands.TransferRequest>().Where(e => e.State == EntityState.Added).Select(e => e.Entity.TransferNumber);
+        var highest = 0;
+        foreach (var number in saved.Concat(pending).Where(n => n.StartsWith(begin, StringComparison.Ordinal)))
+        {
+            if (int.TryParse(number.AsSpan(begin.Length), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var suffix) && suffix > highest)
+            {
+                highest = suffix;
+            }
+        }
+
+        return FormattableString.Invariant($"{begin}{highest + 1:D4}");
     }
 
     private async Task<string> NextReturnNumberAsync(int year, CancellationToken cancellationToken)

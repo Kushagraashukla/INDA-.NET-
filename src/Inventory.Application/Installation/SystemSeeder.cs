@@ -1,4 +1,4 @@
-using Inventory.Application.Common.Abstractions;
+﻿using Inventory.Application.Common.Abstractions;
 using Inventory.Application.Common.Security;
 using Inventory.Application.Modules.Administration;
 using Inventory.Application.Modules.Identity;
@@ -19,6 +19,7 @@ public sealed class SystemSeeder(
     IAdministrationData data,
     IIdentityData identity,
     PermissionCatalogSeeder permissions,
+    Modules.Inspections.VerificationSeeder verification,
     IUnitOfWork unitOfWork)
 {
     public const string ApproverRoleCode = SettingKeys.ApprovalDefaultRoleCodeSeed;
@@ -44,10 +45,15 @@ public sealed class SystemSeeder(
         (SettingKeys.SopVersion, "1.0", SettingValueTypes.String, "Version of the unit SOP"),
         (SettingKeys.IssueOrderValidityDays, "", SettingValueTypes.String, "Days an Issue Order stays valid (W1 step 8): NOT CONFIRMED by the unit; empty = orders do not expire and are flagged"),
         (SettingKeys.UrgentTimerHours, "", SettingValueTypes.String, "Hours within which an URGENT permanent-issue demand should be decided: NOT CONFIRMED by the unit; empty = no timer"),
+        (SettingKeys.RepairAgeingDays, "", SettingValueTypes.String, "W4: days a repair case may stay open before the Quartermaster is alerted; NOT CONFIRMED by the unit; empty = not flagged"),
+        (SettingKeys.RepairAgeingEscalationDays, "", SettingValueTypes.String, "W4: further days after the first ageing alert before the Second-in-Command is alerted; NOT CONFIRMED by the unit; empty = not escalated"),
+        (SettingKeys.TransferAckDays, "", SettingValueTypes.String, "W6: days a dispatched transfer may wait for the consignee's acknowledgement before it is flagged; NOT CONFIRMED by the unit; empty = not flagged"),
+        (SettingKeys.TransferAckAutoDiscrepancy, "false", SettingValueTypes.String, "W6: when true, a transfer with no acknowledgement within TRANSFER_ACK_DAYS gets a missing-item discrepancy opened automatically (the request stays in transit so a late acknowledgement can still be recorded); NOT CONFIRMED by the unit; default false"),
         (SettingKeys.DutyReturnCutoffTime, "", SettingValueTypes.String, "W2: local time (HH:mm) by which duty items must be back; NOT CONFIRMED by the unit; empty = no cut-off, nothing is flagged overdue"),
         (SettingKeys.DutyEscalateToCommanderMinutes, "", SettingValueTypes.String, "W2: minutes after the cut-off before an unreturned item is escalated from the Kote JCO to the Company Commander; NOT CONFIRMED; empty = no escalation"),
         (SettingKeys.DutyEscalateToQuartermasterMinutes, "", SettingValueTypes.String, "W2: minutes after the cut-off before an unreturned item is escalated to the Quartermaster; NOT CONFIRMED; empty = no escalation"),
         (SettingKeys.TrainingMaxCustodyDays, "", SettingValueTypes.String, "W2: how many days training items may stay out; NOT CONFIRMED by the unit; empty = training is not forced to return the same day and no deadline is applied"),
+        (SettingKeys.AmmunitionCategoryCodes, "", SettingValueTypes.String, "W8: Item Catalogue category codes (comma-separated, sub-categories included) whose lot-tracked consumable item types may be used for Ammunition Accounts; NOT CONFIRMED by the unit; empty = no ammunition type is offered"),
         (SettingKeys.EscalateAfterDays, "3", SettingValueTypes.Integer, "Days a pending item waits before it is escalated to the quartermaster"),
         (SettingKeys.EscalateToCoAfterDays, "7", SettingValueTypes.Integer, "Days a pending item waits before it is escalated to the commanding officer"),
         (SettingKeys.LossInquiryDays, "3", SettingValueTypes.Integer, "Days a reported loss may wait before an inquiry is requested (flagged by the audit checks)"),
@@ -83,6 +89,10 @@ public sealed class SystemSeeder(
         (LookupLists.ReturnCondition, "Return condition", [("SERVICEABLE", "Serviceable"), ("DEFECT_REPORTED", "Defect reported")]),
         (LookupLists.DefectType, "Defect type", []),
         (LookupLists.VerificationType, "Verification type", []),
+        // W3: the occasions on which custody ends (the SOP's "When" line: posting out, leave beyond limit, discharge, replacement, role change, order recalled).
+        (LookupLists.ReturnReason, "Return reason",
+            [("POSTING_OUT", "Posting out"), ("LEAVE_BEYOND_LIMIT", "Leave beyond limit"), ("DISCHARGE", "Discharge"),
+             ("REPLACEMENT", "Replacement"), ("ROLE_CHANGE", "Role change"), ("ORDER_RECALLED", "Order recalled")]),
     ];
 
     private static readonly Dictionary<string, string> ReportTitles = new(StringComparer.Ordinal)
@@ -101,6 +111,8 @@ public sealed class SystemSeeder(
         [ReportCodes.AuditTrail] = "Audit Trail Extract",
         [ReportCodes.SecurityEvents] = "Security Events",
         [ReportCodes.WeeklyReturn] = "Weekly Return",
+        [ReportCodes.InspectionChecklist] = "Inspection Checklist (SOP Section 7.1)",
+        [ReportCodes.StockVerificationCertificate] = "Stock Verification Certificate",
     };
 
     /// <summary>Seeds everything missing; returns the number of records added.</summary>
@@ -108,11 +120,17 @@ public sealed class SystemSeeder(
     {
         // mnt.certify is new: an installation that predates it gets it on its Armourer profile once (never re-added if an administrator removes it).
         _newPermissions.Clear();
-        foreach (var code in new[] { PermissionCatalog.MaintenanceCertify, PermissionCatalog.TrainingRecord, PermissionCatalog.PrivateArmsRecord, PermissionCatalog.AmmunitionAccount, PermissionCatalog.BoardOrder,
+        foreach (var code in new[] { PermissionCatalog.MaintenanceCertify, PermissionCatalog.TrainingRecord, PermissionCatalog.PrivateArmsRecord, PermissionCatalog.AmmunitionAccount, PermissionCatalog.AmmunitionRequire, PermissionCatalog.AmmunitionApprove, PermissionCatalog.AmmunitionReceive, PermissionCatalog.AmmunitionReconcile, PermissionCatalog.AmmunitionVerify, PermissionCatalog.AmmunitionView, PermissionCatalog.BoardOrder,
             PermissionCatalog.DemandReserve, PermissionCatalog.DemandUrgent, PermissionCatalog.RosterManage, PermissionCatalog.HandoverPrepare,
             PermissionCatalog.HandoverVerify, PermissionCatalog.HandoverAcknowledge, PermissionCatalog.HandoverWitness, PermissionCatalog.HandoverAccount,
             PermissionCatalog.DutyRaise, PermissionCatalog.DutyIssue, PermissionCatalog.DutyVerify, PermissionCatalog.DutyAcknowledge, PermissionCatalog.DutyDirect, PermissionCatalog.DutySheetApprove,
-            PermissionCatalog.ReceiptRegister, PermissionCatalog.ReceiptEnter, PermissionCatalog.ReceiptAccept, PermissionCatalog.ReceiptCustody, PermissionCatalog.ReceiptCatalogueCreate })
+            PermissionCatalog.ReturnRaise, PermissionCatalog.ReturnReceive, PermissionCatalog.ReturnVerify, PermissionCatalog.ReturnAcknowledge, PermissionCatalog.ReturnAccount,
+            PermissionCatalog.TransferRaise, PermissionCatalog.TransferApprove, PermissionCatalog.TransferPrepare, PermissionCatalog.TransferVerify, PermissionCatalog.TransferReceive, PermissionCatalog.TransferAccount,
+            PermissionCatalog.RepairTakeIn, PermissionCatalog.RepairReview, PermissionCatalog.RepairDemand, PermissionCatalog.RepairApprove,
+            PermissionCatalog.ReceiptRegister, PermissionCatalog.ReceiptEnter, PermissionCatalog.ReceiptAccept, PermissionCatalog.ReceiptCustody, PermissionCatalog.ReceiptCatalogueCreate,
+            PermissionCatalog.VerificationCoordinate, PermissionCatalog.VerificationInspect, PermissionCatalog.VerificationReview, PermissionCatalog.VerificationPrecheck, PermissionCatalog.VerificationSchedule,
+            PermissionCatalog.VerificationSpecial, PermissionCatalog.VerificationView,
+            PermissionCatalog.VerificationVerify, PermissionCatalog.VerificationOwnActions, PermissionCatalog.VerificationAuthority })
         {
             if (await identity.FindPermissionAsync(code, cancellationToken).ConfigureAwait(false) is null)
             {
@@ -190,6 +208,8 @@ public sealed class SystemSeeder(
         await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
         added += await RetireHavildarAsync(ct).ConfigureAwait(false);
         await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
+        added += await verification.SeedAsync(ct).ConfigureAwait(false);
+        await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
         return added;
     }
 
@@ -247,40 +267,47 @@ public sealed class SystemSeeder(
     internal static readonly (string Code, string Name, string Portal, string[] Permissions)[] PortalProfiles =
     [
         ("BDE_AUTHORITY", "Brigade authorising officer", PortalCodes.Brigade,
-            [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.DocumentPost, PermissionCatalog.ReportGenerate]),
-        ("BN_CO", "Commanding Officer", PortalCodes.BattalionCommand, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.ReportGenerate, PermissionCatalog.BoardOrder]),
-        ("BN_2IC", "Second-in-Command", PortalCodes.BattalionCommand, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.ReportGenerate]),
-        ("BN_ADJUTANT", "Adjutant", PortalCodes.Adjutant, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.RosterManage]),
+            [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.DocumentPost, PermissionCatalog.ReportGenerate, PermissionCatalog.VerificationSpecial, PermissionCatalog.VerificationView]),
+        ("BN_CO", "Commanding Officer", PortalCodes.BattalionCommand, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.MaintenanceRecord, PermissionCatalog.ReconciliationRecord, PermissionCatalog.ReportGenerate, PermissionCatalog.BoardOrder, PermissionCatalog.TransferApprove, PermissionCatalog.RepairApprove, PermissionCatalog.VerificationInspect, PermissionCatalog.VerificationReview, PermissionCatalog.VerificationSchedule, PermissionCatalog.VerificationSpecial, PermissionCatalog.VerificationView, PermissionCatalog.VerificationVerify, PermissionCatalog.VerificationOwnActions]),
+        ("BN_2IC", "Second-in-Command", PortalCodes.BattalionCommand, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.MaintenanceRecord, PermissionCatalog.ReconciliationRecord, PermissionCatalog.ReportGenerate, PermissionCatalog.VerificationInspect, PermissionCatalog.VerificationReview, PermissionCatalog.VerificationSchedule, PermissionCatalog.VerificationSpecial, PermissionCatalog.VerificationView, PermissionCatalog.VerificationVerify, PermissionCatalog.VerificationOwnActions]),
+        ("BN_ADJUTANT", "Adjutant", PortalCodes.Adjutant, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.RosterManage, PermissionCatalog.VerificationInspect, PermissionCatalog.VerificationView, PermissionCatalog.VerificationOwnActions]),
         ("BN_SUB_MAJOR", "Subedar Major", PortalCodes.BattalionCommand, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.DemandUrgent]),
         ("QUARTERMASTER", "Quartermaster", PortalCodes.Quartermaster,
             [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.DocumentPost, PermissionCatalog.AssignmentManage,
-             PermissionCatalog.ReconciliationRecord, PermissionCatalog.ReportGenerate, PermissionCatalog.PeriodManage, PermissionCatalog.HandoverAccount, PermissionCatalog.ReceiptRegister, PermissionCatalog.ReceiptAccept, PermissionCatalog.ReceiptCatalogueCreate]),
-        ("KOTE_CO", "Battalion CO (Kote)", PortalCodes.KoteOperations, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.ReportGenerate]),
-        ("KOTE_JCO", "Battalion JCO (Kote)", PortalCodes.KoteOperations, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.ReconciliationRecord, PermissionCatalog.DemandReserve, PermissionCatalog.HandoverVerify, PermissionCatalog.DutyVerify, PermissionCatalog.ReceiptCustody]),
+             PermissionCatalog.ReconciliationRecord, PermissionCatalog.ReportGenerate, PermissionCatalog.PeriodManage, PermissionCatalog.HandoverAccount, PermissionCatalog.ReturnAccount, PermissionCatalog.TransferRaise, PermissionCatalog.TransferAccount, PermissionCatalog.RepairDemand, PermissionCatalog.ReceiptRegister, PermissionCatalog.ReceiptAccept, PermissionCatalog.ReceiptCatalogueCreate, PermissionCatalog.VerificationInspect, PermissionCatalog.VerificationView, PermissionCatalog.VerificationOwnActions]),
+        ("KOTE_CO", "Battalion CO (Kote)", PortalCodes.KoteOperations, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.ReportGenerate, PermissionCatalog.TransferApprove, PermissionCatalog.RepairApprove]),
+        ("KOTE_JCO", "Battalion JCO (Kote)", PortalCodes.KoteOperations, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.ReconciliationRecord, PermissionCatalog.DemandReserve, PermissionCatalog.HandoverVerify, PermissionCatalog.DutyVerify, PermissionCatalog.ReturnVerify, PermissionCatalog.TransferVerify, PermissionCatalog.RepairReview, PermissionCatalog.ReceiptCustody, PermissionCatalog.VerificationInspect, PermissionCatalog.VerificationView, PermissionCatalog.VerificationOwnActions]),
         ("KOTE_NCO", "Battalion NCO (Kote)", PortalCodes.KoteOperations,
-            [PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.AssignmentManage, PermissionCatalog.PersonnelManage, PermissionCatalog.HandoverPrepare, PermissionCatalog.HandoverAcknowledge, PermissionCatalog.DutyIssue, PermissionCatalog.ReceiptEnter]),
-        ("ARMOURER", "Armourer", PortalCodes.Armourer, [PermissionCatalog.StockView, PermissionCatalog.MaintenanceRecord, PermissionCatalog.MaintenanceCertify, PermissionCatalog.TrainingRecord]),
-        ("COY_COMMANDER", "Company Commander", PortalCodes.Company, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView]),
-        ("COY_JCO", "Company JCO", PortalCodes.Company, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.DutySheetApprove]),
+            [PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.AssignmentManage, PermissionCatalog.PersonnelManage, PermissionCatalog.HandoverPrepare, PermissionCatalog.HandoverAcknowledge, PermissionCatalog.DutyIssue, PermissionCatalog.ReturnReceive, PermissionCatalog.ReturnAcknowledge, PermissionCatalog.TransferPrepare, PermissionCatalog.TransferReceive, PermissionCatalog.RepairTakeIn, PermissionCatalog.DefectReport, PermissionCatalog.ReceiptEnter, PermissionCatalog.VerificationOwnActions]),
+        ("ARMOURER", "Armourer", PortalCodes.Armourer, [PermissionCatalog.StockView, PermissionCatalog.MaintenanceRecord, PermissionCatalog.MaintenanceCertify, PermissionCatalog.TrainingRecord, PermissionCatalog.VerificationInspect, PermissionCatalog.VerificationOwnActions]),
+        ("COY_COMMANDER", "Company Commander", PortalCodes.Company, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.AmmunitionApprove, PermissionCatalog.AmmunitionView, PermissionCatalog.VerificationInspect, PermissionCatalog.VerificationView, PermissionCatalog.VerificationOwnActions]),
+        ("COY_JCO", "Company JCO", PortalCodes.Company, [PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView, PermissionCatalog.DutySheetApprove, PermissionCatalog.VerificationInspect, PermissionCatalog.VerificationOwnActions]),
         ("COY_NCO", "Company NCO", PortalCodes.Company,
-            [PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.AssignmentManage, PermissionCatalog.DemandRaise, PermissionCatalog.PersonnelManage, PermissionCatalog.DutyDirect]),
+            [PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.AssignmentManage, PermissionCatalog.DemandRaise, PermissionCatalog.PersonnelManage, PermissionCatalog.VerificationOwnActions, PermissionCatalog.DutyDirect]),
 
         // Kote SOP appointments added by the SOP gap-fill (§2). Each is its own role; the supervisory duty roles can view and report but
         // never hold a posting or accounting permission (REQ-03-07). Permissions grow with the portals built for them.
-        ("TECH_AUTHORITY", "Technical authority / repair agency", PortalCodes.Armourer, [PermissionCatalog.StockView, PermissionCatalog.MaintenanceRecord, PermissionCatalog.MaintenanceCertify]),
+        ("TECH_AUTHORITY", "Technical authority / repair agency", PortalCodes.Armourer, [PermissionCatalog.StockView, PermissionCatalog.MaintenanceRecord, PermissionCatalog.MaintenanceCertify, PermissionCatalog.VerificationInspect, PermissionCatalog.VerificationOwnActions]),
         ("BOARD_OFFICER", "Board / inspecting officer", PortalCodes.InspectionAudit,
-            [PermissionCatalog.StockView, PermissionCatalog.ReconciliationRecord, PermissionCatalog.AuditView, PermissionCatalog.ReportGenerate]),
+            [PermissionCatalog.StockView, PermissionCatalog.MaintenanceRecord, PermissionCatalog.ReconciliationRecord, PermissionCatalog.AuditView, PermissionCatalog.ReportGenerate, PermissionCatalog.VerificationInspect, PermissionCatalog.VerificationReview, PermissionCatalog.VerificationSpecial, PermissionCatalog.VerificationView, PermissionCatalog.VerificationVerify, PermissionCatalog.VerificationOwnActions]),
         ("COY_2IC", "Company Second-in-Command", PortalCodes.Company, [PermissionCatalog.StockView, PermissionCatalog.ReconciliationRecord]),
         ("ORDERLY_OFFICER", "Orderly Officer", PortalCodes.InspectionAudit, [PermissionCatalog.StockView, PermissionCatalog.AuditView]),
-        ("TRAINING_OFFICER", "Training officer", PortalCodes.Ammunition, [PermissionCatalog.StockView, PermissionCatalog.DemandRaise, PermissionCatalog.ReportGenerate, PermissionCatalog.TrainingRecord]),
+        ("TRAINING_OFFICER", "Training officer", PortalCodes.Ammunition, [PermissionCatalog.AmmunitionRequire, PermissionCatalog.AmmunitionView, PermissionCatalog.StockView, PermissionCatalog.DemandRaise, PermissionCatalog.ReportGenerate, PermissionCatalog.TrainingRecord]),
         ("DUTY_JCO", "Duty JCO", PortalCodes.InspectionAudit, [PermissionCatalog.StockView, PermissionCatalog.AuditView]),
         ("DUTY_NCO", "Duty NCO", PortalCodes.InspectionAudit, [PermissionCatalog.StockView]),
         ("AMMO_CUSTODIAN", "Ammunition custodian", PortalCodes.Ammunition,
-            [PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.ReconciliationRecord, PermissionCatalog.TrainingRecord, PermissionCatalog.AmmunitionAccount]),
+            [PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.ReconciliationRecord, PermissionCatalog.TrainingRecord, PermissionCatalog.AmmunitionAccount, PermissionCatalog.DutyIssue, PermissionCatalog.AmmunitionView, PermissionCatalog.VerificationOwnActions]),
+        // Ammunition Accounts appointments. The unit has not confirmed who these are: they are provisional profiles to be granted to the named appointment holders.
+        ("AMM_RECEIVING_AUTHORITY", "Ammunition receiving authority", PortalCodes.Ammunition, [PermissionCatalog.AmmunitionReceive, PermissionCatalog.AmmunitionView, PermissionCatalog.StockView]),
+        ("AMM_INDEPENDENT_CHECKER", "Ammunition independent checking authority", PortalCodes.Ammunition, [PermissionCatalog.AmmunitionVerify, PermissionCatalog.AmmunitionView, PermissionCatalog.StockView]),
         ("PRIVATE_ARMS_CUSTODIAN", "Private arms custodian", PortalCodes.PrivateArms, [PermissionCatalog.StockView, PermissionCatalog.PrivateArmsRecord]),
-        ("STOREMAN", "Storeman / QM staff", PortalCodes.Quartermaster, [PermissionCatalog.StockView, PermissionCatalog.DocumentCreate]),
-        ("SUBUNIT_HAVILDAR", "Sub-unit Havildar", PortalCodes.Company, [PermissionCatalog.StockView, PermissionCatalog.DemandRaise, PermissionCatalog.HandoverWitness, PermissionCatalog.DutyRaise, PermissionCatalog.DutyAcknowledge]),
+        ("STOREMAN", "Storeman / QM staff", PortalCodes.Quartermaster, [PermissionCatalog.StockView, PermissionCatalog.DocumentCreate, PermissionCatalog.VerificationOwnActions]),
+        ("SUBUNIT_HAVILDAR", "Sub-unit Havildar", PortalCodes.Company, [PermissionCatalog.StockView, PermissionCatalog.DemandRaise, PermissionCatalog.HandoverWitness, PermissionCatalog.DutyRaise, PermissionCatalog.DutyAcknowledge, PermissionCatalog.ReturnRaise, PermissionCatalog.TransferReceive, PermissionCatalog.DefectReport, PermissionCatalog.VerificationOwnActions]),
         ("SOLDIER", "Individual soldier", PortalCodes.Soldier, []),
+
+        // Inspection & Verification: a coordinator appointed by role grant (a dedicated account holding this role; no other profile carries ver.coordinate).
+        ("INSPECTION_COORDINATOR", "Inspection coordinator", PortalCodes.InspectionAudit,
+            [PermissionCatalog.VerificationCoordinate, PermissionCatalog.VerificationSchedule, PermissionCatalog.VerificationView]),
     ];
 
     /// <summary>Provisional demand chain from the client brief (pending unit confirmation: Brigade position, Adjutant document).</summary>
@@ -313,10 +340,30 @@ public sealed class SystemSeeder(
         ("COY_COMMANDER", StepActions.Approve),
     ];
 
+    /// <summary>W11: the CO and the 2IC record and review observations; the board officer records maintenance (inspections).</summary>
+    private static readonly (string Role, string Permission)[] W11RoleTopUps =
+    [
+        ("BN_CO", PermissionCatalog.MaintenanceRecord), ("BN_CO", PermissionCatalog.ReconciliationRecord),
+        ("BN_2IC", PermissionCatalog.MaintenanceRecord), ("BN_2IC", PermissionCatalog.ReconciliationRecord),
+        ("BOARD_OFFICER", PermissionCatalog.MaintenanceRecord),
+        // W4 step 1: the Company Havildar and the Kote NCO may report a defect.
+        ("SUBUNIT_HAVILDAR", PermissionCatalog.DefectReport), ("KOTE_NCO", PermissionCatalog.DefectReport),
+    ];
+
     private async Task<int> SeedPortalProfilesAndDemandChainAsync(CancellationToken ct)
     {
         var added = 0;
         var roleIds = new Dictionary<string, Guid>(StringComparer.Ordinal);
+
+        // ver.authority.manage is new: an installation set up before it gives its administrator the permission once (never re-added if removed).
+        if (_newPermissions.Contains(PermissionCatalog.VerificationAuthority)
+            && await data.FindRoleByCodeAsync(InstallationService.AdministratorRoleCode, ct).ConfigureAwait(false) is { } administrator
+            && await identity.FindPermissionAsync(PermissionCatalog.VerificationAuthority, ct).ConfigureAwait(false) is { } authorityPermission)
+        {
+            identity.Add(new RolePermission { RoleId = administrator.Id, PermissionId = authorityPermission.Id });
+            added++;
+        }
+
         foreach (var (code, name, portal, codes) in PortalProfiles)
         {
             if (await data.FindRoleByCodeAsync(code, ct).ConfigureAwait(false) is { } existing)
@@ -327,6 +374,17 @@ public sealed class SystemSeeder(
                     var granted = await identity.FindPermissionAsync(fresh, ct).ConfigureAwait(false);
                     identity.Add(new RolePermission { RoleId = existing.Id, PermissionId = granted!.Id });
                     added++;
+                }
+
+                // W11: roles that already exist in an installed database also get the observation permissions this workflow needs (once, when missing).
+                foreach (var (topUpRole, topUpPermission) in W11RoleTopUps.Where(t => t.Role == code))
+                {
+                    var permission = await identity.FindPermissionAsync(topUpPermission, ct).ConfigureAwait(false);
+                    if (permission is not null && await identity.FindRolePermissionAsync(existing.Id, permission.Id, ct).ConfigureAwait(false) is null)
+                    {
+                        identity.Add(new RolePermission { RoleId = existing.Id, PermissionId = permission.Id });
+                        added++;
+                    }
                 }
 
                 continue;

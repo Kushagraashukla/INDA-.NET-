@@ -14,15 +14,15 @@ public sealed class KoteSopStarterTests
         using var w = await WorkflowWorld.CreateAsync();
 
         var first = await w.Run<SopStarterService, SopStarterResult>(s => s.LoadAsync(Ct));
-        Assert.Equal(8, first.InspectionTypesAdded);
-        Assert.Equal(25, first.ChecklistItemsAdded);
+        Assert.Equal(10, first.InspectionTypesAdded);
+        Assert.Equal(13, first.ChecklistItemsAdded);
         var second = await w.Run<SopStarterService, SopStarterResult>(s => s.LoadAsync(Ct));
         Assert.Equal(0, second.InspectionTypesAdded);
         Assert.Equal(0, second.ChecklistItemsAdded);
 
         await using var context = w.Host.NewContext();
-        Assert.Equal(8, await context.InspectionTypes.CountAsync(Ct));
+        Assert.Equal(10, await context.InspectionTypes.CountAsync(Ct));
         Assert.True(await context.InspectionTypes.AllAsync(t => t.FrequencyMonths == null, Ct));
-        Assert.Equal(25, await context.ChecklistItems.CountAsync(Ct));
+        Assert.Equal(13, await context.ChecklistItems.CountAsync(Ct));
     }
 }

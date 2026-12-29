@@ -51,7 +51,7 @@ public sealed class ReferenceData(InventoryApi api, UserSession session)
         var storesTask = unitId is { } u && session.Can(Capability.StockView)
             ? LoadAllAsync((q, c) => api.StoresAsync(q, c), new ListQuery(Take: 200, UnitId: u, Sort: "storeCode"), ct)
             : Task.FromResult<IReadOnlyList<StoreListItem>>([]);
-        var peopleTask = unitId is { } p && session.Can(Capability.PersonnelView)
+        var peopleTask = unitId is { } p && (session.Can(Capability.PersonnelView) || session.Can(Capability.ReconciliationRecord))
             ? LoadPeopleAsync(p, ct)
             : Task.FromResult<IReadOnlyList<PersonListItem>>([]);
         var appointmentsTask = unitId is { } a && session.Can(Capability.PersonnelView)

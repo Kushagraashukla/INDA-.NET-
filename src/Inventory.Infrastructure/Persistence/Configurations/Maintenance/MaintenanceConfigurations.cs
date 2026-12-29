@@ -73,6 +73,7 @@ internal sealed class ChecklistItemConfiguration : IEntityTypeConfiguration<Chec
         builder.Property(e => e.ResponseTypeCode).HasTextColumn("response_type_code")
             .HasDefaultValue(ChecklistResponseTypes.PassFail).ValueGeneratedNever();
         builder.HasBooleanColumn(e => e.IsMandatory, "is_mandatory", true);
+        builder.Property(e => e.CategoryCode).HasTextColumn("category_code");
 
         builder.HasCheck("item_no", "item_no > 0");
         builder.HasCodeCheck("response_type_code", ChecklistResponseTypes.All);
@@ -320,6 +321,8 @@ internal sealed class TrainingFiringConfiguration : IEntityTypeConfiguration<Tra
         builder.Property(e => e.IssueDocumentId).HasTextColumn("issue_document_id");
         builder.Property(e => e.ReturnDocumentId).HasTextColumn("return_document_id");
         builder.Property(e => e.PostInspectionId).HasTextColumn("post_inspection_id");
+        builder.Property(e => e.PreCleaningId).HasTextColumn("pre_cleaning_id");
+        builder.Property(e => e.PostCleaningId).HasTextColumn("post_cleaning_id");
         builder.Property(e => e.IssuedQuantity).HasColumnName("issued_quantity");
         builder.Property(e => e.ExpendedQuantity).HasColumnName("expended_quantity");
         builder.Property(e => e.ReturnedQuantity).HasColumnName("returned_quantity");
@@ -333,6 +336,8 @@ internal sealed class TrainingFiringConfiguration : IEntityTypeConfiguration<Tra
         builder.HasRestrictedReference<TrainingFiring, Unit>(e => e.UnitId, "unit_id");
         builder.HasRestrictedReference<TrainingFiring, Inspection>(e => e.PreInspectionId, "pre_inspection_id");
         builder.HasRestrictedReference<TrainingFiring, Inspection>(e => e.PostInspectionId, "post_inspection_id");
+        builder.HasRestrictedReference<TrainingFiring, Inspection>(e => e.PreCleaningId, "pre_cleaning_id");
+        builder.HasRestrictedReference<TrainingFiring, Inspection>(e => e.PostCleaningId, "post_cleaning_id");
         builder.HasRestrictedReference<TrainingFiring, TransactionDocument>(e => e.IssueDocumentId, "issue_document_id");
         builder.HasRestrictedReference<TrainingFiring, TransactionDocument>(e => e.ReturnDocumentId, "return_document_id");
         builder.HasRestrictedReference<TrainingFiring, User>(e => e.CreatedByUserId, "created_by_user_id");

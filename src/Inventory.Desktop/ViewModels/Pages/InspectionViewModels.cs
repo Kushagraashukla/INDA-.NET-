@@ -128,6 +128,54 @@ public sealed partial class InspectionViewModel(PageContext context) : PageViewM
 
     public ObservableCollection<RecordedItemRow> Items { get; } = [];
 
+    public ObservableCollection<InspectionTrailStep> TrailSteps { get; } = [];
+
+    public ObservableCollection<ApprovalStepView> ApprovalSteps { get; } = [];
+
+    public ObservableCollection<ReviewActionListItem> LinkedObservations { get; } = [];
+
+    public InspectionOverview? Overview => Detail?.Overview;
+
+    public bool HasOverview => Detail?.Overview is not null;
+
+    public bool HasApprovalSteps => ApprovalSteps.Count > 0;
+
+    public bool HasLinkedObservations => LinkedObservations.Count > 0;
+
+    public bool HasApprovalRequest => Detail?.ApprovalRequestId is not null;
+
+    public bool CanOpenApprovals => HasApprovalRequest && Session.Can(Capability.ApprovalDecide);
+
+    public string InspectionTypeDisplay => Overview?.InspectionTypeName is { Length: > 0 } n ? n : Types.FirstOrDefault(t => t.Id == Detail?.Inspection.InspectionTypeId)?.Name ?? "—";
+
+    public string UnitDisplay => Overview?.UnitName ?? UnitName;
+
+    public string StoreDisplay => Overview?.StoreName ?? (Detail?.Inspection.StoreId is { } s ? Reference.StoreName(s) : "—");
+
+    public string TemplateDisplay => Overview?.TemplateName ?? Template?.Name ?? "—";
+
+    public string RecordedByDisplay => Overview is { } o
+        ? $"{o.RecordedByName} · {o.CreatedAt.ToLocalTime():dd MMM yyyy, HHmm' Hrs'}"
+        : "—";
+
+    public string SubmittedByDisplay => Overview?.SubmittedByName is { Length: > 0 } sub
+        ? Overview.SubmittedAt is { } sat ? $"{sub} · {sat.ToLocalTime():dd MMM yyyy, HHmm' Hrs'}" : sub
+        : "—";
+
+    public string DecidedByDisplay => Overview?.DecidedByName is { Length: > 0 } dec
+        ? Overview.ApprovalCompletedAt is { } cat ? $"{dec} · {cat.ToLocalTime():dd MMM yyyy, HHmm' Hrs'}" : dec
+        : Detail?.Inspection.StatusCode == "SUBMITTED" ? L["Inspection.Lookup.WaitingApproval"] : "—";
+
+    public string InspectorDisplay => Overview?.InspectorName ?? "—";
+
+    public string SupervisorDisplay => Overview?.SupervisorName ?? "—";
+
+    public string ScheduleDueDisplay => Overview?.ScheduleNextDueDate is { } d ? d.ToString("dd MMM yyyy", L.Culture) : "—";
+
+    public string SourceRefDisplay => Detail?.SourceReference is { Length: > 0 } r ? r : "—";
+
+    public string RemarksDisplay => Detail?.Remarks is { Length: > 0 } r ? r : "—";
+
     public IReadOnlyList<StoreListItem> Stores => Reference.Stores;
 
     public IReadOnlyList<CodeOption> Results { get; } = CodeOption.For("Status", "Inspection.ChooseResult", "SATISFACTORY", "DEFECTIVE", "NOT_INSPECTED").Skip(1).ToList();
@@ -135,7 +183,7 @@ public sealed partial class InspectionViewModel(PageContext context) : PageViewM
     private List<TemplateView> _allTemplates = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsNew), nameof(IsDraft), nameof(CanEdit))]
+    [NotifyPropertyChangedFor(nameof(IsNew), nameof(IsDraft), nameof(CanEdit), nameof(CanRecordObservation))]
     public partial InspectionDetail? Detail { get; set; }
 
     [ObservableProperty]
@@ -230,20 +278,104 @@ public sealed partial class InspectionViewModel(PageContext context) : PageViewM
             Items.Add(new RecordedItemRow(equipment, i.ResultCode, i.Responses.Count, i.Remarks));
         }
 
+        TrailSteps.Clear();
+        ApprovalSteps.Clear();
+        LinkedObservations.Clear();
+        if (Detail.Overview is { } ov)
+        {
+            foreach (var step in ov.Steps)
+            {
+                TrailSteps.Add(step);
+            }
+
+            foreach (var step in ov.ApprovalSteps)
+            {
+                ApprovalSteps.Add(step);
+            }
+
+            foreach (var obs in ov.Observations)
+            {
+                LinkedObservations.Add(obs);
+            }
+        }
+
         OnPropertyChanged(nameof(Number));
         OnPropertyChanged(nameof(Status));
+        OnPropertyChanged(nameof(Overview));
+        OnPropertyChanged(nameof(HasOverview));
+        OnPropertyChanged(nameof(HasApprovalSteps));
+        OnPropertyChanged(nameof(HasLinkedObservations));
+        OnPropertyChanged(nameof(HasApprovalRequest));
+        OnPropertyChanged(nameof(CanOpenApprovals));
+        OnPropertyChanged(nameof(InspectionTypeDisplay));
+        OnPropertyChanged(nameof(UnitDisplay));
+        OnPropertyChanged(nameof(StoreDisplay));
+        OnPropertyChanged(nameof(TemplateDisplay));
+        OnPropertyChanged(nameof(RecordedByDisplay));
+        OnPropertyChanged(nameof(SubmittedByDisplay));
+        OnPropertyChanged(nameof(DecidedByDisplay));
+        OnPropertyChanged(nameof(InspectorDisplay));
+        OnPropertyChanged(nameof(SupervisorDisplay));
+        OnPropertyChanged(nameof(ScheduleDueDisplay));
+        OnPropertyChanged(nameof(SourceRefDisplay));
+        OnPropertyChanged(nameof(RemarksDisplay));
     }
 
     partial void OnTypeChanged(InspectionTypeListItem? value)
     {
         Templates.Clear();
-        foreach (var t in _allTemplates.Where(t => value is not null && t.InspectionTypeId == value.Id && t.StatusCode == "ACTIVE"))
+        if (value is not null)
         {
-            Templates.Add(t);
+            var specific = _allTemplates.Where(t => t.InspectionTypeId == value.Id && t.StatusCode == "ACTIVE").ToList();
+            if (specific.Count > 0)
+            {
+                foreach (var t in specific)
+                {
+                    Templates.Add(t);
+                }
+            }
+            else
+            {
+                foreach (var t in _allTemplates.Where(t => t.TemplateCode == "SOP_71_CHECKLIST" && t.StatusCode == "ACTIVE"))
+                {
+                    Templates.Add(t);
+                }
+            }
         }
 
         Template = Templates.FirstOrDefault();
     }
+
+    public bool CanRecordObservation => !IsNew && Session.Can(Capability.ReconciliationRecord);
+
+    [RelayCommand]
+    private async Task PrintChecklistAsync(CancellationToken ct)
+    {
+        if (Detail is null)
+        {
+            return;
+        }
+
+        DownloadedFile? file = null;
+        if (await RunActionAsync(async () => file = await Api.InspectionChecklistAsync(Detail.Inspection.Id, ct)) && file is not null)
+        {
+            var path = await Dialogs.SaveFileAsync($"Checklist_{Number.Replace('/', '-')}.html", file.Content);
+            if (path is not null)
+            {
+                Announce(UserMessage.Success(L.Format("Inspection.ChecklistSaved", Number), path));
+                Dialogs.OpenFile(path);
+            }
+        }
+    }
+
+    [RelayCommand]
+    private Task RecordObservationAsync() => Detail is null ? Task.CompletedTask : NavigateAsync(PageKey.RecordObservation, Detail.Inspection.Id);
+
+    [RelayCommand]
+    private Task OpenObservationsAsync() => NavigateAsync(PageKey.Observations);
+
+    [RelayCommand]
+    private Task OpenApprovalsAsync() => NavigateAsync(PageKey.Approvals);
 
     partial void OnTemplateChanged(TemplateView? value) => BuildAnswers();
 
@@ -304,11 +436,12 @@ public sealed partial class InspectionViewModel(PageContext context) : PageViewM
         {
             _attempt = Guid.NewGuid().ToString("N");
             var recorded = SelectedEquipment.Serial;
+            var defective = Result == "DEFECTIVE";
             SelectedEquipment = null;
             ItemRemarks = null;
             BuildAnswers();
             await ReloadDetailAsync(Detail!.Inspection.Id, ct);
-            Announce(UserMessage.Success(L.Format("Inspection.ItemRecorded", recorded)));
+            Announce(UserMessage.Success(L.Format(defective ? "Inspection.ItemRecorded.Defect" : "Inspection.ItemRecorded", recorded)));
         }
     }
 

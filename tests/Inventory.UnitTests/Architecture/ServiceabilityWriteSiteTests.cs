@@ -28,6 +28,7 @@ public sealed partial class ServiceabilityWriteSiteTests
         var expected = new[]
         {
             "Inventory.Application/Modules/Demands/DutyHandlers.cs|item.ServiceabilityCode = Serviceabilities.Unserviceable;",
+            "Inventory.Application/Modules/Maintenance/FaultyItemService.cs|item.ServiceabilityCode = Serviceabilities.UnderMaintenance;",
             "Inventory.Application/Modules/Maintenance/MaintenanceService.cs|item!.ServiceabilityCode = serviceability;",
             "Inventory.Application/Modules/Maintenance/MaintenanceService.cs|item.ServiceabilityCode = Serviceabilities.UnderMaintenance;",
             "Inventory.Application/Modules/Maintenance/RepairFlowService.cs|item.ServiceabilityCode = Serviceabilities.UnderMaintenance;",
@@ -59,6 +60,7 @@ public sealed partial class ServiceabilityWriteSiteTests
 
         var expected = new[]
         {
+            "Inventory.Application/Modules/Maintenance/FaultyItemService.cs|FaultyItemService.FaultyItemService|private const string ServiceableAfterClose = Serviceabilities.Serviceable;",
             "Inventory.Application/Modules/Maintenance/MaintenanceService.cs|CaseApprovalHandler.OnApprovedAsync|await CloseAsync(data, inventory, maintenanceCase, Serviceabilities.Serviceable, DefectStatuses.Rectified, cancellationToken).ConfigureAwait(false);",
             "Inventory.Domain/Modules/Inventory/SerializedItem.cs|SerializedItem.|public string ServiceabilityCode { get; set; } = Serviceabilities.Serviceable;",
             "Inventory.Infrastructure/Persistence/Configurations/Inventory/SerializedItemConfiguration.cs|SerializedItemConfiguration.Configure|.HasDefaultValue(Serviceabilities.Serviceable).ValueGeneratedNever();",
