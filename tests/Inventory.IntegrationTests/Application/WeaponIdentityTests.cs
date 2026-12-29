@@ -26,8 +26,19 @@ public sealed class WeaponIdentityTests
     {
         using var host = await ServiceTestHost.CreateAsync();
         var rifle = host.World.Rifle.Id;
-        var first = await Register(host, rifle, "R-1");
-        var second = await Register(host, rifle, "R-2");
+        // Legacy rows as an older version stored them: registered before the model had a prefix, so without an Asset ID.
+        Guid first, second;
+        await using (var db = host.NewContext())
+        {
+            var a = new SerializedItem { ItemTypeId = rifle, SerialNumber = "R-1" };
+            // Ids are time-ordered (UUIDv7) only across milliseconds; real registrations are never created in the same one.
+            await Task.Delay(5, Ct);
+            var b = new SerializedItem { ItemTypeId = rifle, SerialNumber = "R-2" };
+            db.SerializedItems.AddRange(a, b);
+            await db.SaveChangesAsync(Ct);
+            (first, second) = (a.Id, b.Id);
+        }
+
         Assert.Null(await AssetIdOf(host, first));
 
         var result = await host.RunAsync<CatalogueService, AssetPrefixResult>(s => s.SetAssetPrefixAsync(rifle, "rfl/ins", Ct));

@@ -57,6 +57,8 @@ public sealed partial class NavEntry(NavItem item) : ObservableObject
         [PageKey.Inspections] = "Nav.Tip.Inspections",
         [PageKey.Reconciliation] = "Nav.Tip.Reconciliation",
         [PageKey.Receive] = "Nav.Tip.Receive",
+        [PageKey.ScanWeapon] = "Nav.Tip.ScanWeapon",
+        [PageKey.WeaponRegistrations] = "Nav.Tip.WeaponRegistrations",
         [PageKey.Issue] = "Nav.Tip.Issue",
         [PageKey.Return] = "Nav.Tip.Return",
         [PageKey.Replace] = "Nav.Tip.Replace",

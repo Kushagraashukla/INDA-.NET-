@@ -60,6 +60,7 @@ public sealed record WorkRow(WorkTask Task)
         "APPROVAL" => L.Format("Task.Approval", L["StepAction." + (Task.StepActionCode ?? "APPROVE")], Task.Reference),
         "DEMAND" => L.Format($"Task.Demand.{Task.ActionCode}", Task.Reference),
         "DISPATCH" => L.Format("Task.Dispatch", Task.Reference),
+        "WEAPON_REGISTRATION" => L.Format($"Task.WeaponRegistration.{Task.ActionCode}", Task.Reference),
         "ACCEPTANCE" => L.Format("Task.Acceptance", Task.Reference),
         "SOP_REVIEW" => L.Format("Task.SopReview", Task.Reference),
         _ => Task.Reference,
@@ -164,6 +165,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     {
         null => Task.CompletedTask,
         { SubjectType: "dmd_demand" } t => NavigateAsync(PageKey.Demand, t.SubjectId),
+        { SubjectType: "rcp_weapon_registration" } t => NavigateAsync(PageKey.WeaponRegistrations, t.SubjectId),
         { Kind: "DISPATCH" } => NavigateAsync(PageKey.IncomingDispatches),
         { Kind: "ACCEPTANCE" } => NavigateAsync(PageKey.Inspections),
         { Kind: "SOP_REVIEW" } => NavigateAsync(PageKey.Settings),

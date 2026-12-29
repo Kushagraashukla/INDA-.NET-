@@ -43,6 +43,14 @@ public interface IInventoryData
 
     Task<ItemImage?> FindImageAsync(Guid itemTypeId, CancellationToken cancellationToken);
 
+    /// <summary>Ids of every individually tracked item, in registration order (the legacy Asset ID backfill walks these).</summary>
+    /// <summary>Serialized items whose serial number is one of <paramref name="serials"/> (any model), for the print formats.</summary>
+    Task<IReadOnlyList<SerialLookup>> ItemsBySerialAsync(IReadOnlyCollection<string> serials, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Guid>> SerializedItemIdsAsync(CancellationToken cancellationToken);
+
+    Task<int> LotCountAsync(CancellationToken cancellationToken);
+
     Task<bool> AssetPrefixExistsAsync(string prefix, CancellationToken cancellationToken);
 
     /// <summary>Highest Asset ID issued under <paramref name="prefix"/> (fixed-width sequence, so text order is numeric order); null if none.</summary>

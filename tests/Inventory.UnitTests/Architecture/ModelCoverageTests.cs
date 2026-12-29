@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 using Inventory.Application;
 using Inventory.Application.Common.Abstractions;
 using Inventory.Application.Installation;
@@ -82,7 +82,7 @@ public sealed class ModelCoverageTests
             .ToHashSet();
 
         Assert.All(context.Model.GetEntityTypes(), e => Assert.Contains(e.ClrType, dbSetTypes));
-        Assert.Equal(111, context.Model.GetEntityTypes().Count());
+        Assert.Equal(114, context.Model.GetEntityTypes().Count());
     }
 
     [Fact]

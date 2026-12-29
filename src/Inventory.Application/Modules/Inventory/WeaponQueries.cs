@@ -8,7 +8,7 @@ namespace Inventory.Application.Modules.Inventory;
 /// Individual Weapon Register and record. Read-only; same scope as stock: <c>inv.stock.view</c> on the unit that owns the item
 /// (items that never entered stock need the catalogue permission). The audit tab additionally needs <c>aud.view</c>.
 /// </summary>
-public sealed class WeaponQueries(IWeaponData data, IAccessControl access)
+public sealed class WeaponQueries(IWeaponData data, IAccessControl access, AssetIdentityService identity)
 {
     public const int MaxRows = 500;
 
@@ -16,6 +16,24 @@ public sealed class WeaponQueries(IWeaponData data, IAccessControl access)
     {
         await access.DemandAsync(PermissionCatalog.StockView, ownerUnitId, cancellationToken).ConfigureAwait(false);
         return await data.ListAsync(ownerUnitId, string.IsNullOrWhiteSpace(text) ? null : text.Trim(), itemTypeId, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The Code 128 barcode of a weapon's Asset ID, shown on its record. Same read scope as the record. A valid legacy item that still has no Asset ID is repaired
+    /// through the shared identity service (never a second identity), so the record always shows a barcode.
+    /// </summary>
+    public async Task<Code128Barcode> GetBarcodeAsync(Guid serializedItemId, CancellationToken cancellationToken)
+    {
+        if (await data.ScopeUnitAsync(serializedItemId, cancellationToken).ConfigureAwait(false) is { } unitId)
+        {
+            await access.DemandAsync(PermissionCatalog.StockView, unitId, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            await access.DemandInstallationWideAsync(PermissionCatalog.CatalogueManage, cancellationToken).ConfigureAwait(false);
+        }
+
+        return (await identity.EnsureAssetIdentityAsync(serializedItemId, cancellationToken).ConfigureAwait(false)).Barcode;
     }
 
     public async Task<WeaponRecord> GetAsync(Guid serializedItemId, CancellationToken cancellationToken)

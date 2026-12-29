@@ -125,6 +125,20 @@ public sealed partial class WeaponRecordViewModel(PageContext context) : PageVie
 
     public ObservableCollection<WeaponLine> Audit { get; } = [];
 
+    [ObservableProperty]
+    public partial System.Windows.Media.ImageSource? BarcodeImage { get; set; }
+
+    [ObservableProperty]
+    public partial string? BarcodeProblem { get; set; }
+
+    public bool HasBarcode => BarcodeImage is not null;
+
+    public bool HasBarcodeProblem => BarcodeProblem is not null;
+
+    partial void OnBarcodeImageChanged(System.Windows.Media.ImageSource? value) => OnPropertyChanged(nameof(HasBarcode));
+
+    partial void OnBarcodeProblemChanged(string? value) => OnPropertyChanged(nameof(HasBarcodeProblem));
+
     public WeaponIdentity? Identity => Record?.Identity;
 
     public string Heading => Record?.Identity is { } i ? i.AssetId ?? i.SerialNumber : string.Empty;
@@ -184,6 +198,7 @@ public sealed partial class WeaponRecordViewModel(PageContext context) : PageVie
         Fill(Audit, (record.Audit ?? []).OrderByDescending(a => a.EntryId).Select(a =>
             new WeaponLine(When(a.OccurredAt), a.Actor, a.Action, a.Reason ?? string.Empty, string.Empty)));
         Record = record;
+        await LoadBarcodeAsync(ct);
         OnPropertyChanged(nameof(Identity));
         OnPropertyChanged(nameof(Heading));
         OnPropertyChanged(nameof(HasAssetId));
@@ -191,6 +206,22 @@ public sealed partial class WeaponRecordViewModel(PageContext context) : PageVie
         OnPropertyChanged(nameof(NoHolders));
         OnPropertyChanged(nameof(NotInStock));
         return true;
+    }
+
+    /// <summary>The barcode is shown beside the Asset ID; a failure is shown there too and never hides the rest of the record.</summary>
+    private async Task LoadBarcodeAsync(CancellationToken ct)
+    {
+        BarcodeImage = null;
+        BarcodeProblem = null;
+        try
+        {
+            var barcode = await Api.WeaponBarcodeAsync(_id, ct);
+            BarcodeImage = Services.BarcodeBitmap.Render(barcode.Modules);
+        }
+        catch (ApiException ex)
+        {
+            BarcodeProblem = UserMessage.From(ex).Title;
+        }
     }
 
     private string When(DateTime utc) => utc.ToLocalTime().ToString("g", L.Culture);

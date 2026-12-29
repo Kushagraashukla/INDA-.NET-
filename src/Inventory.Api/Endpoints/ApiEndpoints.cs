@@ -375,6 +375,35 @@ internal static class ApiEndpoints
         });
 
         var stock = api.MapGroup("/stock").WithTags("Stock");
+        var wreg = api.MapGroup("/weapon-registrations").WithTags("Existing weapon registration");
+        wreg.MapGet("/stores", (Guid unitId, WeaponRegistrationQueries s, CancellationToken ct) => s.StoresAsync(unitId, ct));
+        wreg.MapGet("/", (Guid unitId, WeaponRegistrationQueries s, CancellationToken ct) => s.ListAsync(unitId, ct));
+        wreg.MapGet("/{id:guid}", (Guid id, WeaponRegistrationQueries s, CancellationToken ct) => s.GetAsync(id, ct));
+        wreg.MapPost("/", (SubmitWeaponRegistration cmd, WeaponRegistrationService s, CancellationToken ct) => s.SubmitAsync(cmd, ct));
+        wreg.MapPost("/{id:guid}/correct", async (Guid id, CorrectWeaponRegistration cmd, WeaponRegistrationService s, CancellationToken ct) =>
+        {
+            await s.CorrectAsync(id, cmd, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        wreg.MapPost("/{id:guid}/approve", async (Guid id, WeaponRegistrationDecision d, WeaponRegistrationService s, CancellationToken ct) =>
+        {
+            await s.ApproveAsync(id, d, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        wreg.MapPost("/{id:guid}/reject", async (Guid id, WeaponRegistrationDecision d, WeaponRegistrationService s, CancellationToken ct) =>
+        {
+            await s.RejectAsync(id, d, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        wreg.MapPost("/{id:guid}/return", async (Guid id, WeaponRegistrationDecision d, WeaponRegistrationService s, CancellationToken ct) =>
+        {
+            await s.ReturnAsync(id, d, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        wreg.MapGet("/{id:guid}/document", async (Guid id, WeaponRegistrationService s, DocumentBarcodes barcodes, CancellationToken ct) =>
+            Results.Content(await barcodes.AddAsync(await s.GenerateDocumentAsync(id, ct).ConfigureAwait(false), ct).ConfigureAwait(false), "text/html; charset=utf-8"));
+        wreg.MapPost("/{id:guid}/confirm-signed", (Guid id, ConfirmSignedRegistration cmd, WeaponRegistrationService s, CancellationToken ct) => s.ConfirmSignedAndPostAsync(id, cmd, ct));
+
         var rcp = api.MapGroup("/receipts");
         rcp.MapGet("/", (Guid unitId, string? status, string? type, string? text, ReceiptQueries s, CancellationToken ct) => s.ListAsync(new ReceiptListFilter(unitId, status, type, text), ct));
         rcp.MapGet("/{id:guid}", (Guid id, ReceiptQueries s, CancellationToken ct) => s.GetAsync(id, ct));
@@ -443,6 +472,7 @@ internal static class ApiEndpoints
         api.MapPost("/receipt-boards", async (SetReceivingBoard cmd, ReceiptService s, CancellationToken ct) => Id(await s.SetBoardAsync(cmd, ct).ConfigureAwait(false)));
         api.MapGet("/weapons", (Guid unitId, string? text, Guid? itemTypeId, WeaponQueries s, CancellationToken ct) => s.ListAsync(unitId, text, itemTypeId, ct));
         api.MapGet("/weapons/{id:guid}", (Guid id, WeaponQueries s, CancellationToken ct) => s.GetAsync(id, ct));
+        api.MapGet("/weapons/{id:guid}/barcode", (Guid id, WeaponQueries s, CancellationToken ct) => s.GetBarcodeAsync(id, ct));
         stock.MapGet("/stores/{id:guid}/holdings", (Guid id, StockPositionQueries s, CancellationToken ct) => s.GetStoreHoldingsAsync(id, ct));
         stock.MapGet("/stores/{id:guid}/position", (Guid id, StockPositionQueries s, CancellationToken ct) => s.GetStoreStockPositionAsync(id, ct));
         stock.MapGet("/units/{id:guid}/position", (Guid id, StockPositionQueries s, CancellationToken ct) => s.GetOwnedStockPositionAsync(id, ct));
@@ -573,8 +603,8 @@ internal static class ApiEndpoints
             await s.MarkUrgentAsync(id, r.Remarks, ct).ConfigureAwait(false);
             return Results.NoContent();
         });
-        perm.MapGet("/{id:guid}/documents/{kind}", async (Guid id, string kind, PermanentIssueQueries s, CancellationToken ct) =>
-            Results.Content(PermanentIssueDocuments.Render(kind, await s.DetailAsync(id, ct).ConfigureAwait(false)), "text/html; charset=utf-8"));
+        perm.MapGet("/{id:guid}/documents/{kind}", async (Guid id, string kind, PermanentIssueQueries s, DocumentBarcodes barcodes, CancellationToken ct) =>
+            Results.Content(await barcodes.AddAsync(PermanentIssueDocuments.Render(kind, await s.DetailAsync(id, ct).ConfigureAwait(false)), ct).ConfigureAwait(false), "text/html; charset=utf-8"));
         perm.MapPost("/{id:guid}/voucher", (Guid id, IssueHandoverService s, CancellationToken ct) => s.PrepareVoucherAsync(id, ct));
 
         var hnd = api.MapGroup("/issue-handovers").WithTags("Permanent issue (W1)");
@@ -673,8 +703,8 @@ internal static class ApiEndpoints
             return Results.Ok(new { close, lines });
         });
         duty.MapPost("/overdue-check", ([AsParameters] UnitQuery q, DutyService s, CancellationToken ct) => s.RunOverdueCheckAsync(q.UnitId, ct));
-        duty.MapGet("/documents/{kind}", async (string kind, [AsParameters] DutyDocumentQuery q, DutyQueries s, CancellationToken ct) =>
-            Results.Content(await s.DocumentAsync(kind, q.UnitId, q.Id, q.Date, ct).ConfigureAwait(false), "text/html; charset=utf-8"));
+        duty.MapGet("/documents/{kind}", async (string kind, [AsParameters] DutyDocumentQuery q, DutyQueries s, DocumentBarcodes barcodes, CancellationToken ct) =>
+            Results.Content(await barcodes.AddAsync(await s.DocumentAsync(kind, q.UnitId, q.Id, q.Date, ct).ConfigureAwait(false), ct).ConfigureAwait(false), "text/html; charset=utf-8"));
 
         var portals = api.MapGroup("/portals").WithTags("Portals");
         portals.MapGet("/hav", ([AsParameters] UnitQuery q, PermanentIssueQueries s, CancellationToken ct) => s.HavDashboardAsync(q.UnitId, ct));

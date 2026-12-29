@@ -1,4 +1,4 @@
-﻿using Inventory.Application.Common.Abstractions;
+using Inventory.Application.Common.Abstractions;
 using Inventory.Application.Common.Errors;
 using Inventory.Application.Common.Security;
 using Inventory.Application.Modules.Identity;
@@ -25,6 +25,7 @@ public sealed class ReceiptService(
     IAccessControl access,
     IRecordNumbers numbers,
     CatalogueService catalogue,
+    AssetIdentityService assetIdentity,
     DocumentService documents,
     ITransactionData transactions,
     ReceiptCheckSetupService checkSetup,
@@ -462,6 +463,11 @@ public sealed class ReceiptService(
             receipt.CustodyAt = clock.UtcNow;
             receipt.UpdatedAt = receipt.CustodyAt.Value;
             await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
+
+            // Final custody: the accepted individually tracked items are now officially held, so make sure each has its permanent Asset ID and barcode
+            // (the same shared service as normal registration; an item that already has its Asset ID keeps it, so a repeat creates nothing new).
+            var accepted = (await transactions.GetLinesAsync(receipt.DocumentId!.Value, ct).ConfigureAwait(false)).Where(l => l.SerializedItemId is not null).Select(l => l.SerializedItemId!.Value);
+            await assetIdentity.EnsureForItemsAsync(accepted, ct).ConfigureAwait(false);
             return true;
         }, cancellationToken);
 

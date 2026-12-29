@@ -10,6 +10,8 @@
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" />
+    <!-- Code 128 barcode generation (Asset ID barcodes). Pure managed, offline. -->
+    <PackageVersion Include="ZXing.Net" Version="0.16.11" />
   </ItemGroup>
 
   <ItemGroup Label="API host">

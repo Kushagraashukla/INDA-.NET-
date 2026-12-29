@@ -75,6 +75,7 @@ public sealed partial class App : Application
         }
 
         var timeout = TimeSpan.FromSeconds(builder.Configuration.GetValue("Api:TimeoutSeconds", 60));
+        builder.Services.AddSingleton(builder.Configuration.GetSection("DemoLogin").Get<DemoLoginOptions>() ?? new DemoLoginOptions());
         builder.Services.AddDesktopServices(baseAddress, timeout);
         return builder.Build();
     }

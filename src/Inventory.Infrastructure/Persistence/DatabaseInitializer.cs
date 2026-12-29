@@ -1,6 +1,7 @@
 using Inventory.Application.Common.Abstractions;
 using Inventory.Application.Installation;
 using Inventory.Application.Modules.Audit;
+using Inventory.Application.Modules.Inventory;
 using Inventory.Domain.Modules.Audit;
 using Inventory.Infrastructure.Security;
 using Microsoft.Data.Sqlite;
@@ -101,6 +102,7 @@ public sealed partial class DatabaseInitializer(
         {
             var provider = scope.ServiceProvider;
             await provider.GetRequiredService<SystemSeeder>().SeedAsync(cancellationToken).ConfigureAwait(false);
+            await BackfillAssetIdentitiesAsync(provider, cancellationToken).ConfigureAwait(false);
             if (pending.Count > 0)
             {
                 provider.GetRequiredService<ISecurityEventLog>().Record(SecurityEventTypes.MigrationApplied, null, null,
@@ -120,6 +122,40 @@ public sealed partial class DatabaseInitializer(
             return new DatabaseInitialization(created, pending, backup, setupPending, tokenFile);
         }
     }
+
+    /// <summary>
+    /// Gives every individually tracked item registered before this feature its Asset ID and barcode (idempotent; existing Asset IDs and history untouched)
+    /// and writes the report beside the database when anything was done or needs review. Runs on every start; a second run finds everything complete.
+    /// </summary>
+    private async Task BackfillAssetIdentitiesAsync(IServiceProvider provider, CancellationToken cancellationToken)
+    {
+        var report = await provider.GetRequiredService<AssetIdentityService>().BackfillAsync(cancellationToken).ConfigureAwait(false);
+        LogAssetBackfill(logger, report.TotalEligible, report.ExistingAssetIdsPreserved, report.NewAssetIdsGenerated, report.BarcodesGenerated, report.Conflicts.Count, report.Failures.Count);
+        foreach (var problem in report.Conflicts.Concat(report.Failures))
+        {
+            LogAssetBackfillProblem(logger, problem.SerializedItemId, problem.ItemCode, problem.SerialNumber, problem.Reason);
+        }
+
+        if (report.NewAssetIdsGenerated == 0 && !report.HasProblems)
+        {
+            return;
+        }
+
+        var directory = provider.GetRequiredService<DatabaseFileLocation>().Directory;
+        if (directory is not null)
+        {
+            var file = Path.Combine(directory, $"asset-identity-backfill-{DateTime.UtcNow:yyyyMMdd-HHmmss}.json");
+            await File.WriteAllTextAsync(file, System.Text.Json.JsonSerializer.Serialize(report, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    [LoggerMessage(EventId = 2010, Level = LogLevel.Information,
+        Message = "Asset identity backfill: {Eligible} item(s), {Preserved} Asset ID(s) preserved, {Generated} generated, {Barcodes} barcode(s) ready, {Conflicts} conflict(s), {Failures} failure(s)")]
+    private static partial void LogAssetBackfill(ILogger logger, int eligible, int preserved, int generated, int barcodes, int conflicts, int failures);
+
+    [LoggerMessage(EventId = 2011, Level = LogLevel.Warning,
+        Message = "Asset identity needs review: item {ItemId} ({ItemCode}, serial {Serial}): {Reason}")]
+    private static partial void LogAssetBackfillProblem(ILogger logger, Guid itemId, string itemCode, string serial, string reason);
 
     /// <summary>
     /// Read-only. A lock row with no other process holding the file is reported and startup stops before a backup is taken or a

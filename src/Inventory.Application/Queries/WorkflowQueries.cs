@@ -99,6 +99,7 @@ public sealed class WorkflowQueries(
     TechnicalAcceptanceGate acceptance,
     IAccessControl access,
     IAdministrationReader administration,
+    Modules.Receipts.WeaponRegistrationQueries weaponRegistrations,
     IClock clock)
 {
     private static readonly string[] DemandReaders = [PermissionCatalog.DemandRaise, PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView];
@@ -331,6 +332,8 @@ public sealed class WorkflowQueries(
                 }
             }
         }
+
+        tasks.AddRange(await weaponRegistrations.WorkTasksAsync(cancellationToken).ConfigureAwait(false));
 
         return [.. tasks.OrderByDescending(t => t.CanActNow).ThenBy(t => t.Since)];
     }
