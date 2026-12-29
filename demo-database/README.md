@@ -10,3 +10,8 @@ Contains the W1 (permanent issue) and W2 (daily duty) test runs. All the test ac
 `w1.armourer`, `w1.approver`, `w1.adjt`, `w1.dual`, `w1.delegate`, `w1.bhav`.
 Free for a new duty test: binocular `BN-7X50-507`. Step-by-step guides: see the W1 and W2 walkthrough pages.
 This snapshot was taken before the W4 repair migrations (up to 20261211083058); the API applies the newer migrations to your copy automatically on start.
+
+## Snapshot of 2026-12-29 (`inventory-demo-aniket.db`)
+Fictitious data only. Fully migrated (includes the weapon Asset IDs: 109 weapons such as `RFL/WPR/000001`, `OPT/OPB/000001`) and has the W1-W8/W11 test users.
+Passwords: **Test@1234** (the `w8.*` accounts: `Test@5678`); `coy.nco` / `coy.jco` for the Daily weapon issue and phone scanner.
+Use it as above: copy it, set `Database__Path` to the copy, start the API, then print barcodes from Current stock -> Print barcodes and scan with the EkBharat scanner (`scanner/README.md`).
