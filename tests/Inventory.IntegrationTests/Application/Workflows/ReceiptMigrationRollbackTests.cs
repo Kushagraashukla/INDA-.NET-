@@ -87,7 +87,8 @@ public sealed class ReceiptMigrationRollbackTests
 
         var full = await DumpAsync(file);
         var users = await ScalarAsync(file, "SELECT count(*) FROM idn_user");
-        Assert.Equal(tablesAtWeapon + 13, await ScalarAsync(file, TableCount));
+        // 13 receipt-workflow tables plus the 3 tables of the existing-weapon registration migration that follows.
+        Assert.Equal(tablesAtWeapon + 16, await ScalarAsync(file, TableCount));
         Assert.All(ReceiptTables, table => Assert.True(full.ContainsKey($"table:{table}"), table));
 
         await using (var context = Open(file))

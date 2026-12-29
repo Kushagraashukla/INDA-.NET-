@@ -178,7 +178,14 @@ public sealed class ReceiptAcceptanceTests
 
         host.CurrentUser.UserId = staff.Jco;
         Assert.Contains(ReceiptActions.TakeCustody, (await host.RunAsync<ReceiptQueries, ReceiptDetail>(q => q.GetAsync(receipt, Ct))).Actions);
+        await using var beforeCustody = host.NewContext();
+        var idsBefore = await beforeCustody.SerializedItems.AsNoTracking().OrderBy(i => i.SerialNumber).Select(i => i.AssetId).ToListAsync(Ct);
         await host.RunAsync<ReceiptService>(s => s.TakeCustodyAsync(receipt, new TakeCustody(null), Ct));
+        // Workflow 5 final custody goes through the shared identity service: every accepted item has its Asset ID (kept, never a second one) and a barcode.
+        await using var afterCustody = host.NewContext();
+        var idsAfter = await afterCustody.SerializedItems.AsNoTracking().OrderBy(i => i.SerialNumber).Select(i => i.AssetId).ToListAsync(Ct);
+        Assert.Equal(idsBefore, idsAfter);
+        Assert.All(idsAfter, id => Assert.NotNull(id));
         Assert.Equal("rcp.custody.done", await CodeOf(() => host.RunAsync<ReceiptService>(s => s.TakeCustodyAsync(receipt, new TakeCustody(null), Ct))));
 
         var done = await host.RunAsync<ReceiptQueries, ReceiptDetail>(q => q.GetAsync(receipt, Ct));

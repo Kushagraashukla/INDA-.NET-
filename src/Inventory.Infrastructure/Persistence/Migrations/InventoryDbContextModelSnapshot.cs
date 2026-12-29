@@ -5915,6 +5915,256 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Inventory.Domain.Modules.Receipts.WeaponRegistration", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AuthorityReference")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("authority_reference");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DecisionAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("decision_at");
+
+                    b.Property<Guid?>("DecisionByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("decision_by_user_id");
+
+                    b.Property<string>("DecisionRemarks")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("decision_remarks");
+
+                    b.Property<string>("DocumentGeneratedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("document_generated_at");
+
+                    b.Property<Guid?>("DocumentGeneratedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("document_generated_by_user_id");
+
+                    b.Property<Guid>("OwnerUnitId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("owner_unit_id");
+
+                    b.Property<string>("PostedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("posted_at");
+
+                    b.Property<Guid?>("PostedDocumentId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("posted_document_id");
+
+                    b.Property<string>("RegistrationNumber")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("registration_number");
+
+                    b.Property<string>("Remarks")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("remarks");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("revision");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("SignedConfirmedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("signed_confirmed_at");
+
+                    b.Property<Guid?>("SignedConfirmedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("signed_confirmed_by_user_id");
+
+                    b.Property<string>("SignedNote")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("signed_note");
+
+                    b.Property<string>("StatusCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("PENDING_JCO_VERIFICATION")
+                        .HasColumnName("status_code");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("store_id");
+
+                    b.Property<string>("SubmissionKey")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("submission_key");
+
+                    b.Property<string>("SubmittedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("submitted_at");
+
+                    b.Property<string>("SubmittedByName")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("submitted_by_name");
+
+                    b.Property<string>("SubmittedByRole")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("submitted_by_role");
+
+                    b.Property<Guid>("SubmittedByUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("submitted_by_user_id");
+
+                    b.Property<Guid>("UnitId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("unit_id");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("VoucherReference")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("voucher_reference");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rcp_weapon_registration");
+
+                    b.HasIndex("RegistrationNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_rcp_weapon_registration_number");
+
+                    b.HasIndex("SubmittedByUserId", "SubmissionKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_rcp_weapon_registration_submission_key")
+                        .HasFilter("submission_key IS NOT NULL");
+
+                    b.HasIndex("UnitId", "StatusCode")
+                        .HasDatabaseName("ix_rcp_weapon_registration_unit_status");
+
+                    b.ToTable("rcp_weapon_registration", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_rcp_weapon_registration_authority_reference", "length(trim(authority_reference)) > 0");
+
+                            t.HasCheckConstraint("ck_rcp_weapon_registration_id_length", "length(id) = 36");
+
+                            t.HasCheckConstraint("ck_rcp_weapon_registration_posted", "status_code <> 'POSTED' OR (posted_at IS NOT NULL AND posted_document_id IS NOT NULL AND signed_confirmed_at IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_rcp_weapon_registration_status_code", "status_code IN ('PENDING_JCO_VERIFICATION','RETURNED','REJECTED','APPROVED','POSTED')");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Receipts.WeaponRegistrationEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("actor_name");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("actor_user_id");
+
+                    b.Property<string>("EventCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("event_code");
+
+                    b.Property<string>("OccurredAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid>("RegistrationId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("registration_id");
+
+                    b.Property<string>("Remarks")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("remarks");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rcp_weapon_registration_event");
+
+                    b.HasIndex("RegistrationId", "OccurredAt")
+                        .HasDatabaseName("ix_rcp_weapon_registration_event_registration");
+
+                    b.ToTable("rcp_weapon_registration_event", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_rcp_weapon_registration_event_event_code", "event_code IN ('SUBMITTED','RESUBMITTED','RETURNED','REJECTED','APPROVED','DOCUMENT_GENERATED','SIGNED_CONFIRMED','POSTED')");
+
+                            t.HasCheckConstraint("ck_rcp_weapon_registration_event_id_length", "length(id) = 36");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Receipts.WeaponRegistrationLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ConditionCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("condition_code");
+
+                    b.Property<Guid>("ItemTypeId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("item_type_id");
+
+                    b.Property<int>("LineNo")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("line_no");
+
+                    b.Property<Guid>("RegistrationId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("registration_id");
+
+                    b.Property<string>("SerialNumber")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("serial_number");
+
+                    b.Property<Guid?>("SerializedItemId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("serialized_item_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rcp_weapon_registration_line");
+
+                    b.HasIndex("ItemTypeId", "SerialNumber")
+                        .HasDatabaseName("ix_rcp_weapon_registration_line_serial");
+
+                    b.HasIndex("RegistrationId", "LineNo")
+                        .IsUnique()
+                        .HasDatabaseName("ux_rcp_weapon_registration_line_no");
+
+                    b.ToTable("rcp_weapon_registration_line", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_rcp_weapon_registration_line_condition_code", "condition_code IN ('SERVICEABLE','UNSERVICEABLE')");
+
+                            t.HasCheckConstraint("ck_rcp_weapon_registration_line_id_length", "length(id) = 36");
+
+                            t.HasCheckConstraint("ck_rcp_weapon_registration_line_serial_number", "length(trim(serial_number)) > 0");
+                        });
+                });
+
             modelBuilder.Entity("Inventory.Domain.Modules.Reconciliation.AppointmentRole", b =>
                 {
                     b.Property<Guid>("Id")
@@ -9651,6 +9901,100 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_rcp_receipt_discrepancy_receipt_id");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Receipts.WeaponRegistration", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("DecisionByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_rcp_weapon_registration_decision_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentGeneratedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_rcp_weapon_registration_document_generated_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Organization.Unit", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rcp_weapon_registration_owner_unit_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Transactions.TransactionDocument", null)
+                        .WithMany()
+                        .HasForeignKey("PostedDocumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_rcp_weapon_registration_posted_document_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("SignedConfirmedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_rcp_weapon_registration_signed_confirmed_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Organization.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rcp_weapon_registration_store_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("SubmittedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rcp_weapon_registration_submitted_by_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Organization.Unit", null)
+                        .WithMany()
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rcp_weapon_registration_unit_id");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Receipts.WeaponRegistrationEvent", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_rcp_weapon_registration_event_actor_user_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Receipts.WeaponRegistration", null)
+                        .WithMany()
+                        .HasForeignKey("RegistrationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rcp_weapon_registration_event_registration_id");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Modules.Receipts.WeaponRegistrationLine", b =>
+                {
+                    b.HasOne("Inventory.Domain.Modules.Inventory.ItemType", null)
+                        .WithMany()
+                        .HasForeignKey("ItemTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rcp_weapon_registration_line_item_type_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Receipts.WeaponRegistration", null)
+                        .WithMany()
+                        .HasForeignKey("RegistrationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rcp_weapon_registration_line_registration_id");
+
+                    b.HasOne("Inventory.Domain.Modules.Inventory.SerializedItem", null)
+                        .WithMany()
+                        .HasForeignKey("SerializedItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_rcp_weapon_registration_line_serialized_item_id");
                 });
 
             modelBuilder.Entity("Inventory.Domain.Modules.Reconciliation.AppointmentRole", b =>

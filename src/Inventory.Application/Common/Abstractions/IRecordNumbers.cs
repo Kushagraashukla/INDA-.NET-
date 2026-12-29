@@ -26,6 +26,9 @@ public enum RecordSeries
     ReviewAction,
     Board,
 
+    /// <summary><c>EWR-yyyy-nnnn</c> (registration of existing weapons).</summary>
+    WeaponRegistration,
+
     /// <summary><c>DEM-yyyy-nnnn</c> (permanent-issue demands).</summary>
     PermanentDemand,
 

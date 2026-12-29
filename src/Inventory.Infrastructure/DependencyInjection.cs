@@ -61,6 +61,7 @@ public static class DependencyInjection
 
         services.AddScoped<IDatabaseHealthProbe, DatabaseHealthProbe>();
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();
+        services.AddSingleton<Inventory.Application.Modules.Inventory.IBarcodeEncoder, Inventory.Infrastructure.Barcodes.ZXingCode128Encoder>();
         services.AddScoped<IAdministrationReader, AdministrationReader>();
         services.AddScoped<IAdministrationData, AdministrationData>();
         services.AddScoped<IBackupStore, SqliteBackupStore>();
@@ -80,6 +81,7 @@ public static class DependencyInjection
         services.AddScoped<IInventoryData, InventoryData>();
         services.AddScoped<IWeaponData, WeaponData>();
         services.AddScoped<IReceiptData, ReceiptData>();
+        services.AddScoped<IWeaponRegistrationData, WeaponRegistrationData>();
         services.AddScoped<ITransactionData, TransactionData>();
         services.AddScoped<IAssignmentData, AssignmentData>();
         services.AddScoped<IApprovalData, ApprovalData>();

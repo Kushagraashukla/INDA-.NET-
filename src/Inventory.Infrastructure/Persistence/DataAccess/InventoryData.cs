@@ -87,6 +87,15 @@ internal sealed class InventoryData(InventoryDbContext db) : IInventoryData
     public Task<ItemImage?> FindImageAsync(Guid itemTypeId, CancellationToken cancellationToken) =>
         db.ItemImages.FirstOrDefaultAsync(i => i.ItemTypeId == itemTypeId, cancellationToken);
 
+    public async Task<IReadOnlyList<SerialLookup>> ItemsBySerialAsync(IReadOnlyCollection<string> serials, CancellationToken cancellationToken) =>
+        await db.SerializedItems.AsNoTracking().Where(s => serials.Contains(s.SerialNumber)).Select(s => new SerialLookup(s.SerialNumber, s.ItemTypeId, s.AssetId))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<Guid>> SerializedItemIdsAsync(CancellationToken cancellationToken) =>
+        await db.SerializedItems.AsNoTracking().OrderBy(s => s.Id).Select(s => s.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    public Task<int> LotCountAsync(CancellationToken cancellationToken) => db.Lots.CountAsync(cancellationToken);
+
     public Task<bool> AssetPrefixExistsAsync(string prefix, CancellationToken cancellationToken) =>
         db.ItemTypes.AnyAsync(t => t.AssetPrefix == prefix, cancellationToken);
 

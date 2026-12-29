@@ -31,6 +31,8 @@ public sealed partial class ServiceabilityWriteSiteTests
             "Inventory.Application/Modules/Maintenance/MaintenanceService.cs|item!.ServiceabilityCode = serviceability;",
             "Inventory.Application/Modules/Maintenance/MaintenanceService.cs|item.ServiceabilityCode = Serviceabilities.UnderMaintenance;",
             "Inventory.Application/Modules/Maintenance/RepairFlowService.cs|item.ServiceabilityCode = Serviceabilities.UnderMaintenance;",
+            // Registration of existing weapons: a weapon the NCO recorded as unserviceable is registered as such. It never writes SERVICEABLE (the new-serial default applies).
+            "Inventory.Application/Modules/Receipts/WeaponRegistrationService.cs|item.ServiceabilityCode = Serviceabilities.Unserviceable;",
         }.Order(StringComparer.Ordinal).ToList();
 
         Assert.Equal(expected, actual);

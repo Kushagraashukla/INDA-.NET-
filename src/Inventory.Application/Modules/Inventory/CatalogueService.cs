@@ -18,7 +18,8 @@ public sealed class CatalogueService(
     IOrganizationData organization,
     IAdministrationReader administration,
     IAccessControl access,
-    IUnitOfWork unitOfWork)
+    IUnitOfWork unitOfWork,
+    AssetIdentityService identity)
 {
     public async Task<Guid> CreateCategoryAsync(CreateItemCategory command, CancellationToken cancellationToken)
     {
@@ -160,8 +161,6 @@ public sealed class CatalogueService(
         // OPTIONAL policy: a missing manufacturer serial is allowed, but the asset still gets its own record and permanent Asset ID, which then also
         // serves as its serial number (serial_number is unique and not empty).
         var generate = string.IsNullOrWhiteSpace(serialNumber) && itemType.SerialPolicyCode == SerialPolicies.Optional;
-        Guard.Rule(!generate || itemType.AssetPrefix is not null, "inv.serialized_item.asset_prefix",
-            $"'{itemType.ItemCode}' has no Asset ID prefix yet, so an item without a serial number cannot be identified.");
         var serial = generate ? string.Empty : Guard.Required(serialNumber, "Serial number");
         var chc = Guard.Optional(chcNumber);
         Guard.Rule(generate || !await data.SerialNumberExistsAsync(itemTypeId, serial, ct).ConfigureAwait(false),
@@ -180,10 +179,8 @@ public sealed class CatalogueService(
             ChcNumber = chc,
             ManufacturerSerial = Guard.Optional(manufacturerSerial),
         };
-        if (itemType.AssetPrefix is { } prefix)
-        {
-            item.AssetId = await NextAssetIdAsync(prefix, ct).ConfigureAwait(false);
-        }
+        // Every individually tracked item gets its permanent Asset ID here, from the one shared service (a prefix is derived from the master data when the model has none).
+        item.AssetId = await identity.NextAssetIdAsync(await identity.ResolvePrefixAsync(itemType, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
 
         if (generate)
         {
@@ -205,21 +202,6 @@ public sealed class CatalogueService(
         data.Add(lot);
         await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
         return lot.Id;
-    }
-
-    private const int MaxAssetSequence = 999_999;
-
-    private async Task<string> NextAssetIdAsync(string prefix, CancellationToken cancellationToken)
-    {
-        var last = await data.LastAssetIdAsync(prefix, cancellationToken).ConfigureAwait(false);
-        var next = 1;
-        if (last is not null && int.TryParse(last[(prefix.Length + 1)..], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n))
-        {
-            next = n + 1;
-        }
-
-        Guard.Rule(next <= MaxAssetSequence, "inv.asset_id.exhausted", $"Asset ID numbers for '{prefix}' are used up.");
-        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{prefix}/{next:D6}");
     }
 
     /// <summary>
@@ -250,7 +232,7 @@ public sealed class CatalogueService(
             var assigned = 0;
             foreach (var item in await data.ItemsWithoutAssetIdAsync(itemTypeId, ct).ConfigureAwait(false))
             {
-                item.AssetId = await NextAssetIdAsync(code, ct).ConfigureAwait(false);
+                item.AssetId = await identity.NextAssetIdAsync(code, ct).ConfigureAwait(false);
                 assigned++;
                 await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
             }

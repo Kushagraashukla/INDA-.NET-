@@ -1,4 +1,4 @@
-﻿<!-- Individual weapon register (list + quick view) and the full weapon record. -->
+<!-- Individual weapon register (list + quick view) and the full weapon record. -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:l="clr-namespace:Inventory.Desktop.Localization"
@@ -96,11 +96,21 @@
     <c:StatePanel State="{Binding State}" Error="{Binding LoadError}" RetryCommand="{Binding RefreshCommand}">
       <DockPanel>
         <Border DockPanel.Dock="Top" Style="{StaticResource Panel}" Margin="0,0,0,12">
-          <StackPanel>
-            <TextBlock Text="{Binding Heading}" Style="{StaticResource Text.Reference}" FontSize="24" FontWeight="SemiBold" />
-            <TextBlock Text="{Binding Identity.Nomenclature}" Style="{StaticResource Text.Strong}" Margin="0,2,0,0" />
-            <TextBlock Text="{l:T Weapon.NoAssetId}" Style="{StaticResource Text.Caption}" Margin="0,4,0,0" Visibility="{Binding HasAssetId, Converter={StaticResource BoolToCollapsed}}" />
-          </StackPanel>
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Right" HorizontalAlignment="Right" Margin="16,0,0,0" Visibility="{Binding HasBarcode, Converter={StaticResource BoolToVisible}}">
+              <Border Background="White" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" Padding="4">
+                <Image Source="{Binding BarcodeImage}" Stretch="None" RenderOptions.BitmapScalingMode="NearestNeighbor" SnapsToDevicePixels="True"
+                       AutomationProperties.Name="{Binding Heading}" />
+              </Border>
+              <TextBlock Text="{Binding Heading}" Style="{StaticResource Text.Reference}" HorizontalAlignment="Center" Margin="0,4,0,0" />
+            </StackPanel>
+            <TextBlock DockPanel.Dock="Right" Text="{Binding BarcodeProblem}" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Visibility="{Binding HasBarcodeProblem, Converter={StaticResource BoolToVisible}}" />
+            <StackPanel>
+              <TextBlock Text="{Binding Heading}" Style="{StaticResource Text.Reference}" FontSize="24" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding Identity.Nomenclature}" Style="{StaticResource Text.Strong}" Margin="0,2,0,0" />
+              <TextBlock Text="{l:T Weapon.NoAssetId}" Style="{StaticResource Text.Caption}" Margin="0,4,0,0" Visibility="{Binding HasAssetId, Converter={StaticResource BoolToCollapsed}}" />
+            </StackPanel>
+          </DockPanel>
         </Border>
         <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
         <RadioButton Style="{StaticResource Segment}" GroupName="wtab" Content="{l:T Weapon.Tab.Overview}" IsChecked="{Binding IsOverview, Mode=OneWay}"

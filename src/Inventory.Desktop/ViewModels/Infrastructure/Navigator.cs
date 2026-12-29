@@ -70,6 +70,9 @@ public enum PageKey
     ReceiptNew,
     ReceiptBoard,
     ReceiptVoucher,
+    WeaponRegistrations,
+    RegisterWeapons,
+    ScanWeapon,
 }
 
 /// <summary>One entry of the left navigation. Visible when the account has any of <see cref="RequiresAny"/> (or always when empty).</summary>
@@ -113,7 +116,9 @@ public static class NavigationCatalog
         [
             new(PageKey.StockPosition, "Nav.StockPosition", Glyphs.Package, Stock),
             new(PageKey.Weapons, "Nav.Weapons", Glyphs.Package, Stock),
+            new(PageKey.ScanWeapon, "Nav.ScanWeapon", Glyphs.Document, Stock),
             new(PageKey.Receipts, "Nav.Receipts", Glyphs.Receive, Stock),
+            new(PageKey.WeaponRegistrations, "Nav.WeaponRegistrations", Glyphs.Receive, Capability.ReceiptEnter, Capability.ReceiptCustody, Capability.Reports),
             new(PageKey.Receive, "Nav.Receive", Glyphs.Receive, Capability.RecordStock),
             new(PageKey.Issue, "Nav.Issue", Glyphs.Issue, Capability.RecordStock),
             new(PageKey.Return, "Nav.Return", Glyphs.Return, Capability.RecordStock),

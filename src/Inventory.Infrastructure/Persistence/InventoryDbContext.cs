@@ -166,6 +166,12 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
 
     public DbSet<ExpectedReceiptLine> ExpectedReceiptLines => Set<ExpectedReceiptLine>();
 
+    public DbSet<WeaponRegistration> WeaponRegistrations => Set<WeaponRegistration>();
+
+    public DbSet<WeaponRegistrationLine> WeaponRegistrationLines => Set<WeaponRegistrationLine>();
+
+    public DbSet<WeaponRegistrationEvent> WeaponRegistrationEvents => Set<WeaponRegistrationEvent>();
+
     public DbSet<BoardSetting> BoardSettings => Set<BoardSetting>();
 
     public DbSet<BoardSettingMember> BoardSettingMembers => Set<BoardSettingMember>();

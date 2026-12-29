@@ -35,10 +35,14 @@ public static class DependencyInjection
         services.AddScoped<UserAccountService>();
         services.AddScoped<RoleService>();
         services.AddScoped<PermissionCatalogSeeder>();
+        services.AddScoped<AssetIdentityService>();
+        services.AddScoped<DocumentBarcodes>();
         services.AddScoped<CatalogueService>();
         services.AddScoped<StockPositionQueries>();
         services.AddScoped<WeaponQueries>();
         services.AddScoped<ReceiptService>();
+        services.AddScoped<WeaponRegistrationService>();
+        services.AddScoped<WeaponRegistrationQueries>();
         services.AddScoped<ReceiptQueries>();
         services.AddScoped<ReceiptCheckSetupService>();
         services.AddScoped<ReceiptDocumentService>();

@@ -1,4 +1,4 @@
-﻿using Inventory.Infrastructure.Persistence;
+using Inventory.Infrastructure.Persistence;
 
 namespace Inventory.IntegrationTests.Persistence.Core;
 
@@ -125,7 +125,7 @@ public sealed class CoreSchemaTests
 
         var count = (await db.QueryAsync("SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '\\_\\_EF%' ESCAPE '\\';", Ct)).Single()["n"];
 
-        Assert.Equal(111L, count);
+        Assert.Equal(114L, count);
     }
 
     [Theory]

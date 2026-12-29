@@ -258,6 +258,28 @@ public sealed class InventoryApi(ApiClient client)
     // ---- Session profile and detail routes ----
     public Task<SessionProfile> MeAsync(CancellationToken ct) => client.GetAsync<SessionProfile>("api/session/me", ct);
 
+    // ---- Registration of existing weapons ----
+    public Task<WeaponStoreChoices> WeaponRegistrationStoresAsync(Guid unitId, CancellationToken ct) =>
+        client.GetAsync<WeaponStoreChoices>($"api/weapon-registrations/stores?unitId={Id(unitId)}", ct);
+
+    public Task<IReadOnlyList<WeaponRegistrationRow>> WeaponRegistrationsAsync(Guid unitId, CancellationToken ct) =>
+        client.GetAsync<IReadOnlyList<WeaponRegistrationRow>>($"api/weapon-registrations?unitId={Id(unitId)}", ct);
+
+    public Task<WeaponRegistrationDetail> WeaponRegistrationAsync(Guid id, CancellationToken ct) => client.GetAsync<WeaponRegistrationDetail>($"api/weapon-registrations/{Id(id)}", ct);
+
+    public Task<WeaponRegistrationCreated> SubmitWeaponRegistrationAsync(SubmitWeaponRegistration command, CancellationToken ct) =>
+        client.PostAsync<WeaponRegistrationCreated>("api/weapon-registrations", command, ct);
+
+    public Task CorrectWeaponRegistrationAsync(Guid id, CorrectWeaponRegistration command, CancellationToken ct) => client.PostAsync($"api/weapon-registrations/{Id(id)}/correct", command, ct);
+
+    public Task DecideWeaponRegistrationAsync(Guid id, string decision, string? remarks, CancellationToken ct) =>
+        client.PostAsync($"api/weapon-registrations/{Id(id)}/{decision}", new WeaponRegistrationDecision(remarks), ct);
+
+    public Task<DownloadedFile> WeaponRegistrationDocumentAsync(Guid id, CancellationToken ct) => client.DownloadAsync($"api/weapon-registrations/{Id(id)}/document", ct);
+
+    public Task<WeaponRegistrationCreated> ConfirmWeaponRegistrationSignedAsync(Guid id, string? note, CancellationToken ct) =>
+        client.PostAsync<WeaponRegistrationCreated>($"api/weapon-registrations/{Id(id)}/confirm-signed", new ConfirmSignedRegistration(note), ct);
+
     // ---- Permanent issue (W1), HAV portal, issue desk, Ammunition Custodian portal ----
     public Task<HavDashboard> HavDashboardAsync(Guid unitId, CancellationToken ct) => client.GetAsync<HavDashboard>($"api/portals/hav?unitId={Id(unitId)}", ct);
 
@@ -268,6 +290,8 @@ public sealed class InventoryApi(ApiClient client)
     public Task<IReadOnlyList<WeaponRow>> WeaponsAsync(Guid unitId, string? text, Guid? itemTypeId, CancellationToken ct) =>
         client.GetAsync<IReadOnlyList<WeaponRow>>($"api/weapons?unitId={Id(unitId)}" + (string.IsNullOrWhiteSpace(text) ? string.Empty : $"&text={Uri.EscapeDataString(text.Trim())}")
             + (itemTypeId is { } t ? $"&itemTypeId={Id(t)}" : string.Empty), ct);
+
+    public Task<WeaponBarcode> WeaponBarcodeAsync(Guid serializedItemId, CancellationToken ct) => client.GetAsync<WeaponBarcode>($"api/weapons/{Id(serializedItemId)}/barcode", ct);
 
     public Task<WeaponRecord> WeaponAsync(Guid serializedItemId, CancellationToken ct) => client.GetAsync<WeaponRecord>($"api/weapons/{Id(serializedItemId)}", ct);
 

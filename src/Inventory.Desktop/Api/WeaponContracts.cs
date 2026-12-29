@@ -11,6 +11,9 @@ public sealed record WeaponRecord(WeaponIdentity Identity, IReadOnlyList<WeaponI
 public sealed record WeaponIdentity(Guid Id, string? AssetId, Guid ItemTypeId, string ItemCode, string Nomenclature, string CategoryName, string? Manufacturer,
     string? Calibre, string? Description, string SerialNumber, string? ChcNumber, string? ManufacturerSerial, string ChargeStatusCode, string ServiceabilityCode, string? Remarks);
 
+/// <summary>Code 128 bar pattern of an Asset ID: <c>1</c> = bar module, <c>0</c> = space; no quiet zones. The payload is the Asset ID.</summary>
+public sealed record WeaponBarcode(string Payload, string Modules);
+
 public sealed record WeaponIdentifier(string TypeName, string Value);
 
 public sealed record WeaponPosition(string OwnerUnitName, string StoreName, string PresenceCode, string? CustodianName, string? AssignedPersonName,

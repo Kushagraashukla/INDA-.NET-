@@ -335,3 +335,106 @@ internal sealed class ReceiptAttachmentConfiguration : IEntityTypeConfiguration<
         builder.HasIndex(e => e.ReceiptId).HasDatabaseName("ix_rcp_receipt_attachment_receipt_id");
     }
 }
+
+/// <summary><c>rcp_weapon_registration</c>: existing weapons registered by the Kote NCO and verified by the Kote JCO.</summary>
+internal sealed class WeaponRegistrationConfiguration : IEntityTypeConfiguration<WeaponRegistration>
+{
+    public void Configure(EntityTypeBuilder<WeaponRegistration> builder)
+    {
+        builder.ToTable("rcp_weapon_registration");
+        builder.HasGuidPrimaryKey(e => e.Id);
+        builder.Property(e => e.RegistrationNumber).HasTextColumn("registration_number");
+        builder.Property(e => e.UnitId).HasTextColumn("unit_id");
+        builder.Property(e => e.StoreId).HasTextColumn("store_id");
+        builder.Property(e => e.OwnerUnitId).HasTextColumn("owner_unit_id");
+        builder.Property(e => e.AuthorityReference).HasTextColumn("authority_reference");
+        builder.Property(e => e.VoucherReference).HasTextColumn("voucher_reference");
+        builder.Property(e => e.Remarks).HasTextColumn("remarks");
+        builder.Property(e => e.StatusCode).HasTextColumn("status_code").HasDefaultValue(WeaponRegistrationStatuses.PendingVerification).ValueGeneratedNever();
+        builder.Property(e => e.Revision).HasColumnName("revision");
+        builder.Property(e => e.SubmissionKey).HasTextColumn("submission_key");
+        builder.Property(e => e.SubmittedByUserId).HasTextColumn("submitted_by_user_id");
+        builder.Property(e => e.SubmittedByName).HasTextColumn("submitted_by_name");
+        builder.Property(e => e.SubmittedByRole).HasTextColumn("submitted_by_role");
+        builder.Property(e => e.SubmittedAt).HasUtcTimestampColumn("submitted_at");
+        builder.Property(e => e.DecisionByUserId).HasTextColumn("decision_by_user_id");
+        builder.Property(e => e.DecisionAt).HasUtcTimestampColumn("decision_at");
+        builder.Property(e => e.DecisionRemarks).HasTextColumn("decision_remarks");
+        builder.Property(e => e.DocumentGeneratedByUserId).HasTextColumn("document_generated_by_user_id");
+        builder.Property(e => e.DocumentGeneratedAt).HasUtcTimestampColumn("document_generated_at");
+        builder.Property(e => e.SignedConfirmedByUserId).HasTextColumn("signed_confirmed_by_user_id");
+        builder.Property(e => e.SignedConfirmedAt).HasUtcTimestampColumn("signed_confirmed_at");
+        builder.Property(e => e.SignedNote).HasTextColumn("signed_note");
+        builder.Property(e => e.PostedAt).HasUtcTimestampColumn("posted_at");
+        builder.Property(e => e.PostedDocumentId).HasTextColumn("posted_document_id");
+        builder.Property(e => e.CreatedAt).HasUtcTimestampColumn("created_at");
+        builder.Property(e => e.UpdatedAt).HasUtcTimestampColumn("updated_at");
+        builder.HasRowVersion(e => e.RowVersion);
+
+        builder.HasCodeCheck("status_code", WeaponRegistrationStatuses.All);
+        builder.HasCheck("authority_reference", "length(trim(authority_reference)) > 0");
+        builder.HasCheck("posted", "status_code <> 'POSTED' OR (posted_at IS NOT NULL AND posted_document_id IS NOT NULL AND signed_confirmed_at IS NOT NULL)");
+
+        builder.HasRestrictedReference<WeaponRegistration, Unit>(e => e.UnitId, "unit_id");
+        builder.HasRestrictedReference<WeaponRegistration, Store>(e => e.StoreId, "store_id");
+        builder.HasRestrictedReference<WeaponRegistration, Unit>(e => e.OwnerUnitId, "owner_unit_id");
+        builder.HasRestrictedReference<WeaponRegistration, User>(e => e.SubmittedByUserId, "submitted_by_user_id");
+        builder.HasRestrictedReference<WeaponRegistration, User>(e => e.DecisionByUserId, "decision_by_user_id");
+        builder.HasRestrictedReference<WeaponRegistration, User>(e => e.DocumentGeneratedByUserId, "document_generated_by_user_id");
+        builder.HasRestrictedReference<WeaponRegistration, User>(e => e.SignedConfirmedByUserId, "signed_confirmed_by_user_id");
+        builder.HasRestrictedReference<WeaponRegistration, TransactionDocument>(e => e.PostedDocumentId, "posted_document_id");
+
+        builder.HasIndex(e => e.RegistrationNumber).IsUnique().HasDatabaseName("ux_rcp_weapon_registration_number");
+        builder.HasIndex(e => new { e.SubmittedByUserId, e.SubmissionKey }).IsUnique().HasFilter("submission_key IS NOT NULL").HasDatabaseName("ux_rcp_weapon_registration_submission_key");
+        builder.HasIndex(e => new { e.UnitId, e.StatusCode }).HasDatabaseName("ix_rcp_weapon_registration_unit_status");
+    }
+}
+
+/// <summary><c>rcp_weapon_registration_line</c>.</summary>
+internal sealed class WeaponRegistrationLineConfiguration : IEntityTypeConfiguration<WeaponRegistrationLine>
+{
+    public void Configure(EntityTypeBuilder<WeaponRegistrationLine> builder)
+    {
+        builder.ToTable("rcp_weapon_registration_line");
+        builder.HasGuidPrimaryKey(e => e.Id);
+        builder.Property(e => e.RegistrationId).HasTextColumn("registration_id");
+        builder.Property(e => e.LineNo).HasColumnName("line_no");
+        builder.Property(e => e.ItemTypeId).HasTextColumn("item_type_id");
+        builder.Property(e => e.SerialNumber).HasTextColumn("serial_number");
+        builder.Property(e => e.ConditionCode).HasTextColumn("condition_code");
+        builder.Property(e => e.SerializedItemId).HasTextColumn("serialized_item_id");
+
+        builder.HasCodeCheck("condition_code", ["SERVICEABLE", "UNSERVICEABLE"]);
+        builder.HasCheck("serial_number", "length(trim(serial_number)) > 0");
+
+        builder.HasRestrictedReference<WeaponRegistrationLine, WeaponRegistration>(e => e.RegistrationId, "registration_id");
+        builder.HasRestrictedReference<WeaponRegistrationLine, ItemType>(e => e.ItemTypeId, "item_type_id");
+        builder.HasRestrictedReference<WeaponRegistrationLine, SerializedItem>(e => e.SerializedItemId, "serialized_item_id");
+
+        builder.HasIndex(e => new { e.RegistrationId, e.LineNo }).IsUnique().HasDatabaseName("ux_rcp_weapon_registration_line_no");
+        builder.HasIndex(e => new { e.ItemTypeId, e.SerialNumber }).HasDatabaseName("ix_rcp_weapon_registration_line_serial");
+    }
+}
+
+/// <summary><c>rcp_weapon_registration_event</c>.</summary>
+internal sealed class WeaponRegistrationEventConfiguration : IEntityTypeConfiguration<WeaponRegistrationEvent>
+{
+    public void Configure(EntityTypeBuilder<WeaponRegistrationEvent> builder)
+    {
+        builder.ToTable("rcp_weapon_registration_event");
+        builder.HasGuidPrimaryKey(e => e.Id);
+        builder.Property(e => e.RegistrationId).HasTextColumn("registration_id");
+        builder.Property(e => e.EventCode).HasTextColumn("event_code");
+        builder.Property(e => e.ActorUserId).HasTextColumn("actor_user_id");
+        builder.Property(e => e.ActorName).HasTextColumn("actor_name");
+        builder.Property(e => e.OccurredAt).HasUtcTimestampColumn("occurred_at");
+        builder.Property(e => e.Remarks).HasTextColumn("remarks");
+
+        builder.HasCodeCheck("event_code", WeaponRegistrationEvents.All);
+
+        builder.HasRestrictedReference<WeaponRegistrationEvent, WeaponRegistration>(e => e.RegistrationId, "registration_id");
+        builder.HasRestrictedReference<WeaponRegistrationEvent, User>(e => e.ActorUserId, "actor_user_id");
+
+        builder.HasIndex(e => new { e.RegistrationId, e.OccurredAt }).HasDatabaseName("ix_rcp_weapon_registration_event_registration");
+    }
+}

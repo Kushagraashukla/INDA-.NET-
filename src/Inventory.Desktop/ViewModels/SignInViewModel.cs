@@ -10,8 +10,25 @@ namespace Inventory.Desktop.ViewModels;
 /// Sign-in. The password is held only until the request is sent, then cleared; it is never
 /// logged. Every failure gets the same message (the API does not reveal which accounts exist).
 /// </summary>
-public sealed partial class SignInViewModel(InventoryApi api, ApiSession session) : ObservableObject
+public sealed partial class SignInViewModel(InventoryApi api, ApiSession session, DemoLoginOptions demo) : ObservableObject
 {
+    public bool DemoEnabled => demo.Enabled && demo.Accounts.Count > 0;
+
+    public IReadOnlyList<DemoAccount> DemoAccounts => demo.Accounts;
+
+    [ObservableProperty]
+    public partial DemoAccount? SelectedDemoAccount { get; set; }
+
+    partial void OnSelectedDemoAccountChanged(DemoAccount? value)
+    {
+        if (value is not null && DemoEnabled)
+        {
+            Username = value.Username;
+            Password = demo.Password;
+            SignInCommand.Execute(null);
+        }
+    }
+
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SignInCommand))]
     public partial string? Username { get; set; }

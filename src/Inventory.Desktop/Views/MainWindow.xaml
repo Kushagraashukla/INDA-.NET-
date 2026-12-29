@@ -1,4 +1,4 @@
-﻿<Window x:Class="Inventory.Desktop.Views.MainWindow"
+<Window x:Class="Inventory.Desktop.Views.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -171,6 +171,10 @@
             <StackPanel Visibility="{Binding DataContext.Mode, ElementName=Root, Converter={StaticResource EqualsToVisible}, ConverterParameter=SignIn}" DataContext="{Binding SignIn}" KeyboardNavigation.TabNavigation="Cycle">
               <c:MessageBar Message="{Binding Notice}" />
               <c:MessageBar Message="{Binding Error}" />
+              <c:FormField Label="Select portal to sign in" Visibility="{Binding DemoEnabled, Converter={StaticResource BoolToVisible}}">
+                <ComboBox ItemsSource="{Binding DemoAccounts}" SelectedItem="{Binding SelectedDemoAccount}" MinHeight="44" AutomationProperties.Name="Quick demo login" />
+              </c:FormField>
+              <StackPanel Visibility="{Binding DemoEnabled, Converter={StaticResource BoolToCollapsed}}">
               <c:FormField Label="{l:T SignIn.Username}" IsRequired="True">
                 <TextBox x:Name="UsernameBox" Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}" MinHeight="44" AutomationProperties.Name="{l:T SignIn.Username}" />
               </c:FormField>
@@ -184,6 +188,7 @@
                 </Grid>
               </Button>
               <TextBlock Style="{StaticResource Text.Caption}" Text="{l:T SignIn.Help}" Margin="0,18,0,0" />
+              </StackPanel>
             </StackPanel>
 
             <!-- Change password -->
