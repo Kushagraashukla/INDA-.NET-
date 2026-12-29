@@ -59,6 +59,9 @@ internal sealed class ReportScope
     /// <summary>Lines of a posted receipt still awaiting technical acceptance (Maintenance rule; used by the acceptance report).</summary>
     public Func<Guid, CancellationToken, Task<int>>? PendingAcceptance { get; init; }
 
+    /// <summary>Uploaded evidence files keyed by observation id (Annex C and Annex E).</summary>
+    public Func<IReadOnlyCollection<Guid>, CancellationToken, Task<IReadOnlyDictionary<Guid, IReadOnlyList<Reconciliation.ObservationEvidenceItem>>>>? EvidenceByAction { get; init; }
+
     /// <summary>Start of <see cref="FromDate"/> (local midnight) in UTC.</summary>
     public DateTime FromUtc => DayStartUtc(FromDate);
 
@@ -154,6 +157,8 @@ internal static class ReportBuilder
         [ReportCodes.ControlPoints] = "Control Points",
         [ReportCodes.MonthlyDashboard] = "Monthly Dashboard",
         [ReportCodes.AuthorisationRegister] = "Authorisation Register",
+        [ReportCodes.InspectionChecklist] = "Inspection Checklist (SOP Section 7.1)",
+        [ReportCodes.StockVerificationCertificate] = "Stock Verification Certificate",
         [ReportCodes.WeeklyReturn] = "Weekly Return",
     };
 
@@ -196,13 +201,15 @@ internal static class ReportBuilder
             ReportCodes.BoardRegister => [await BoardRegisterAsync(s, ct).ConfigureAwait(false)],
             ReportCodes.RegisterMap => RegisterMap(s),
             ReportCodes.AnnexC => [await AnnexCAsync(s, ct).ConfigureAwait(false)],
-            ReportCodes.AnnexE => [await AnnexEAsync(s, ct).ConfigureAwait(false)],
+            ReportCodes.AnnexE => await AnnexEAsync(s, ct).ConfigureAwait(false),
             ReportCodes.AnnexD => [await AnnexDAsync(s, ct).ConfigureAwait(false)],
             ReportCodes.PendingTracker => [await PendingTrackerAsync(s, ct).ConfigureAwait(false)],
             ReportCodes.Calendar => [await CalendarAsync(s, ct).ConfigureAwait(false)],
             ReportCodes.ControlPoints => [await ControlPointsAsync(s, ct).ConfigureAwait(false)],
             ReportCodes.MonthlyDashboard => [await MonthlyDashboardAsync(s, ct).ConfigureAwait(false)],
             ReportCodes.AuthorisationRegister => [await AuthorisationRegisterAsync(s, ct).ConfigureAwait(false)],
+            ReportCodes.InspectionChecklist => await InspectionChecklistAsync(s, ct).ConfigureAwait(false),
+            ReportCodes.StockVerificationCertificate => await StockVerificationCertificateAsync(s, ct).ConfigureAwait(false),
             _ => [await WeeklyReturnAsync(s, ct).ConfigureAwait(false)],
         };
 
@@ -593,7 +600,7 @@ internal static class ReportBuilder
         ("8", "Transfer documentation", "QM / designated accountant", ReportCodes.DispatchRegister + ", " + ReportCodes.InTransit),
         ("9", "Unserviceable equipment record", "QM / armourer", ReportCodes.Defects + ", " + ReportCodes.Maintenance),
         ("10", "Repair and maintenance record", "Armourer / technical staff", ReportCodes.Maintenance),
-        ("11", "Inspection register/file", "Kote JCO/NCO", ReportCodes.Inspection),
+        ("11", "Inspection register/file", "Kote JCO/NCO", ReportCodes.Inspection + ", " + ReportCodes.InspectionChecklist),
         ("12", "Physical verification record", "Designated verifying authority", ReportCodes.Discrepancy + " (stock counts and verifications)"),
         ("13", "Deficiency/discrepancy record", "Kote JCO / QM", ReportCodes.Discrepancy + ", " + ReportCodes.AnnexD),
         ("14", "Private arms deposit record", "Authorised custodian", ReportCodes.PrivateArmsRegister),
@@ -617,7 +624,7 @@ internal static class ReportBuilder
         ("4.1-h", "Ammunition return documentation", "Ammunition custodian", ReportCodes.AmmunitionAccount),
         ("4.1-i", "Training expenditure documentation", "Ammunition custodian", ReportCodes.TrainingRegister),
         ("4.1-j", "Temporary transfer documentation", "QM", ReportCodes.InOutRegister + ", " + ReportCodes.DispatchRegister),
-        ("4.1-k", "Stock verification certificate file", "Designated verifying authority", ReportCodes.Discrepancy + ", " + ReportCodes.AuditPack),
+        ("4.1-k", "Stock verification certificate file", "Designated verifying authority", ReportCodes.StockVerificationCertificate + ", " + ReportCodes.Discrepancy + ", " + ReportCodes.AuditPack),
         ("4.1-l", "Annual statement of holdings", "QM", ReportCodes.UnitHoldings),
         ("4.1-m", "Pending issues tracker", "Kote JCO", ReportCodes.PendingTracker),
         ("4.1-n", "Appointment handover file", "Adjutant", ReportCodes.HandoverRegister + ", " + ReportCodes.AnnexA),
@@ -655,38 +662,281 @@ internal static class ReportBuilder
             SopParts.Select(p => (IReadOnlyList<object?>)[p.Part, p.Contents, p.Held])),
     ];
 
-    /// <summary>Annex C: inspection observations with risk, owner, corrective action, due date, closure evidence and the reviewing authority.</summary>
+    /// <summary>Annex C: inspection observations with risk, owner, corrective action, due date, closure evidence, derived state and the reviewing authority.</summary>
     private static async Task<ReportSection> AnnexCAsync(ReportScope s, CancellationToken ct)
     {
+        var observations = (await s.Data.GetReviewActionRowsAsync(s.UnitIds, ct).ConfigureAwait(false))
+            .Where(a => a.KindCode == ReviewActionKinds.Observation).ToList();
+        var evidenceMap = s.EvidenceByAction is null || observations.Count == 0
+            ? new Dictionary<Guid, IReadOnlyList<Reconciliation.ObservationEvidenceItem>>()
+            : await s.EvidenceByAction([.. observations.Select(o => o.Id)], ct).ConfigureAwait(false);
+
         IReadOnlyList<ReportColumn> columns =
         [
             s.Col("number", "No."), s.Col("inspection", "Inspection"), s.Col("observation", "Inspection observation"), s.Col("risk", "Risk / implication"),
             s.Col("owner", "Action owner"), s.Col("action", "Corrective action"), s.Col("due", "Due date"), s.Col("status", "Status"), s.Col("overdue", "Overdue"),
-            s.Col("evidence", "Closure evidence"), s.Col("reviewed_by", "Reviewing authority"), s.Col("reviewed_at", "Review date"),
+            s.Col("evidence", "Closure remarks"), s.Col("evidence_files", "Uploaded evidence"), s.Col("reviewed_by", "Reviewing authority"), s.Col("reviewed_at", "Review date"),
         ];
-        var rows = (await s.Data.GetReviewActionRowsAsync(s.UnitIds, ct).ConfigureAwait(false)).Where(a => a.KindCode == ReviewActionKinds.Observation)
-            .Select(a => (IReadOnlyList<object?>)
+        var rows = observations.Select(a =>
+        {
+            var files = evidenceMap.TryGetValue(a.Id, out var list) ? string.Join(", ", list.Select(f => f.FileName)) : string.Empty;
+            var state = ObservationStates.Of(a.StatusCode, a.ReviewedAt);
+            return (IReadOnlyList<object?>)
             [
-                a.Number, a.InspectionNumber, a.Observation, a.Risk, a.Owner, a.Decision, ReportScope.Date(a.TargetDate), a.StatusCode,
-                a.StatusCode == ReviewActionStatuses.Open && a.TargetDate < s.AsOfDate ? "YES" : string.Empty, a.CompletionRemarks, a.ReviewedBy, s.Time(a.ReviewedAt),
-            ]);
+                a.Number, a.InspectionNumber, a.Observation, a.Risk, a.Owner, a.Decision, ReportScope.Date(a.TargetDate), state,
+                state != ObservationStates.Closed && a.TargetDate < s.AsOfDate ? "YES" : string.Empty,
+                a.CompletionRemarks, files, a.ReviewedBy, s.Time(a.ReviewedAt),
+            ];
+        });
         return Section(s, s.Label("section.annex_c", "Inspection observations"), columns, rows);
     }
 
-    private static async Task<ReportSection> AnnexEAsync(ReportScope s, CancellationToken ct)
+    /// <summary>
+    /// Annex E minutes: monthly review conducted by 2IC and Quartermaster covering open/overdue inspection observations
+    /// (Annex C) together with monthly review decisions and formal sign-off lines.
+    /// </summary>
+    private static async Task<IReadOnlyList<ReportSection>> AnnexEAsync(ReportScope s, CancellationToken ct)
     {
+        var all = await s.Data.GetReviewActionRowsAsync(s.UnitIds, ct).ConfigureAwait(false);
+        var observations = all.Where(a => a.KindCode == ReviewActionKinds.Observation).ToList();
+        var decisions = all.Where(a => a.KindCode == ReviewActionKinds.Review).ToList();
+        var evidenceMap = s.EvidenceByAction is null || observations.Count == 0
+            ? new Dictionary<Guid, IReadOnlyList<Reconciliation.ObservationEvidenceItem>>()
+            : await s.EvidenceByAction([.. observations.Select(o => o.Id)], ct).ConfigureAwait(false);
+
+        var openObs = observations.Count(a => ObservationStates.Of(a.StatusCode, a.ReviewedAt) == ObservationStates.Open);
+        var awaitingObs = observations.Count(a => ObservationStates.Of(a.StatusCode, a.ReviewedAt) == ObservationStates.AwaitingReview);
+        var closedObs = observations.Count(a => ObservationStates.Of(a.StatusCode, a.ReviewedAt) == ObservationStates.Closed);
+        var overdueObs = observations.Count(a => ObservationStates.Of(a.StatusCode, a.ReviewedAt) != ObservationStates.Closed && a.TargetDate < s.AsOfDate);
+        var openDecisions = decisions.Count(a => a.StatusCode == ReviewActionStatuses.Open);
+
+        var summary = Section(s, s.Label("section.annex_e_summary", "Monthly review summary"),
+            [s.Col("measure", "Item"), s.Col("count", "Count", true)],
+            [
+                ["Open inspection observations", openObs],
+                ["Observations awaiting review", awaitingObs],
+                ["Overdue inspection observations", overdueObs],
+                ["Closed inspection observations", closedObs],
+                ["Open review decisions", openDecisions],
+            ]);
+
+        IReadOnlyList<ReportColumn> obsColumns =
+        [
+            s.Col("number", "No."), s.Col("inspection", "Inspection"), s.Col("observation", "Observation"), s.Col("risk", "Risk"),
+            s.Col("owner", "Owner"), s.Col("due", "Due date"), s.Col("status", "Status"), s.Col("overdue", "Overdue"),
+            s.Col("evidence_files", "Evidence"), s.Col("reviewed_by", "Reviewing authority"),
+        ];
+        var obsRows = observations.OrderBy(a => ObservationStates.Of(a.StatusCode, a.ReviewedAt) == ObservationStates.Closed ? 1 : 0).ThenBy(a => a.TargetDate)
+            .Select(a =>
+            {
+                var state = ObservationStates.Of(a.StatusCode, a.ReviewedAt);
+                var files = evidenceMap.TryGetValue(a.Id, out var list) ? string.Join(", ", list.Select(f => f.FileName)) : a.CompletionRemarks ?? string.Empty;
+                return (IReadOnlyList<object?>)
+                [
+                    a.Number, a.InspectionNumber, a.Observation, a.Risk, a.Owner, ReportScope.Date(a.TargetDate), state,
+                    state != ObservationStates.Closed && a.TargetDate < s.AsOfDate ? "YES" : string.Empty,
+                    files, a.ReviewedBy,
+                ];
+            });
+
         IReadOnlyList<ReportColumn> columns =
         [
             s.Col("number", "Action"), s.Col("month", "Review month"), s.Col("unit", "Unit"), s.Col("decision", "Decision"), s.Col("owner", "Owner"), s.Col("target", "Target date"),
             s.Col("status", "Status"), s.Col("overdue", "Overdue"), s.Col("completed", "Completed"), s.Col("remarks", "Remarks"),
         ];
-        var rows = (await s.Data.GetReviewActionRowsAsync(s.UnitIds, ct).ConfigureAwait(false)).Where(a => a.KindCode == ReviewActionKinds.Review)
-            .Select(a => (IReadOnlyList<object?>)
+        var rows = decisions.Select(a => (IReadOnlyList<object?>)
+        [
+            a.Number, a.ReviewMonth, s.Unit(a.UnitId), a.Decision, a.Owner, ReportScope.Date(a.TargetDate), a.StatusCode,
+            a.StatusCode == ReviewActionStatuses.Open && a.TargetDate < s.AsOfDate ? "YES" : string.Empty, s.Time(a.CompletedAt), a.CompletionRemarks,
+        ]);
+
+        var signoff = Section(s, s.Label("section.annex_e_signoff", "Minutes and signatures"),
+            [s.Col("appointment", "Appointment"), s.Col("name_signature", "Name / rank / signature"), s.Col("date", "Date")],
             [
-                a.Number, a.ReviewMonth, s.Unit(a.UnitId), a.Decision, a.Owner, ReportScope.Date(a.TargetDate), a.StatusCode,
-                a.StatusCode == ReviewActionStatuses.Open && a.TargetDate < s.AsOfDate ? "YES" : string.Empty, s.Time(a.CompletedAt), a.CompletionRemarks,
+                ["Second-in-Command (2IC)", string.Empty, string.Empty],
+                ["Quartermaster", string.Empty, string.Empty],
+                ["Commanding Officer (for information / directions)", string.Empty, string.Empty],
             ]);
-        return Section(s, s.Label("section.annex_e", "Review actions"), columns, rows);
+
+        return
+        [
+            summary,
+            Section(s, s.Label("section.annex_e_observations", "Open and reviewed inspection observations"), obsColumns, obsRows),
+            Section(s, s.Label("section.annex_e", "Review actions"), columns, rows),
+            signoff,
+        ];
+    }
+
+    /// <summary>SOP §7.1 inspection checklist print: inspections, recorded item answers (or blank SOP template), and sign-off.</summary>
+    private static async Task<IReadOnlyList<ReportSection>> InspectionChecklistAsync(ReportScope s, CancellationToken ct)
+    {
+        var inspections = await s.Data.GetInspectionsAsync(s.UnitIds, s.FromUtc, s.ToUtcExclusive, ct).ConfigureAwait(false);
+        var templates = await s.Data.GetChecklistTemplatesAsync(ct).ConfigureAwait(false);
+        var templateMap = templates.ToDictionary(t => t.Id);
+        var allItems = await s.Data.GetChecklistItemsAsync([.. templates.Select(t => t.Id)], ct).ConfigureAwait(false);
+        var itemsByTemplate = allItems.ToLookup(i => i.TemplateId);
+        var inspectionItems = inspections.Count == 0
+            ? []
+            : await s.Data.GetInspectionItemsAsync([.. inspections.Select(i => i.Id)], ct).ConfigureAwait(false);
+        var itemsByInspection = inspectionItems.ToLookup(i => i.InspectionId);
+        var responses = inspectionItems.Count == 0
+            ? []
+            : await s.Data.GetInspectionResponsesAsync([.. inspectionItems.Select(i => i.Id)], ct).ConfigureAwait(false);
+        var responsesByItem = responses.ToLookup(r => r.InspectionItemId);
+
+        IReadOnlyList<ReportColumn> headerColumns =
+        [
+            s.Col("inspection", "Inspection"), s.Col("type", "Type"), s.Col("inspected", "Inspected"), s.Col("store", "Store"),
+            s.Col("template", "Checklist"), s.Col("reference", "Reference"), s.Col("status", "Status"), s.Col("items", "Items", true),
+        ];
+        var headerRows = inspections.OrderBy(i => i.InspectedAt).Select(i => (IReadOnlyList<object?>)
+        [
+            i.InspectionNumber, s.Names.InspectionTypes.GetValueOrDefault(i.InspectionTypeId, string.Empty), s.Time(i.InspectedAt), s.Store(i.StoreId),
+            i.TemplateId is { } tid && templateMap.TryGetValue(tid, out var tmpl) ? $"{tmpl.Name} (v{tmpl.VersionNo})" : string.Empty,
+            i.SourceReference, i.StatusCode, itemsByInspection[i.Id].Count(),
+        ]);
+
+        IReadOnlyList<ReportColumn> checkColumns =
+        [
+            s.Col("inspection", "Inspection"), s.Col("item_no", "#", true), s.Col("parameter", "Checklist parameter"),
+            s.Col("mandatory", "Required"), s.Col("equipment", "Equipment / serial"), s.Col("response", "Result"), s.Col("remarks", "Remarks"),
+        ];
+        var checkRows = new List<IReadOnlyList<object?>>();
+        foreach (var insp in inspections.OrderBy(i => i.InspectedAt))
+        {
+            if (insp.TemplateId is not { } tid)
+            {
+                continue;
+            }
+
+            var parameters = itemsByTemplate[tid].OrderBy(p => p.ItemNo).ToList();
+            var recorded = itemsByInspection[insp.Id].ToList();
+            if (recorded.Count == 0)
+            {
+                foreach (var p in parameters)
+                {
+                    checkRows.Add([insp.InspectionNumber, p.ItemNo, p.ParameterText, p.IsMandatory ? "Yes" : "No", string.Empty, string.Empty, string.Empty]);
+                }
+            }
+            else
+            {
+                foreach (var rec in recorded)
+                {
+                    var answerMap = responsesByItem[rec.Id].ToDictionary(r => r.ChecklistItemId);
+                    var eq = rec.SerializedItemId is not null ? s.Serial(rec.SerializedItemId) : s.Lot(rec.LotId);
+                    foreach (var p in parameters)
+                    {
+                        answerMap.TryGetValue(p.Id, out var ans);
+                        checkRows.Add([insp.InspectionNumber, p.ItemNo, p.ParameterText, p.IsMandatory ? "Yes" : "No", eq, ans?.ResponseCode ?? ans?.ResponseText ?? string.Empty, ans?.Remarks]);
+                    }
+                }
+            }
+        }
+
+        if (checkRows.Count == 0)
+        {
+            var defaultTemplate = templates.FirstOrDefault(t => t.StatusCode == TemplateStatuses.Active && t.TemplateCode == Maintenance.SopStarterService.TemplateCode)
+                ?? templates.FirstOrDefault(t => t.StatusCode == TemplateStatuses.Active);
+            if (defaultTemplate is not null)
+            {
+                foreach (var p in itemsByTemplate[defaultTemplate.Id].OrderBy(x => x.ItemNo))
+                {
+                    checkRows.Add(["TEMPLATE", p.ItemNo, p.ParameterText, p.IsMandatory ? "Yes" : "No", string.Empty, string.Empty, string.Empty]);
+                }
+            }
+        }
+
+        var signoff = Section(s, s.Label("section.inspection_signoff", "Certification and signatures"),
+            [s.Col("appointment", "Appointment"), s.Col("name_signature", "Name / rank / signature"), s.Col("date", "Date")],
+            [
+                ["Inspecting Officer", string.Empty, string.Empty],
+                ["Kote JCO / NCO", string.Empty, string.Empty],
+                ["Reviewing Authority", string.Empty, string.Empty],
+            ]);
+
+        return
+        [
+            Section(s, s.Label("section.inspections", "Inspections"), headerColumns, headerRows),
+            Section(s, s.Label("section.checklist", "Checklist parameters and results"), checkColumns, checkRows),
+            signoff,
+        ];
+    }
+
+    /// <summary>Stock verification certificate: board members, blind-count-safe comparison to book figures, W7 discrepancy cases, and certification.</summary>
+    private static async Task<IReadOnlyList<ReportSection>> StockVerificationCertificateAsync(ReportScope s, CancellationToken ct)
+    {
+        var verifications = (await s.Data.GetVerificationsAsync(s.UnitIds, s.FromUtc, s.ToUtcExclusive, ct).ConfigureAwait(false))
+            .Where(v => s.StoreId is null || v.StoreId == s.StoreId)
+            .OrderBy(v => v.StartedAt).ToList();
+        var vIds = verifications.Select(v => v.Id).ToList();
+        var countLines = vIds.Count == 0 ? [] : await s.Data.GetCountLinesAsync(vIds, ct).ConfigureAwait(false);
+        var members = vIds.Count == 0 ? [] : await s.Data.GetVerificationMembersAsync(vIds, ct).ConfigureAwait(false);
+        var membersByVerification = members.ToLookup(m => m.VerificationId);
+        var vMap = verifications.ToDictionary(v => v.Id);
+        var lineIds = countLines.Select(l => l.Id).ToHashSet();
+        var discrepancies = (await s.Data.GetDiscrepanciesAsync(s.UnitIds, ct).ConfigureAwait(false))
+            .Where(d => d.SourceCountLineId is { } cid && lineIds.Contains(cid))
+            .OrderBy(d => d.DetectedAt).ToList();
+        var lineToVerification = countLines.ToDictionary(l => l.Id, l => l.VerificationId);
+
+        IReadOnlyList<ReportColumn> vColumns =
+        [
+            s.Col("verification", "Verification"), s.Col("mode", "Mode"), s.Col("store", "Store"), s.Col("started", "Started"),
+            s.Col("completed", "Completed"), s.Col("reference", "Order"), s.Col("board", "Board members"), s.Col("status", "Status"),
+        ];
+        var vRows = verifications.Select(v =>
+        {
+            var mode = $"{(VerificationModes.IsAnnual(v.Remarks) ? "ANNUAL" : "STANDARD")}{(VerificationModes.IsBlindCount(v.Remarks) ? " / BLIND" : string.Empty)}";
+            var board = string.Join(", ", membersByVerification[v.Id].Select(m => $"{s.Person(m.PersonId)}{(string.IsNullOrWhiteSpace(m.MemberRole) ? string.Empty : $" ({m.MemberRole})")}"));
+            return (IReadOnlyList<object?>)[v.VerificationNumber, mode, s.Store(v.StoreId), s.Time(v.StartedAt), s.Time(v.CompletedAt), v.SourceReference, board, v.StatusCode];
+        });
+
+        IReadOnlyList<ReportColumn> cColumns =
+        [
+            s.Col("verification", "Verification"), s.Col("item", "Item"), s.Col("serial_lot", "Serial / lot"),
+            s.Col("book", "Book quantity", true), s.Col("counted", "Counted quantity", true), s.Col("difference", "Difference", true), s.Col("remarks", "Remarks"),
+        ];
+        var cRows = countLines.Select(l =>
+        {
+            var v = vMap[l.VerificationId];
+            var hide = v.StatusCode == VerificationStatuses.Open && VerificationModes.IsBlindCount(v.Remarks);
+            return (IReadOnlyList<object?>)
+            [
+                v.VerificationNumber, s.Item(l.ItemTypeId), l.SerializedItemId is not null ? s.Serial(l.SerializedItemId) : s.Lot(l.LotId),
+                hide ? "HIDDEN" : l.BookQuantity, l.CountedQuantity, hide ? "HIDDEN" : l.Difference, l.Remarks,
+            ];
+        });
+
+        IReadOnlyList<ReportColumn> dColumns =
+        [
+            s.Col("discrepancy", "W7 Case"), s.Col("verification", "Verification"), s.Col("type", "Type"),
+            s.Col("item", "Item"), s.Col("serial_lot", "Serial / lot"), s.Col("difference", "Difference", true),
+            s.Col("status", "Status"), s.Col("resolution", "Resolution"),
+        ];
+        var dRows = discrepancies.Select(d => (IReadOnlyList<object?>)
+        [
+            d.DiscrepancyNumber,
+            d.SourceCountLineId is { } cid && lineToVerification.TryGetValue(cid, out var vid) ? vMap[vid].VerificationNumber : string.Empty,
+            d.DiscrepancyTypeCode, s.Item(d.ItemTypeId), d.SerializedItemId is not null ? s.Serial(d.SerializedItemId) : s.Lot(d.LotId),
+            d.QuantityDifference, d.StatusCode, d.ResolutionCode,
+        ]);
+
+        var signoff = Section(s, s.Label("section.verification_cert", "Certificate and signatures"),
+            [s.Col("appointment", "Appointment"), s.Col("name_signature", "Certified by / signature"), s.Col("date", "Date")],
+            [
+                ["Board President / Verifying Officer", string.Empty, string.Empty],
+                ["Board Member / Counter", string.Empty, string.Empty],
+                ["Quartermaster", string.Empty, string.Empty],
+                ["Commanding Officer", string.Empty, string.Empty],
+            ]);
+
+        return
+        [
+            Section(s, s.Label("section.verifications", "Stock verifications"), vColumns, vRows),
+            Section(s, s.Label("section.verification_counts", "Book against counted figures"), cColumns, cRows),
+            Section(s, s.Label("section.verification_w7", "W7 discrepancy cases raised"), dColumns, dRows),
+            signoff,
+        ];
     }
 
     private static int AgeDays(ReportScope s, DateTime since) => Math.Max(0, (int)(s.AsOfUtc - since).TotalDays);
@@ -944,13 +1194,13 @@ internal static class ReportBuilder
         IReadOnlyList<ReportColumn> columns =
         [
             s.Col("number", "Firing"), s.Col("unit", "Unit"), s.Col("date", "Date"), s.Col("purpose", "Purpose"), s.Col("order", "Training order"), s.Col("status", "Status"),
-            s.Col("pre", "Inspection before"), s.Col("post", "Inspection after"), s.Col("issue", "Issue document"), s.Col("return", "Return document"),
+            s.Col("pre", "Inspection before"), s.Col("pre_clean", "Cleaning before"), s.Col("post", "Inspection after"), s.Col("post_clean", "Cleaning after"), s.Col("issue", "Issue document"), s.Col("return", "Return document"),
             s.Col("issued", "Issued", true), s.Col("expended", "Expended", true), s.Col("returned", "Returned", true),
         ];
         var rows = (await s.Data.GetFiringRowsAsync(s.UnitIds, s.FromUtc, s.ToUtcExclusive, ct).ConfigureAwait(false))
             .Select(f => (IReadOnlyList<object?>)
             [
-                f.Number, s.Unit(f.UnitId), s.Time(f.TrainingDate), f.Purpose, f.AuthorityReference, f.StatusCode, f.PreInspection, f.PostInspection, f.IssueDocument, f.ReturnDocument,
+                f.Number, s.Unit(f.UnitId), s.Time(f.TrainingDate), f.Purpose, f.AuthorityReference, f.StatusCode, f.PreInspection, f.PreCleaning, f.PostInspection, f.PostCleaning, f.IssueDocument, f.ReturnDocument,
                 f.Issued ?? 0, f.Expended ?? 0, f.Returned ?? 0,
             ]);
         return Section(s, s.Label("section.firings", "Training firings"), columns, rows, totals: true);

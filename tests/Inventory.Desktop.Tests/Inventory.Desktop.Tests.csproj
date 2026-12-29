@@ -2,7 +2,7 @@
   <!-- Desktop client tests: API client and view models against stub HTTP handlers, and contract
        tests that run the client against the real API hosted in-process over a real SQLite file. -->
   <PropertyGroup>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <UseWPF>true</UseWPF>
     <RootNamespace>Inventory.Desktop.Tests</RootNamespace>
     <OutputType>Exe</OutputType>

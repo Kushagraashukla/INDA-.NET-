@@ -60,6 +60,8 @@ public static class ReportCodes
     public const string ControlPoints = "CONTROL_POINTS";
     public const string MonthlyDashboard = "MONTHLY_DASHBOARD";
     public const string AuthorisationRegister = "AUTHORISATION_REGISTER";
+    public const string InspectionChecklist = "INSPECTION_CHECKLIST";
+    public const string StockVerificationCertificate = "STOCK_VERIFICATION_CERTIFICATE";
 
     public static IReadOnlyList<string> All { get; } =
     [
@@ -67,6 +69,7 @@ public static class ReportCodes
         Defects, Discrepancy, ApprovalHistory, AuditTrail, SecurityEvents, WeeklyReturn,
         DemandRegister, DispatchRegister, InTransit, AcceptancePending, VoucherRegister, CondemnationRegister, LossRegister, HandoverRegister, DailySummary, DocumentLibrary, AmmunitionAccount, TrainingRegister, PrivateArmsRegister, PrivateArmsMovements, AuditChecks, AuditPack,
         AccountReconciliation, AnnexA, AnnexF, BoardRegister, RegisterMap, AnnexC, AnnexD, AnnexE, PendingTracker, Calendar, ControlPoints, MonthlyDashboard, AuthorisationRegister,
+        InspectionChecklist, StockVerificationCertificate,
     ];
 
     /// <summary>Reports over the audit trail need the audit permission installation-wide as well.</summary>
@@ -97,7 +100,7 @@ public sealed record HandoverReportRow(
 /// <summary>A training firing with rounds issued, expended and returned (training expenditure register).</summary>
 public sealed record FiringReportRow(
     string Number, Guid UnitId, DateTime TrainingDate, string Purpose, string AuthorityReference, string StatusCode, string? PreInspection, string? PostInspection,
-    string? IssueDocument, string? ReturnDocument, int? Issued, int? Expended, int? Returned);
+    string? IssueDocument, string? ReturnDocument, int? Issued, int? Expended, int? Returned, string? PreCleaning = null, string? PostCleaning = null);
 
 /// <summary>A board ordered by the Commanding Officer (Board of Survey file / investigation proceedings file).</summary>
 public sealed record BoardReportRow(string Number, Guid UnitId, string KindCode, string Purpose, string OrderReference, string StatusCode, DateTime OrderedAt, DateTime? ClosedAt, string? Findings);
@@ -227,6 +230,12 @@ public interface IReportingData
 
     Task<IReadOnlyList<InspectionItem>> GetInspectionItemsAsync(IReadOnlyCollection<Guid> inspectionIds, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<InspectionResponse>> GetInspectionResponsesAsync(IReadOnlyCollection<Guid> inspectionItemIds, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<ChecklistTemplate>> GetChecklistTemplatesAsync(CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<ChecklistItem>> GetChecklistItemsAsync(IReadOnlyCollection<Guid> templateIds, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<InspectionSchedule>> GetSchedulesAsync(IReadOnlyCollection<Guid> unitIds, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<Defect>> GetDefectsAsync(DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken);
@@ -236,6 +245,10 @@ public interface IReportingData
     Task<IReadOnlyList<Discrepancy>> GetDiscrepanciesAsync(IReadOnlyCollection<Guid> unitIds, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<Verification>> GetVerificationsAsync(IReadOnlyCollection<Guid> unitIds, DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<CountLine>> GetCountLinesAsync(IReadOnlyCollection<Guid> verificationIds, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<VerificationMember>> GetVerificationMembersAsync(IReadOnlyCollection<Guid> verificationIds, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<(ApprovalRequest Request, IReadOnlyList<ApprovalRequestStep> Steps)>> GetApprovalHistoryAsync(
         IReadOnlyCollection<Guid> unitIds, DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken);

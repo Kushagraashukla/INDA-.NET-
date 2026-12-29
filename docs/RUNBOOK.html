@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>EkBharat Armoury (INDA) — User Run Book</title>
+<style>
+  @page { size: A4; margin: 16mm 14mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: #1c2430; line-height: 1.5; margin: 0; background: #f4f6f9; font-size: 14px; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 28px 34px 60px; background: #fff; }
+  h1 { font-size: 30px; margin: 0 0 4px; color: #14325c; }
+  h2 { font-size: 22px; color: #fff; background: #14325c; padding: 9px 14px; border-radius: 6px; margin: 38px 0 12px; page-break-after: avoid; }
+  h3 { font-size: 16px; color: #14325c; margin: 22px 0 6px; border-bottom: 2px solid #d9e2ef; padding-bottom: 3px; page-break-after: avoid; }
+  h4 { font-size: 14px; margin: 14px 0 4px; color: #27456f; }
+  .sub { color: #5a6678; margin-bottom: 18px; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0 14px; font-size: 12.5px; }
+  th { background: #e6edf7; color: #14325c; text-align: left; }
+  th, td { border: 1px solid #c8d2e0; padding: 5px 8px; vertical-align: top; }
+  tr { page-break-inside: avoid; }
+  tr:nth-child(even) td { background: #fafbfd; }
+  ol, ul { margin: 6px 0 10px 0; padding-left: 24px; }
+  li { margin: 3px 0; }
+  .note, .warn, .tip { padding: 8px 12px; border-radius: 5px; margin: 10px 0; border-left: 5px solid; font-size: 13px; page-break-inside: avoid; }
+  .note { background: #eef4ff; border-color: #3b6fd4; }
+  .warn { background: #fff4e5; border-color: #e58a00; }
+  .tip  { background: #eaf8ee; border-color: #2f9e55; }
+  code, .k { background: #eef1f6; padding: 1px 5px; border-radius: 3px; font-family: Consolas, monospace; font-size: 12.5px; }
+  .btn { background: #14325c; color: #fff; padding: 1px 8px; border-radius: 4px; font-size: 12.5px; white-space: nowrap; }
+  .toc a { color: #14325c; text-decoration: none; }
+  .toc li { margin: 2px 0; }
+  .who { display: inline-block; background: #fde8c8; color: #7a4300; padding: 0 7px; border-radius: 10px; font-size: 12px; font-weight: 600; }
+  .dl { display: inline-block; margin: 6px 0 14px; padding: 8px 16px; background: #14325c; color: #fff; border-radius: 5px; text-decoration: none; }
+  @media print {
+    body { background: #fff; font-size: 12px; }
+    .wrap { padding: 0; max-width: none; }
+    h2 { page-break-before: always; }
+    h2.first { page-break-before: avoid; }
+    .noprint { display: none; }
+    a { color: inherit; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>EkBharat Armoury (INDA) — User Run Book</h1>
+<div class="sub">Step-by-step guide for every workflow: W1, W2, W3, W4, W5, W6, W7, W8 and W11, including the new weapon Asset ID barcodes and the phone scanner.<br>
+For first-time users. No technical knowledge needed. Version of 29 December 2026.</div>
+<a class="dl noprint" href="#" onclick="window.print();return false;">Save as PDF / Print this page (Ctrl + P)</a>
+
+<h3>How to use this book</h3>
+<ul>
+  <li>Find the <b>portal</b> and <b>role</b> that you use in <a href="#s1">Section 1</a>. Each workflow tells you <i>who</i> does each step.</li>
+  <li>Every workflow has the same layout: <b>Purpose → Who is involved → Before you start → Steps → What you should see → If something goes wrong</b>.</li>
+  <li>Words in <span class="btn">this style</span> are buttons or menu names exactly as written on the screen.</li>
+  <li>Each step belongs to a different person. <b>You can never approve or check your own work.</b> This is a control, not a fault. If the screen says another person must take the step, sign out and ask that person.</li>
+  <li>Nothing is saved until you press the final <span class="btn">Confirm and record</span> (or the step's own button). The screen first shows <b>"Check details"</b> so you can review.</li>
+</ul>
+
+<div class="toc">
+<h3>Contents</h3>
+<ol>
+  <li><a href="#s1">Portals and roles (table)</a></li>
+  <li><a href="#s2">Getting started: sign in, the screen, language</a></li>
+  <li><a href="#s3">Asset ID barcodes, Weapon register, Scan a weapon, Print barcodes</a></li>
+  <li><a href="#s4">The phone scanner (EkBharat Armoury Scanner)</a></li>
+  <li><a href="#w1">W1 — Permanent issue of an item to one soldier</a></li>
+  <li><a href="#w2">W2 — Daily weapon issue and takeback (company-wise, with scanner)</a></li>
+  <li><a href="#w3">W3 — Return / take back an item from a soldier</a></li>
+  <li><a href="#w4">W4 — Faulty item and repair</a></li>
+  <li><a href="#w5">W5 — Receipt of new arms (and registering existing weapons)</a></li>
+  <li><a href="#w6">W6 — Transfer to a unit or company</a></li>
+  <li><a href="#w7">W7 — Loss, shortage and discrepancy case</a></li>
+  <li><a href="#w8">W8 — Ammunition accounts</a></li>
+  <li><a href="#w11">W11 — Inspections, observations and checking of stock</a></li>
+  <li><a href="#s13">General problems and their answers</a></li>
+  <li><a href="#s14">Demo accounts for training</a></li>
+</ol>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s1" class="first">1. Portals and their roles</h2>
+<p>A <b>portal</b> is a group of screens made for one kind of work. The menu on the left shows only the screens your role may use. Roles are given to a person by the administrator. If a menu item is missing, your role does not include it.</p>
+
+<table>
+<tr><th style="width:17%">Portal</th><th style="width:22%">Role (appointment)</th><th>What this role does in the workflows</th></tr>
+<tr><td rowspan="3"><b>Brigade</b></td><td>Brigade authority (BDE_AUTHORITY)</td><td>Views the unit's position; higher-formation oversight and reports.</td></tr>
+<tr><td colspan="2" style="background:#fafbfd"><i>Read-only oversight above the battalion.</i></td></tr>
+<tr><td colspan="2" style="background:#fff"></td></tr>
+<tr><td rowspan="4"><b>Battalion command</b></td><td>Commanding Officer (BN_CO)</td><td>Final approval of permanent issue (W1); approves transfers (W6) and repair demands (W4); orders boards (receiving board, W5); reviews observations (W11).</td></tr>
+<tr><td>Second-in-Command (BN_2IC)</td><td>Reviews a permanent-issue demand before the CO (W1); records and reviews observations (W11).</td></tr>
+<tr><td>Subedar Major (BN_SUB_MAJOR)</td><td>Verifies a permanent-issue demand (W1); can mark a demand urgent.</td></tr>
+<tr><td>Adjutant (BN_ADJUTANT, Adjutant portal)</td><td>Personnel and appointment records; views handovers.</td></tr>
+<tr><td rowspan="2"><b>Quartermaster</b></td><td>Quartermaster (QUARTERMASTER)</td><td>Clears entitlement (W1); makes the account entry for W1, W3, W6; registers expected receipts and accepts them (W5); raises transfers (W6) and repair demands (W4); compares ammunition balances (W8); opens accounting periods and reports.</td></tr>
+<tr><td>Storeman (STOREMAN)</td><td>Helps the Quartermaster with store records.</td></tr>
+<tr><td rowspan="3"><b>Kote operations</b><br>(the arms store)</td><td>Kote NCO (KOTE_NCO)</td><td>Prepares the issue voucher (W1); receives returned items (W3); takes faulty items in (W4); prepares transfers and records the carrier and receipt (W6); registers weapons and records receipts (W5).</td></tr>
+<tr><td>Kote JCO (KOTE_JCO)</td><td>Reserves the serial number (W1); verifies the handover (W1); verifies returns (W3); reviews the Armourer's classification (W4); verifies transfer vouchers (W6); verifies weapon registrations (W5); confirms the technical record (W4).</td></tr>
+<tr><td>Kote Commander (KOTE_CO)</td><td>Oversight of the Kote.</td></tr>
+<tr><td><b>Armourer</b></td><td>Armourer (ARMOURER)</td><td>Checks that an item is serviceable (W1 handover); sets the condition of returned items (W3); classifies a faulty item and technically accepts a repair (W4); records maintenance and certifies serviceability.</td></tr>
+<tr><td rowspan="5"><b>Company</b></td><td>Company Commander (COY_COMMANDER)</td><td>Approves a permanent-issue demand (W1); signs off ammunition requirements (W8).</td></tr>
+<tr><td>Company JCO (COY_JCO)</td><td>Verifies the soldier and what he already holds (W1); approves the daily sheet (W2).</td></tr>
+<tr><td>Company NCO (COY_NCO)</td><td><b>Issues and takes back weapons directly every day</b> using the Daily weapon issue page and the phone scanner (W2). Can view the company's stock.</td></tr>
+<tr><td>Company 2IC (COY_2IC)</td><td>Supports the Company Commander.</td></tr>
+<tr><td>Company Havildar (SUBUNIT_HAVILDAR)</td><td>Raises demands for a soldier (W1) and witnesses the handover (W1); raises return requests (W3); reports defects (W4); raises daily duty indents (W2).</td></tr>
+<tr><td rowspan="6"><b>Inspection and audit</b></td><td>Inspection Coordinator (INSPECTION_COORDINATOR)</td><td>Generates inspections, assigns them to inspectors (W11).</td></tr>
+<tr><td>Technical Authority (TECH_AUTHORITY)</td><td>Carries out technical inspections; reviews reports (W11).</td></tr>
+<tr><td>Board Officer (BOARD_OFFICER)</td><td>Sits on boards; records maintenance findings (W11, W5).</td></tr>
+<tr><td>Orderly Officer (ORDERLY_OFFICER)</td><td>Verification only (view and audit). Cannot change stock.</td></tr>
+<tr><td>Duty JCO (DUTY_JCO)</td><td>Verification only.</td></tr>
+<tr><td>Duty NCO (DUTY_NCO)</td><td>Verification only.</td></tr>
+<tr><td rowspan="4"><b>Ammunition</b></td><td>Ammunition Custodian (AMMO_CUSTODIAN)</td><td>Issues rounds, records expenditure and returns, declares the balance (W8).</td></tr>
+<tr><td>Ammunition Receiving Authority (AMM_RECEIVING_AUTHORITY)</td><td>Acknowledges receipt of rounds (W8).</td></tr>
+<tr><td>Independent Checker (AMM_INDEPENDENT_CHECKER)</td><td>Counts independently during reconciliation (W8).</td></tr>
+<tr><td>Training Officer (TRAINING_OFFICER)</td><td>Raises the ammunition requirement and plans firings (W8).</td></tr>
+<tr><td><b>Private arms</b></td><td>Private Arms Custodian (PRIVATE_ARMS_CUSTODIAN)</td><td>Keeps the register of privately owned arms.</td></tr>
+<tr><td><b>Soldier</b></td><td>Soldier (SOLDIER)</td><td>Sees the items on his own charge.</td></tr>
+<tr><td><b>Administration</b></td><td>Administrator (setup)</td><td>Creates users, roles, units and settings, takes backups. Cannot record stock.</td></tr>
+</table>
+
+<div class="note">Two role-based safety rules apply everywhere: (1) the person who <b>raises</b> a record can never <b>approve</b> it; (2) the person who <b>prepares</b> something can never <b>verify</b> it. If you hold two roles by mistake, the system will refuse the second step.</div>
+
+<!-- ============================================================ -->
+<h2 id="s2">2. Getting started</h2>
+<h3>2.1 Sign in</h3>
+<ol>
+  <li>Start the EkBharat Armoury application on the office computer. Wait until the sign-in page appears (the first start can take about half a minute).</li>
+  <li>Type your <b>User name</b> and <b>Password</b>, then press <span class="btn">Sign in</span>. (For training, use the accounts in <a href="#s14">Section 14</a>.)</li>
+  <li>Your <b>Home</b> page opens. It shows the work waiting for you and quick tasks.</li>
+</ol>
+<div class="warn">If the page does not sign you in the first time, close the application, open it again and repeat. Never share your password: every action is recorded against your name.</div>
+
+<h3>2.2 The screen</h3>
+<ul>
+  <li><b>Left menu</b>: groups <i>Home, My work, Stock, People, Repairs and checks, Approvals and checking, Reports and records, Administration</i>. Only items your role allows are shown.</li>
+  <li><b>Top bar</b>: your name and role, the unit you are working in, the language switch (English / Hindi) and sign-out.</li>
+  <li><b>Green banner</b> at the top = the last action succeeded. <b>Red text</b> = something must be corrected.</li>
+  <li>Many pages have a <b>"What happens next"</b> panel. It tells you which person must take the next step and in which portal.</li>
+</ul>
+<h3>2.3 Changing the language</h3>
+<p>Open <span class="btn">Display and language</span> and choose English or Hindi. All screens change; your records do not.</p>
+<h3>2.4 Signing out</h3>
+<p>Always sign out when you leave the computer so the next person works under their own name.</p>
+
+<!-- ============================================================ -->
+<h2 id="s3">3. Asset ID barcodes, the Weapon register and Scan a weapon</h2>
+<p>Every weapon and serial-numbered item now has a unique <b>Asset ID</b> (for example <code>RFL/WPR/000001</code> for a rifle or <code>OPT/OPB/000001</code> for binoculars). The Asset ID is also drawn as a <b>barcode</b>. The barcode is on the weapon's record page and on printed sheets. Scanning it with the phone finds the weapon in one second.</p>
+<div class="note">Ammunition (lots, by quantity) has no Asset ID. Only individual serial-numbered items have one.</div>
+
+<h3>3.1 Find a weapon: Weapon register</h3>
+<ol>
+  <li>Menu <b>Stock → Weapon register</b>.</li>
+  <li>Type the Asset ID, serial number or the holder's name in the search box. The list narrows as you type.</li>
+  <li>Click the weapon. Its <b>full record</b> opens.</li>
+</ol>
+<h3>3.2 The weapon record page</h3>
+<p>The record shows the weapon's name, its barcode and these tabs:</p>
+<table>
+<tr><th>Tab</th><th>What it shows</th></tr>
+<tr><td>Overview</td><td>Name, Asset ID, barcode, where it is kept, whether it is in the store, issued or out for duty, whether it is serviceable.</td></tr>
+<tr><td>Identification</td><td>Serial number, CHC number, model, category.</td></tr>
+<tr><td>Current assignment</td><td>Who holds it now and since when.</td></tr>
+<tr><td>Assignment history</td><td>Everyone who has held it, with dates.</td></tr>
+<tr><td>Receipt and inventory history</td><td>When and how it entered the store.</td></tr>
+<tr><td>Transactions</td><td>All issue, return, transfer and receipt records linked to it.</td></tr>
+<tr><td>Maintenance history</td><td>Defects and repairs. <i>It is empty if the weapon never had one.</i></td></tr>
+<tr><td>Inspection history</td><td>Inspections done on it. <i>Empty if none was recorded.</i></td></tr>
+<tr><td>Audit</td><td>Who changed what, and when. <b>Only people with audit permission see it.</b> Others see the red message "You do not have permission to see the audit trail."</td></tr>
+</table>
+
+<h3>3.3 Scan a weapon (find any weapon by its barcode)</h3>
+<ol>
+  <li>Menu <b>Stock → Scan a weapon</b>.</li>
+  <li>Scan the barcode with the phone scanner (Section 4), <b>or</b> type the Asset ID in the box and press Enter.</li>
+  <li>The weapon's <b>full record page</b> opens straight away.</li>
+</ol>
+<div class="tip"><b>What if I scan while I am on the Home page?</b> It still opens the weapon's record. You do not need to open any page first. <b>But</b> if the Scan &amp; Issue or Scan &amp; Return panel is waiting (W2), the scan is used for that panel instead, and the weapon is issued or returned. The system decides like this: <i>a waiting Issue/Return request that you opened in the last 3 minutes takes the scan; with none waiting, the scan just shows the record.</i></div>
+<p>Typing an unknown Asset ID shows "not found". Check the characters and try again.</p>
+
+<h3>3.4 Print the barcodes (table sheet)</h3>
+<p>Use this to print labels or a barcode list for the store.</p>
+<ol>
+  <li>Menu <b>Stock → Current stock</b>. Choose your store/unit in the unit picker at the top.</li>
+  <li>Press <span class="btn">Print barcodes</span>. A panel opens.</li>
+  <li>Choose the <b>scope</b>: <i>Selected model (all its items)</i>, <i>Category</i> or <i>Everything</i>. For "selected model", first click the model line in the stock list.</li>
+  <li>Press <span class="btn">Print labels</span>. A Save window opens. Keep the file name (<code>BarcodeLabels_date_time.html</code>) and press Save. The sheet opens in your browser.</li>
+  <li>In the browser press <b>Ctrl + P</b> and print, or choose <b>Save as PDF</b>.</li>
+</ol>
+<p>The sheet is <b>one table</b> in landscape A4. The columns are: <code>#, Category, Model, Item code, Serial no., CHC no., Asset ID, Store, Status, Held by, Barcode</code>. <b>The last column is the barcode</b> with the Asset ID written under it. The header repeats on every page and a row never splits across pages. One sheet holds up to 500 items.</p>
+<p>To print one weapon's label only: open the weapon's holding in Current stock and press <span class="btn">Print label</span>.</p>
+
+<!-- ============================================================ -->
+<h2 id="s4">4. The phone scanner (EkBharat Armoury Scanner)</h2>
+<p>The phone is only a <b>camera</b>. It sends the scanned Asset ID to the computer by Bluetooth. Nothing is stored on the phone and no internet connection is used for the data.</p>
+<h3>4.1 One-time setup on the phone</h3>
+<ol>
+  <li>Use an <b>Android phone</b> with <b>Chrome</b> and Bluetooth on.</li>
+  <li>Open <b>https://ekbharat-armoury-scanner.vercel.app</b> in Chrome. (You may add it to the home screen.)</li>
+  <li>The computer's Bluetooth must be on and the EkBharat Armoury application must be running.</li>
+</ol>
+<h3>4.2 Every time you scan</h3>
+<ol>
+  <li>On the computer open the page where you work (for example <b>Daily weapon issue</b>) and press the scan button of that page. The page then shows: "Open the EkBharat Armoury Scanner on your phone and press Connect…". This request <b>expires in 3 minutes</b>.</li>
+  <li>On the phone open the scanner page and press <span class="btn">Connect</span>. Choose your computer in the list.</li>
+  <li>The phone <b>camera opens by itself</b>. Point it at the weapon's barcode.</li>
+  <li>The computer receives the scan, checks it and acts (see W2).</li>
+</ol>
+<div class="warn"><b>If the camera opens but the page does not react</b>, the message "Live link missing" appears. On the phone go to Bluetooth settings, choose "forget" for your computer, and press Connect again.</div>
+<div class="warn">Only <b>one</b> scan request can be active at a time. A request is for <b>one person's</b> sign-in and for <b>one purpose</b> (issue <i>or</i> return). It works once and then ends. To scan another weapon, press the scan button again.</div>
+<div class="note">This guide describes how the scanner is designed to work. The Bluetooth link between a real phone and a computer has been tried informally by one user. Keep the typed Asset ID box as a fallback until your unit has completed its own phone-and-desktop acceptance test.</div>
+
+<!-- ============================================================ -->
+<h2 id="w1">W1 — Permanent issue of an item to one soldier</h2>
+<h3>Purpose</h3>
+<p>To give <b>one item to one named soldier</b> as his own, with every approval, a checked handover and an account entry. The item stays "issued, outstanding" until it is returned (W3).</p>
+<h3>Who is involved (14 steps)</h3>
+<table>
+<tr><th>#</th><th>Step and stage name</th><th>Who</th><th>Portal and screen</th></tr>
+<tr><td>1</td><td>Raise the demand — <i>Raised</i></td><td>Company Havildar</td><td>Company → <b>Demand for a soldier</b></td></tr>
+<tr><td>2</td><td>Verify the soldier and what he already holds — <i>Verified by the company</i></td><td>Company JCO</td><td>Company → <b>Waiting for approval</b></td></tr>
+<tr><td>3</td><td>Approve — <i>Company Commander approved</i></td><td>Company Commander</td><td><b>Waiting for approval</b></td></tr>
+<tr><td>4</td><td>Reserve a serial number — <i>Serial reserved</i></td><td>Kote JCO</td><td>Kote → <b>All demands</b> (open the demand)</td></tr>
+<tr><td>5</td><td>Clear the entitlement — <i>Quartermaster cleared</i></td><td>Quartermaster</td><td><b>Waiting for approval</b></td></tr>
+<tr><td>6</td><td>Verify — <i>Subedar Major verified</i></td><td>Subedar Major</td><td><b>Waiting for approval</b></td></tr>
+<tr><td>7</td><td>Review — <i>2IC reviewed</i></td><td>Second-in-Command</td><td><b>Waiting for approval</b></td></tr>
+<tr><td>8</td><td>Final approval, the Issue Order is numbered — <i>CO approved, order issued</i></td><td>Commanding Officer</td><td><b>Waiting for approval</b></td></tr>
+<tr><td>9</td><td>Prepare the issue voucher — <i>Voucher prepared</i></td><td>Kote NCO</td><td>Kote → <b>Permanent issue desk</b></td></tr>
+<tr><td>10</td><td>Confirm the item is serviceable — <i>Armourer confirmed</i></td><td>Armourer</td><td><b>Permanent issue desk</b></td></tr>
+<tr><td>11</td><td>Physically verify item and serial — <i>Item verified</i></td><td>Kote JCO (not the preparer, not the Armourer)</td><td><b>Permanent issue desk</b></td></tr>
+<tr><td>12</td><td>Soldier acknowledges at the counter — <i>Soldier acknowledged</i></td><td>Kote NCO records it</td><td><b>Permanent issue desk</b></td></tr>
+<tr><td>13</td><td>Witness the handover — <i>Issued</i></td><td>Company Havildar</td><td>Company → <b>Permanent issue desk</b></td></tr>
+<tr><td>14</td><td>Account entry — <i>Issued, outstanding</i></td><td>Quartermaster</td><td>Quartermaster → <b>Permanent issue desk</b></td></tr>
+</table>
+<h3>Before you start</h3>
+<ul>
+  <li>The soldier must be on the personnel list of the company. If not, ask the Adjutant/Administrator to add him under <b>People → Personnel</b>.</li>
+  <li>The item type must exist in the <b>Item catalogue</b> and a serviceable serial number must be in the Kote.</li>
+</ul>
+<h3>Steps</h3>
+<h4>Step 1 — Havildar raises the demand</h4>
+<ol>
+  <li>Sign in as the <b>Company Havildar</b>. Open <b>My work → Demand for a soldier</b>.</li>
+  <li>The top shows counters: <i>Open demands, Returned to HAV, Awaiting your witness, Issued outstanding, Urgent</i>.</li>
+  <li>Open the tab <span class="btn">+ New demand</span>.</li>
+  <li><b>1. Choose the soldier</b>: type the name or number in <i>Search soldier by name or number</i> and click the correct row. The list shows his personnel number, rank and what is already on his charge.</li>
+  <li><b>2. What does he need?</b> Choose the <b>item</b>, write the <b>purpose</b> (why needed) and the <b>entitlement basis</b> (the scale or order that entitles him), and the date <i>Needed by</i>.</li>
+  <li>Press <span class="btn">Raise and send</span>. The green message "Demand … raised" appears. If the soldier already holds the same type of item, the message adds that the Company Commander must give a remark. This is normal.</li>
+</ol>
+<h4>Steps 2 to 8 — the approval chain</h4>
+<p>Each person signs in, opens <b>Waiting for approval</b> (the work waiting for that role), opens the demand and reads the details and the approval history. Then presses <span class="btn">Approve</span> or <span class="btn">Return</span> (a reason is required to return).</p>
+<ol>
+  <li><b>Company JCO</b> verifies the soldier and the holdings → Approve.</li>
+  <li><b>Company Commander</b> approves. <i>If the soldier already holds the item, the Commander must write a remark.</i></li>
+  <li><b>Kote JCO</b> opens the demand under <b>All demands</b> and <b>reserves a serial number</b>. Only a serviceable, free serial is offered. This must happen <i>after</i> the Company Commander approves and <i>before</i> the Quartermaster clears.</li>
+  <li><b>Quartermaster</b> clears. If the entitlement is outside the scale, a remark is required.</li>
+  <li><b>Subedar Major</b> verifies (may mark the demand <i>Urgent</i>; this alerts the 2IC and CO).</li>
+  <li><b>2IC</b> reviews.</li>
+  <li><b>CO</b> approves. The system now numbers the <b>Issue Order</b>. Nothing has been issued yet.</li>
+</ol>
+<div class="note">The order may carry a validity period. If it passes, the demand shows <i>Order expired</i> and the reserved serial is freed. Raise a new demand.</div>
+<h4>Steps 9 to 14 — the handover</h4>
+<ol>
+  <li><b>Kote NCO</b>: <b>Permanent issue desk</b> → select the demand → <span class="btn">Prepare voucher</span>. The voucher can be printed.</li>
+  <li><b>Armourer</b>: select the demand → confirm serviceable (write remarks, for example "Bore clear, action tested") → confirm.</li>
+  <li><b>Kote JCO</b>: verify the item and serial against the voucher → confirm. (You cannot do this if you prepared the voucher or confirmed it as Armourer.)</li>
+  <li><b>Kote NCO</b>: the soldier is at the counter and acknowledges → <span class="btn">Record acknowledgement</span>.</li>
+  <li><b>Company Havildar</b>: <b>Permanent issue desk</b> or the counter "Awaiting your witness" → <span class="btn">Witness the handover</span>. The message "Handover witnessed" appears and the item becomes <b>Issued</b>.</li>
+  <li><b>Quartermaster</b>: records the <b>account entry</b>. The demand stage becomes <i>Issued, outstanding</i>.</li>
+</ol>
+<h3>What you should see at the end</h3>
+<ul>
+  <li>The demand's stage is <b>Issued, outstanding</b> and it shows the Issue Order number, reserved serial and voucher number.</li>
+  <li>The weapon's record shows the soldier under <b>Current assignment</b>. The soldier's page shows the item on his charge.</li>
+</ul>
+<h3>If something goes wrong</h3>
+<table>
+<tr><th>Problem</th><th>Cause and remedy</th></tr>
+<tr><td>Demand is "Returned to HAV"</td><td>An approver sent it back. Open it, read the reason, correct the purpose or basis, then press <span class="btn">Send again</span>. Its approvals start again.</td></tr>
+<tr><td>Cannot decide: "you raised this record"</td><td>Maker–checker rule. A different person must take the step.</td></tr>
+<tr><td>No serial offered at step 4</td><td>No serviceable free serial exists. Check <b>Current stock</b>. A faulty serial found at the Armourer step releases the reservation and opens a defect (W4); the Kote JCO reserves another.</td></tr>
+<tr><td>Step 11 refused</td><td>The Armourer step is not done yet, or you prepared the voucher.</td></tr>
+<tr><td>Order expired</td><td>Raise a fresh demand.</td></tr>
+<tr><td>A step has nobody available</td><td>The screen flags it. A named delegate holding the permission may decide it (Administrator sets delegates).</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="w2">W2 — Daily weapon issue and takeback (company-wise)</h2>
+<h3>Purpose</h3>
+<p>To give weapons and equipment to soldiers <b>for the day</b> (duty, parade, training) and take them back in the evening, with a clear record of who held what. <b>This workflow has been fully changed:</b> the Company NCO now issues and takes back directly and can use the phone scanner. The system keeps one list per company and a day sheet that the Company JCO approves.</p>
+<h3>Two ways to run the day</h3>
+<table>
+<tr><th>Way</th><th>Who</th><th>Screens</th></tr>
+<tr><td><b>A. Direct issue and takeback (new, with scanner)</b></td><td>Company NCO</td><td><b>My work → Daily weapon issue</b></td></tr>
+<tr><td>B. Duty indent route (planned issue)</td><td>Havildar raises an indent; Kote issues; Kote JCO verifies; Company JCO approves the day sheet</td><td><b>Daily duty indents</b>, <b>Duty issue and return desk</b>, <b>Duty verification desk</b>, <b>Daily sheet</b></td></tr>
+</table>
+
+<h3>A. Direct issue and takeback by the Company NCO</h3>
+<h4>Before you start</h4>
+<ul>
+  <li>Sign in as the <b>Company NCO</b> (demo: <code>coy.nco</code>).</li>
+  <li>At the top, choose your company in the unit picker (for example <b>Alpha Company (A Coy)</b>).</li>
+  <li>Open <b>My work → Daily weapon issue</b>. Tabs: <span class="btn">1. Issue weapon</span>, <span class="btn">2. Takeback (n)</span>, <span class="btn">Today's transactions</span>, <span class="btn">History</span>.</li>
+</ul>
+<h4>A1. Issue a weapon — by typing or choosing</h4>
+<ol>
+  <li>Tab <b>1. Issue weapon</b>.</li>
+  <li>Click the <b>soldier</b> in the list (for example Imran Shaikh). His row turns highlighted.</li>
+  <li>Choose the <b>weapon</b> from the available list (the weapons in the battalion store that your company may draw).</li>
+  <li>Press the issue button. The record is made; the banner at the top turns green with the weapon and the soldier's name.</li>
+</ol>
+<h4>A2. Issue a weapon — Scan &amp; Issue with the phone (fastest)</h4>
+<ol>
+  <li>Tab <b>1. Issue weapon</b>. Click the <b>soldier</b> first (he must be selected).</li>
+  <li>Press <span class="btn">Scan with phone</span>. The panel shows: "Open the EkBharat Armoury Scanner on your phone and press Connect. Its camera opens by itself: scan the weapon barcode." A countdown "This request expires in 3:00" runs.</li>
+  <li>On the phone: open the scanner, press <b>Connect</b>, then scan the barcode on the weapon (Section 4).</li>
+  <li>The computer checks the weapon (it must be in the store, serviceable and not already issued) and <b>issues it to the selected soldier at once</b>. You see the green banner and the weapon moves to <b>Out on duty</b>. The panel resets, ready for the next one.</li>
+</ol>
+<div class="note">You do <b>not</b> need to confirm after scanning. The same checks as the manual form run first. The hint on the panel says: "It is recorded straight away, using the same checks as the manual form."</div>
+<h4>A3. Takeback — by choosing</h4>
+<ol>
+  <li>Tab <b>2. Takeback (n)</b>. (n is how many are out.)</li>
+  <li>Click the soldier's row whose item has come back.</li>
+  <li>Choose the <b>condition</b> (the first condition in the list is the normal "good").</li>
+  <li>Press the takeback button. The count of <i>Returned</i> goes up and <i>Still out</i> goes down.</li>
+</ol>
+<h4>A4. Takeback — Scan &amp; Return with the phone</h4>
+<ol>
+  <li>Tab <b>2. Takeback</b>. <b>You do not need to click any row first.</b></li>
+  <li>Press <span class="btn">Scan with phone</span>, connect the phone and scan the weapon (as above).</li>
+  <li>The system finds who holds that weapon, sets the condition to the normal one, and <b>takes it back at once</b>.</li>
+</ol>
+<div class="warn"><b>Important limits.</b>
+<ul>
+<li>If you <i>did</i> select a soldier's row and then scan <i>another</i> weapon, the screen shows <b>WEAPON MISMATCH</b> and nothing is returned. Scan the right weapon or clear the selection.</li>
+<li>Scanning gives the normal condition. A <b>damaged</b> weapon cannot be returned by scanning alone: use the manual takeback, choose the damaged condition and write the remarks (then report the defect, W4).</li>
+<li>A weapon not out with anyone shows "Scan.Err.NotOut" (not currently out). A weapon already issued cannot be issued again: "This weapon cannot be issued… currently issued and cannot be assigned again."</li>
+</ul></div>
+<h4>A5. The day's record</h4>
+<ul>
+  <li><b>Today's transactions</b> lists every issue and takeback of today.</li>
+  <li><b>History</b> lists earlier days.</li>
+  <li>Open any weapon's record (Section 3) to see its full history.</li>
+</ul>
+
+<h3>B. The duty indent route (planned issue)</h3>
+<table>
+<tr><th>#</th><th>Step</th><th>Who</th><th>Screen</th></tr>
+<tr><td>1</td><td>Raise a duty indent: soldiers and items for the day</td><td>Company Havildar</td><td><b>Daily duty indents</b> → <span class="btn">+ New indent</span></td></tr>
+<tr><td>2</td><td>Approve the indent</td><td>Company JCO / Commander</td><td><b>Waiting for approval</b></td></tr>
+<tr><td>3</td><td>Give out: choose an approved indent → choose the soldier's line → choose the item to give</td><td>Kote NCO</td><td><b>Duty issue and return desk</b> tab <b>1. Give out</b></td></tr>
+<tr><td>4</td><td>Take back: choose the item that has come back</td><td>Kote NCO</td><td>Same desk, tab <b>2. Take back</b></td></tr>
+<tr><td>5</td><td>Report damage</td><td>Kote NCO</td><td>Tab <b>3. Damaged</b></td></tr>
+<tr><td>6</td><td>Check each item against the serial number written on it: type the serial to enable <span class="btn">Verify</span>, or write a reason in Remarks to enable <span class="btn">Reject</span></td><td>Kote JCO</td><td><b>Duty verification desk</b></td></tr>
+<tr><td>7</td><td>Close the day: every item given out must be back, handed over or explained</td><td>Company JCO</td><td><b>Daily sheet</b></td></tr>
+</table>
+<p><b>Soldier changed or fell sick?</b> On the Duty issue desk use the section "Hand the item to another soldier". Do not return and re-issue.</p>
+<h3>If something goes wrong</h3>
+<table>
+<tr><th>Problem</th><th>Remedy</th></tr>
+<tr><td>"Weapon not found" when scanning</td><td>The weapon belongs to a store your company cannot draw from, or the code is wrong. Check the Asset ID on the weapon record.</td></tr>
+<tr><td>The scan opened the weapon record instead of issuing</td><td>No request was waiting (it had expired after 3 minutes, was used, or was opened under another sign-in). Press <span class="btn">Scan with phone</span> again and scan within 3 minutes.</td></tr>
+<tr><td>"This request expires" counter reached zero</td><td>Press the scan button again.</td></tr>
+<tr><td>Phone connects but camera does not open</td><td>Forget the computer in the phone's Bluetooth settings and connect again (Section 4).</td></tr>
+<tr><td>Day cannot be closed</td><td>Some item is still out. Take it back, hand it over, or explain it with the reason.</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="w3">W3 — Return / take back an item from a soldier</h2>
+<h3>Purpose</h3>
+<p>To take an item <b>permanently</b> issued to a soldier back into the Kote (for example posting out, replacement, discharge) in eight controlled steps. At the end the item is back in the store and the soldier's charge is cleared.</p>
+<h3>Who is involved</h3>
+<table>
+<tr><th>Step</th><th>Name</th><th>Who</th></tr>
+<tr><td>1</td><td>Raise a return request</td><td>Company Havildar</td></tr>
+<tr><td>2</td><td>The soldier brings the item to the Kote</td><td>Kote NCO presses <i>Items are on the counter</i></td></tr>
+<tr><td>3</td><td>Receive and compare (serial against the issue record)</td><td>Kote NCO</td></tr>
+<tr><td>4</td><td>Condition check</td><td>Kote NCO or Armourer</td></tr>
+<tr><td>5</td><td>Verify and countersign</td><td>Kote JCO (not the person who received)</td></tr>
+<tr><td>6</td><td>Acknowledgement</td><td>Kote NCO</td></tr>
+<tr><td>7</td><td>Account entry</td><td>Quartermaster</td></tr>
+<tr><td>8</td><td>Close (the system does this)</td><td>—</td></tr>
+</table>
+<p>Screen: <b>My work → Return / take back an item</b>.</p>
+<h3>Steps</h3>
+<ol>
+  <li><b>STEP 1 — Raise (Havildar).</b> Press the raise section. Choose the soldier's <b>assignment</b>, tick the items to take back, check the quantity, choose the <b>Reason for the return</b> and the <b>Order or reference</b>. Press <span class="btn">Raise the return request</span>. Message: "Return request … raised — the soldier now brings the items to the Kote."<br>
+  <i>If the list says "No soldier posted in this unit has anything issued that can be taken back", he has nothing outstanding.</i></li>
+  <li><b>STEP 2 — On the counter (Kote NCO).</b> Select the request. When the soldier has put the items on the counter press <span class="btn">Items are on the counter</span>.</li>
+  <li><b>STEP 3 — Receive and compare (Kote NCO).</b> Tick each item brought. For serial items type the <b>Serial read from the item</b>; for stores type the quantity. Pick the condition. Press <span class="btn">Receive the ticked items</span>. The serial is compared with the issue record.
+    <ul><li><b>Wrong serial</b>: refused, nothing is received, and the attempt is automatically reported to the discrepancy register.</li>
+    <li><b>Item not brought</b>: tick it, write the reason, press <span class="btn">Item not brought</span>. A discrepancy is opened.</li></ul>
+    When every item is received the return voucher is drafted.</li>
+  <li><b>STEP 4 — Condition (Kote NCO or Armourer).</b> Select the received item, set its condition, press <span class="btn">Set condition of the selected item</span>. If it is damaged, press <span class="btn">Report damage to maintenance</span> and describe the damage (this starts W4). A damaged serial item never returns straight to serviceable stock.</li>
+  <li><b>STEP 5 — Verify (Kote JCO).</b> Check the items against the voucher and press <span class="btn">Verify and countersign</span>. You cannot verify what you received.</li>
+  <li><b>STEP 6 — Acknowledge (Kote NCO).</b> Press <span class="btn">Record acknowledgement</span>.</li>
+  <li><b>STEPS 7 and 8 — Account and close (Quartermaster).</b> Press <span class="btn">Make the account entry</span>. The return voucher is posted, the item is back in the Kote and the request closes.</li>
+</ol>
+<p>Printouts: <span class="btn">Print return voucher (3 copies)</span> and, to confirm the soldier owes nothing, <span class="btn">Check what the soldier still holds</span> then <span class="btn">Print clearance certificate</span>.</p>
+<h3>Special cases</h3>
+<ul>
+  <li><b>Partial return:</b> the request closes but the balance stays outstanding and the clearance certificate is refused until all is returned.</li>
+  <li><b>Soldier has left (posted/discharged):</b> the Kote JCO presses <span class="btn">Mark as not returned (soldier gone)</span> and gives a reason. A missing-item discrepancy is opened for each item and the soldier stays "uncleared".</li>
+  <li><b>Cancel:</b> the request can be cancelled only before the soldier presents the items: <span class="btn">Cancel this request</span> with a reason.</li>
+</ul>
+<h3>If something goes wrong</h3>
+<table>
+<tr><th>Message</th><th>Remedy</th></tr>
+<tr><td>"There is no step on this request for your role at its present stage."</td><td>It is another role's turn. See the table above.</td></tr>
+<tr><td>Verify is refused</td><td>The condition is missing on a received item, or you are the person who received.</td></tr>
+<tr><td>Clearance cannot be printed</td><td>Something is still outstanding. Open "Items still held".</td></tr>
+</table>
+<div class="note">The daily takeback of W2 is different: it is for day duty weapons. W3 is for items permanently issued (W1).</div>
+
+<!-- ============================================================ -->
+<h2 id="w4">W4 — Faulty item and repair</h2>
+<h3>Purpose</h3>
+<p>To handle an item found faulty: report, take in, classify, approve a repair, send to the workshop, receive back, technically accept, and return it to service. Only after <b>both</b> the technical and the accounting records are confirmed does the item become serviceable again.</p>
+<h3>Who is involved</h3>
+<table>
+<tr><th>#</th><th>Step</th><th>Who</th><th>Screen</th></tr>
+<tr><td>1</td><td>Report the defect</td><td>Company Havildar / Armourer / any holder of the defect permission</td><td><b>Report a defect</b></td></tr>
+<tr><td>2</td><td>Take in and tag as <i>under assessment</i></td><td>Kote NCO</td><td><b>Faulty item and repair</b></td></tr>
+<tr><td>3</td><td>Assess and classify</td><td>Armourer</td><td>same desk</td></tr>
+<tr><td>4</td><td>Review the classification; inform the QM</td><td>Kote JCO (not the person who classified)</td><td>same desk</td></tr>
+<tr><td>5</td><td>Raise the repair demand</td><td>Quartermaster</td><td>same desk</td></tr>
+<tr><td>6</td><td>Approve or reject</td><td>Commanding Officer (not the raiser)</td><td>same desk</td></tr>
+<tr><td>7</td><td>Send to the workshop: raise a Transfer (W6), then record the dispatch</td><td>QM raises; Kote NCO records</td><td><b>Transfer…</b> then desk</td></tr>
+<tr><td>8</td><td>Item back from the workshop (a Transfer back, W6), record it</td><td>Kote NCO</td><td>same desk</td></tr>
+<tr><td>9</td><td>Technical acceptance</td><td>Armourer</td><td>same desk</td></tr>
+<tr><td>10</td><td>Confirm records</td><td>Kote JCO confirms the technical record; Quartermaster the accounting record</td><td>same desk</td></tr>
+</table>
+<h3>Steps</h3>
+<ol>
+  <li><b>Report.</b> Open <b>Repairs and checks → Report a defect</b>. Choose the item (a serial in the unit's stores), describe the fault, send. <i>An item still issued to a soldier must first come back through W3 or W2 takeback.</i> A defect found at an inspection (W11) appears automatically.</li>
+  <li><b>Take in (Kote NCO).</b> Open <b>Faulty item and repair</b>. Under "Defects reported, not yet taken in" pick the item and press <span class="btn">Take in and tag as under assessment</span>.</li>
+  <li><b>Assess (Armourer).</b> Select the case. In <b>Step 3: assess and classify</b> choose the <b>Classification</b> (serviceable, repairable in the unit, needs a higher workshop, or unserviceable), write the <b>Findings</b>, tick <i>Negligence suspected</i> only if so (the fact is recorded; the CO decides). Confirm. <i>A "serviceable" classification closes the case with no fault. "Unserviceable" is referred for condemnation.</i></li>
+  <li><b>Review (Kote JCO).</b> Press <span class="btn">Review and inform the Quartermaster</span>.</li>
+  <li><b>Repair demand (Quartermaster).</b> Enter the <b>Authority reference</b> and press <span class="btn">Raise the repair demand</span>. Print the demand if needed.</li>
+  <li><b>Decision (CO).</b> Press <span class="btn">Approve</span>, or write a <b>Reason</b> and reject (the case goes back to review).</li>
+  <li><b>Dispatch.</b> Raise a transfer from the Kote to the workshop (W6, Section below) and let the carrier sign it. Then record the dispatch on the desk. The item shows "Dispatch recorded".</li>
+  <li><b>Back from the workshop.</b> Raise a transfer from the workshop to the Kote (W6), receive it, then on the desk press the "item back" button: "… is back in the Kote".</li>
+  <li><b>Technical acceptance (Armourer).</b> Press <span class="btn">Accept the repair</span> (e.g. "Test fired") or refuse with a reason. A refused item goes back to the workshop and the case stays open.</li>
+  <li><b>Confirm (Kote JCO and Quartermaster).</b> Each presses their confirm button. After both, the item is <b>serviceable in the Kote</b> and the case closes.</li>
+</ol>
+<p>Prints: defect report, repair demand, technical inspection record, pending repair list.</p>
+<h3>If something goes wrong</h3>
+<table>
+<tr><th>Problem</th><th>Remedy</th></tr>
+<tr><td>Take in refused: the item is issued</td><td>Return it first (W3 or W2 takeback).</td></tr>
+<tr><td>Cannot approve the demand</td><td>You raised it. The CO or another approver must decide.</td></tr>
+<tr><td>Cannot review the classification</td><td>You classified it. Another Kote JCO must review.</td></tr>
+<tr><td>Cannot put the item on the transfer</td><td>The transfer is allowed only after the repair demand is approved. The item cannot be on two transfers.</td></tr>
+<tr><td>Ageing alert appears</td><td>The case has been open longer than the limits set by the Administrator. Follow it up.</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="w5">W5 — Receipt of new arms (and registering weapons already in a store)</h2>
+<h3>Purpose</h3>
+<p>To bring new arms into the Kote after a board has checked them, and to put each individual weapon into the register with its <b>Asset ID and barcode</b>.</p>
+<h3>Part A — Receipt of new arms</h3>
+<p>Screen: <b>Stock → Receipts of new arms</b>. The stages in order are: <i>Expected receipt → Board verification → Draft voucher → QM acceptance → Kote custody → Completed</i>. The column <b>Next</b> shows which role acts next (Receiving board, Kote NCO, Quartermaster, Kote JCO).</p>
+<table>
+<tr><th>#</th><th>Step</th><th>Who</th></tr>
+<tr><td>0</td><td>Order the receiving board: name who sits on it (screen <b>Receiving board</b>, in Administration)</td><td>CO's order, entered by the person with settings permission</td></tr>
+<tr><td>1</td><td>Register the expected receipt: item, quantity, source, authority/letter reference</td><td>Quartermaster</td></tr>
+<tr><td>2</td><td>Board verification: the board checks the arms physically and records the result</td><td>Receiving board members</td></tr>
+<tr><td>3</td><td>Draft voucher: the quantities and serial numbers are entered</td><td>Kote NCO</td></tr>
+<tr><td>4</td><td>Acceptance</td><td>Quartermaster</td></tr>
+<tr><td>5</td><td>Kote custody: the items are taken into the Kote and become stock with Asset IDs</td><td>Kote JCO / Kote NCO</td></tr>
+</table>
+<ol>
+  <li>The Quartermaster opens <b>Receipts of new arms</b>, starts a new receipt and fills in the details. Save. It appears as <i>Expected receipt</i>.</li>
+  <li>When the arms arrive, each role opens the receipt, reads <b>Next</b>, and takes only its own step.</li>
+  <li>Serial numbers can be typed one by one (press Enter or Add) or pasted as a list; each line becomes its own serial number.</li>
+  <li>After <b>Kote custody</b> the receipt shows <i>Completed</i>. Open <b>Weapon register</b> to find the new weapons and their Asset IDs.</li>
+</ol>
+<h3>Part B — Register weapons already in a store</h3>
+<p>Screen: <b>Stock → Register existing weapons</b>. The Kote NCO registers; the Kote JCO verifies. <b>Stock is added only after the JCO confirms the signed document.</b></p>
+<ol>
+  <li><b>Kote NCO.</b> Section <i>Registration Information</i>: choose the <b>Receiving store</b>, the <b>Owned by</b> unit, the <b>Authority/letter/order reference</b>, the <b>Voucher/reference number</b> and the <b>Date</b>.</li>
+  <li>Section <i>Items Being Registered</i>: choose <b>Category</b> and <b>Model</b> (one entry for each model), the <b>Condition</b>, and add the <b>Serial numbers</b>. Press Review and then submit.</li>
+  <li><b>Print</b> the verification document, <b>sign it by hand</b>.</li>
+  <li><b>Kote JCO.</b> Open the registration, check the signed paper against the screen and press the confirm button "Signed document confirmed". Only then are the weapons <b>posted to stock</b> and each gets its <b>Asset ID</b>.</li>
+  <li>If the JCO returns it ("Returned for correction. See the remarks and resubmit."), the Kote NCO corrects and sends again.</li>
+</ol>
+<h3>After receipt: print barcodes</h3>
+<p>Go to <b>Current stock → Print barcodes</b> (Section 3.4) and choose the model to print the barcode table for the new weapons. Stick the barcode on each weapon or its register page.</p>
+<h3>If something goes wrong</h3>
+<table>
+<tr><th>Problem</th><th>Remedy</th></tr>
+<tr><td>Cannot send: authority or voucher missing</td><td>Both references are required before sending.</td></tr>
+<tr><td>Serial number already exists</td><td>Serial numbers are unique. Check the entry; do not type the same twice.</td></tr>
+<tr><td>Stage does not move</td><td>Read the <b>Next</b> column; sign in as that role.</td></tr>
+<tr><td>Weapon not seen in Weapon register</td><td>The JCO has not confirmed yet (Part B) or custody is not complete (Part A).</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="w6">W6 — Transfer to a unit or company</h2>
+<h3>Purpose</h3>
+<p>To move items from one store to another (another unit, company or a workshop). Stock moves only when the carrier signs; the transfer closes when the Quartermaster makes the account entry.</p>
+<h3>Who is involved</h3>
+<table>
+<tr><th>#</th><th>Step</th><th>Who</th></tr>
+<tr><td>1</td><td>Raise the transfer</td><td>Quartermaster</td></tr>
+<tr><td>2</td><td>Approve or reject</td><td>Commanding Officer (not the raiser)</td></tr>
+<tr><td>3</td><td>Prepare the dispatch voucher, then verify it</td><td>Kote NCO prepares; Kote JCO verifies (not the preparer)</td></tr>
+<tr><td>4</td><td>The carrier takes custody; items are in transit</td><td>Kote NCO records</td></tr>
+<tr><td>5</td><td>The consignee acknowledges; items are in the receiving store</td><td>Kote NCO of the receiving end records</td></tr>
+<tr><td>6</td><td>Account entry; the transfer is closed</td><td>Quartermaster</td></tr>
+</table>
+<p>Screen: <b>My work → Transfer to a unit or company</b>. Numbers look like <code>TRF-2026-0001</code>.</p>
+<h3>Steps</h3>
+<ol>
+  <li><b>Step 1 — Raise (Quartermaster).</b> <i>Raise a transfer</i>: choose <b>Sending store</b> and <b>Receiving store</b>; the <b>Authority reference</b> (order or sanction); the <b>Named carrier</b>; add the items and quantities. For a temporary loan tick <i>Temporary custody (must come back)</i> and give <i>Must be back by</i> (a future date). Press <span class="btn">Raise the transfer</span>.</li>
+  <li><b>Step 2 — Decide (CO).</b> Select the transfer, press <span class="btn">Approve</span>, or write a <b>Reason</b> and reject.</li>
+  <li><b>Step 3 — Voucher.</b> Kote NCO: choose the <b>Serial or lot</b> for each line (only free items in the sending store are offered: not issued, reserved, on duty, in repair or on another transfer) → <span class="btn">Prepare the voucher</span>. Kote JCO: <span class="btn">Verify the voucher</span>.</li>
+  <li><b>Step 4 — Carrier.</b> Enter the <b>Gate pass or signature reference</b> and record that the carrier has the items. They are now <b>in transit</b>.</li>
+  <li><b>Step 5 — Consignee.</b> At the receiving end enter <b>Consignee (who signed)</b> and press <span class="btn">Record the acknowledgement</span>. The items are in the receiving store.</li>
+  <li><b>Step 6 — Account (Quartermaster).</b> Press <span class="btn">Make the account entry</span>. Allowed only after the acknowledgement. The transfer is closed.</li>
+</ol>
+<h3>If it does not go to plan</h3>
+<p>On the same page, section <i>If it does not go to plan</i>: write a <b>Reason</b>, then choose <i>Lost in transit</i> (opens a missing-item discrepancy at once), or <i>Returned to the Kote</i> (stock goes back to the sending store).</p>
+<ul>
+  <li><b>Temporary transfer:</b> it is marked "brought back" only when the return transfer is accounted. After the end date it is flagged <i>overdue</i> and the Quartermaster is alerted.</li>
+  <li><b>Late acknowledgement:</b> the Quartermaster is alerted.</li>
+  <li><b>Ammunition</b> cannot be on the same transfer as arms; only the ammunition account holder prepares it.</li>
+  <li>Prints: dispatch voucher, receipt, and the pending list of open transfers.</li>
+</ul>
+<h3>If something goes wrong</h3>
+<table>
+<tr><th>Problem</th><th>Remedy</th></tr>
+<tr><td>Cannot approve: you raised it</td><td>Another approver must decide.</td></tr>
+<tr><td>Item not offered at voucher step</td><td>It is issued, reserved, on duty, in a repair flow, or on another open transfer.</td></tr>
+<tr><td>Cannot raise: carrier or date missing</td><td>Authority, carrier and (for temporary) a future end date are mandatory.</td></tr>
+<tr><td>Account entry refused</td><td>The acknowledgement is not recorded yet.</td></tr>
+</table>
+
+<h2 id="w7">W7 — Loss, shortage and discrepancy case</h2>
+<h3>Purpose</h3>
+<p>To record, without hiding anything, that an item is lost, damaged, short or does not match the records, and to follow the case until it is corrected under proper authority and closed by the CO. <b>Records are preserved:</b> a document linked to an open discrepancy cannot be reversed.</p>
+<h3>How a case starts</h3>
+<table>
+<tr><th>Source</th><th>How</th></tr>
+<tr><td>Automatically</td><td>W3 wrong serial or item not brought; W3 soldier gone; W6 lost in transit or late acknowledgement; W8 balance difference; W2 item not returned at day close; a stock-count difference (W11).</td></tr>
+<tr><td>By a person</td><td><b>Repairs and checks → Report loss or damage</b>: choose the item (search serial number or name), <b>Kind</b> (Loss or Damage), <b>Discovered on</b>, and <b>Circumstances</b> (facts only: when, where, how found). Press <span class="btn">Record the report</span>. <b>The report cannot be changed afterwards.</b></td></tr>
+</table>
+<h3>Who is involved</h3>
+<table>
+<tr><th>Step</th><th>Who</th></tr>
+<tr><td>Detection and recording</td><td>Whoever finds it / the system</td></tr>
+<tr><td>Kote JCO step, then Quartermaster, then Adjutant</td><td>Kote JCO, Quartermaster, Adjutant</td></tr>
+<tr><td>Order a board / inquiry</td><td>Commanding Officer (a board only on the CO's order)</td></tr>
+<tr><td>Board proceedings and findings</td><td>Board officers</td></tr>
+<tr><td>Authorised corrective entry (adjustment, write-off or receipt document)</td><td>Quartermaster, with written authority</td></tr>
+<tr><td>Closure</td><td>Commanding Officer</td></tr>
+</table>
+<h3>Steps</h3>
+<ol>
+<li>Open <b>Approvals and checking → Items that need checking</b>. The list <i>Differences</i> shows each case with its age. Click one. The panel <i>Select a difference to see what to do</i> then shows <b>WHAT TO DO NEXT</b>.</li>
+<li>Open <span class="btn">Open case details</span> (the page "Discrepancy case (W7)"). Read <i>Case details and preserved status</i> (detected on, factual circumstances, found through, recorded by, linked document) and <i>W7 workflow progress</i> (done and next steps).</li>
+<li><b>Add a note</b> at any time to record what was found (the case log only grows; nothing is deleted).</li>
+<li>Name the <b>Responsible person</b> if known.</li>
+<li><b>Record the next step</b> (section <i>Record workflow step</i>): choose the <b>Workflow step</b>, type the factual details or order remarks, press <span class="btn">Record step</span>. Each role records its own step.</li>
+<li><b>CO orders a board:</b> choose <b>Board kind</b>, enter the <b>Order / written authority ref</b> and <b>Ordered by</b>, record. The board is linked to the case. Boards record <b>Findings</b>.</li>
+<li><b>Resolution:</b> in <i>Authorised resolution and closure</i> choose the outcome: <b>Recovered, Adjusted, Written off or Explained</b>. Write the <b>Authority / resolution remarks</b>. For Adjusted or Written off, first have a posted adjustment, write-off or receipt document and select it (<b>Linked posted document</b>), and enter the <b>Written authority reference</b>.</li>
+<li>Press <span class="btn">Send for approval</span>. When the approver accepts, the CO closes the case. The closing person is shown under <i>Decided / closed by</i>.</li>
+</ol>
+<h3>If something goes wrong</h3>
+<table>
+<tr><th>Message</th><th>Remedy</th></tr>
+<tr><td>"Enter the factual details or order remarks."</td><td>The step text is empty.</td></tr>
+<tr><td>"Enter the order or written authority reference."</td><td>A board or write-off needs its authority reference.</td></tr>
+<tr><td>"Select the posted adjustment, write-off, or receipt document."</td><td>Make and post that document first, then select it.</td></tr>
+<tr><td>A document cannot be reversed</td><td>It is under review because of an open discrepancy. Close the case first.</td></tr>
+<tr><td>Cannot decide: you recorded it</td><td>The inquiry or decision must be by another person.</td></tr>
+</table>
+<div class="note">I wrote this section from the screen texts and rules. The exact names of the workflow steps in the drop-down are shown on your screen; follow the order there.</div>
+
+<!-- ============================================================ -->
+<h2 id="w8">W8 — Ammunition accounts</h2>
+<h3>Purpose</h3>
+<p>Administrative accounting of ammunition: requirement, approval, issue, receipt, expenditure and return, and period reconciliation. This is <b>accounting only</b>; it is kept separate from arms accounts. Ammunition has no Asset ID and no barcode.</p>
+<h3>Who is involved</h3>
+<table>
+<tr><th>#</th><th>Step</th><th>Status shown</th><th>Who</th></tr>
+<tr><td>1</td><td>Submit a requirement with authority and at least one supporting document</td><td>Submitted</td><td>Training Officer</td></tr>
+<tr><td>2</td><td>Sign off: the sub-unit is accountable for the rounds (or return with a reason)</td><td>Commander signed off</td><td>Company Commander</td></tr>
+<tr><td>3</td><td>Issue rounds from an account and prepare the voucher</td><td>Issued</td><td>Ammunition Custodian</td></tr>
+<tr><td>4</td><td>Acknowledge the receipt of the rounds</td><td>Receipt acknowledged</td><td>Receiving Authority</td></tr>
+<tr><td>5</td><td>Record rounds expended and rounds returned unexpended</td><td>Expenditure and return recorded</td><td>Ammunition Custodian</td></tr>
+<tr><td>6</td><td>Reconciliation: declare, compare, check independently</td><td>Reconciled</td><td>Custodian, Quartermaster, Independent Checker</td></tr>
+</table>
+<p>Screen: <b>My work → Ammunition Accounts</b> (the Ammunition custodian has the <b>Ammunition custodian</b> portal). Tabs: <span class="btn">Requirements</span>, <span class="btn">+ New requirement</span>, <span class="btn">Accounts and ledger</span>, <span class="btn">Reconciliation</span>.</p>
+<h3>Steps</h3>
+<ol>
+  <li><b>Training Officer — new requirement.</b> Tab <b>+ New requirement</b>. Fill the <b>Ammunition type</b>, <b>Quantity (rounds)</b>, <b>Purpose</b>, <b>Training activity date</b>, the <b>Expenditure authority reference</b> (as written on the sanction), the <b>Receiving Authority</b> (the person who will acknowledge), and add a supporting document. Press <span class="btn">Submit requirement</span>.</li>
+  <li><b>Company Commander.</b> Tab <b>Requirements</b>, open it, press <span class="btn">Sign off: sub-unit accountable</span>, or <span class="btn">Return to Training Authority</span> with the <b>Reason for returning</b>. If returned, the Training Officer presses <span class="btn">Correct and resubmit</span>.</li>
+  <li><b>Ammunition Custodian — issue.</b> Choose the <b>Account to issue from</b> and the <b>Rounds to issue</b> (and <b>Lot or batch reference</b> if the account is kept by lot). Press <span class="btn">Issue rounds</span>. The voucher is prepared.</li>
+  <li><b>Receiving Authority — acknowledge.</b> Count the rounds, type <b>Rounds received</b> (it must equal the rounds issued) and press <span class="btn">Acknowledge receipt</span>.</li>
+  <li><b>Custodian — expenditure.</b> After the firing, enter <b>Rounds expended</b> and <b>Rounds returned unexpended</b> with the supporting document. Expended plus returned cannot be more than issued.</li>
+  <li><b>Reconciliation.</b> Tab <b>Reconciliation</b>. The custodian <b>declares the closing balance</b> for the period (Period from / to). The Quartermaster <b>compares</b> it with the ledger and issued records: any difference is raised at once as a discrepancy (W7). The <b>Independent Checker</b> counts separately and enters the balance found (the checker cannot be the custodian or the Quartermaster of that reconciliation).</li>
+</ol>
+<p>You can withdraw a requirement before issue with a <b>Reason for withdrawing</b>.</p>
+<h3>If something goes wrong</h3>
+<table>
+<tr><th>Problem</th><th>Remedy</th></tr>
+<tr><td>Cannot submit</td><td>The authority reference or a supporting document is missing.</td></tr>
+<tr><td>Acknowledgement refused</td><td>Rounds received must equal rounds issued; check the count.</td></tr>
+<tr><td>Expenditure refused</td><td>Expended + returned is more than issued.</td></tr>
+<tr><td>Ammunition cannot be added to an arms transfer or document</td><td>By design: ammunition always has its own documents.</td></tr>
+<tr><td>Difference at reconciliation</td><td>A discrepancy is opened automatically. Check the supporting documents and resolve it from <b>Items that need checking</b>.</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="w11">W11 — Inspections, observations and checking of stock</h2>
+<h3>Purpose</h3>
+<p>To plan and carry out inspections, record what was found (<b>observations</b>), make sure each finding is corrected and reviewed, and to count the stock and compare it with the records.</p>
+<h3>Part A — Inspections (assign, carry out, review)</h3>
+<table>
+<tr><th>#</th><th>Step</th><th>Who</th><th>Screen</th></tr>
+<tr><td>1</td><td>Create a schedule and generate the inspection</td><td>Inspection Coordinator</td><td><b>Generate Inspection</b></td></tr>
+<tr><td>2</td><td>Give each new inspection to an authorised inspector</td><td>Inspection Coordinator</td><td><b>Awaiting Assignment</b></td></tr>
+<tr><td>3</td><td>Carry out the inspection and answer the checklist</td><td>Inspector (Technical Authority / Board Officer)</td><td><b>Inspection requests</b> / <b>Inspection &amp; verification</b></td></tr>
+<tr><td>4</td><td>Review the report</td><td>Reviewing authority</td><td><b>Awaiting Review</b></td></tr>
+<tr><td>5</td><td>If wrong: returned for correction, then corrected</td><td>Inspector</td><td><b>Returned for Correction</b></td></tr>
+</table>
+<p>The Coordinator's menu: <b>Overview, Generate Inspection, Inspection History, Awaiting Assignment, In Progress, Awaiting Review, Returned for Correction, Exceptions</b> (inspections that could not be generated or assigned).</p>
+<ol>
+  <li><b>Coordinator:</b> <b>Generate Inspection</b> → choose the schedule and press generate. Then <b>Awaiting Assignment</b> → pick the inspection and the inspector.</li>
+  <li><b>Inspector:</b> open <b>Inspections</b> (menu <i>Repairs and checks</i>). Choose <b>Inspection type</b> and <b>Checklist</b> (only active lists of that type appear), the <b>Inspected on</b> date, then record each item: choose the item and the <b>Result</b>; answer every mandatory question. Send for approval.</li>
+  <li><b>Reviewer:</b> <b>Awaiting Review</b> → open, read the checklist and observations → approve, or return with a reason.</li>
+  <li>An item found <i>defective</i> in an inspection appears automatically at <b>Faulty item and repair</b> (W4). A satisfactory item does not.</li>
+</ol>
+<div class="note">The Administrator must first load the standard checklists once: <b>Administration → Load the SOP inspection lists</b>. Inspection intervals are set from orders; none are assumed.</div>
+
+<h3>Part B — Observations and corrective action</h3>
+<p>Screens: <b>Record an inspection observation</b> (CO and 2IC) and <b>Observations &amp; corrective action</b> (everyone with view permission, and owners).</p>
+<ol>
+  <li><b>CO / 2IC — record.</b> Open <b>Record an inspection observation</b>. Fill: <b>Inspection (INS-…)</b>, <b>Inspection observation</b> (what was found), <b>Risk or implication</b>, <b>Corrective action</b>, <b>Action owner</b> and <b>Due date</b>. Save. It stays on the pending list.</li>
+  <li><b>Owner — report done.</b> The owner opens the observation, reports the action done and uploads <b>evidence</b>.</li>
+  <li><b>Reviewing authority — accept or reopen.</b> After checking the evidence, accept (the observation closes) or reopen it with a reason.</li>
+  <li><b>Monthly review.</b> The monthly review of all observations is recorded on the same screen.</li>
+  <li>Where a board is needed, the CO uses <b>Order a board</b>. Review decisions go on <b>Record a review decision</b>; closing a document goes on <b>Reconcile or close a document</b>.</li>
+</ol>
+
+<h3>Part C — Stock check (count what is on the shelf)</h3>
+<ol>
+  <li>Open <b>Approvals and checking → Items that need checking</b> and press <span class="btn">Start check</span>. Choose where the check is done, give the optional <b>Board / order reference</b>; for a blind check tick <i>Blind count (hide book quantities while counting)</i>; tick <i>Annual verification</i> for the yearly one.</li>
+  <li>Section <b>Record a count</b>: for each item enter <b>Counted</b>. The record quantity is shown after you save the count.</li>
+  <li>Press complete. <b>Differences become "items that need checking"</b> (discrepancies).</li>
+  <li>For a difference choose the outcome: <b>Recovered, Adjusted, Written off or Explained</b>, with a reason. Adjusted or written-off outcomes need a posted document and an approver's decision.</li>
+</ol>
+<div class="tip">You can scan a weapon's barcode (Section 3.3) during a count to open its record and check its serial, store and status in a second.</div>
+
+<h3>Part D — Reports</h3>
+<p>Open <b>Reports and records → Reports</b>. Choose the report, the date or range, the store and the format, then produce it. It is saved, opened and recorded in the report register. Typical reports: ammunition account, pending tracker, audit checks, handover register, loss register, voucher register, daily summary.</p>
+
+<h3>If something goes wrong</h3>
+<table>
+<tr><th>Problem</th><th>Remedy</th></tr>
+<tr><td>No checklists to choose</td><td>The Administrator must load the SOP lists or create a checklist.</td></tr>
+<tr><td>Observation tabs empty</td><td>There are none yet for your unit, or you do not have permission to view them.</td></tr>
+<tr><td>Inspection stuck in "Exceptions"</td><td>No inspector with permission was available. Assign one manually.</td></tr>
+<tr><td>Cannot review: you recorded it</td><td>The reviewer must be a different person.</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="s13">General problems and their answers</h2>
+<table>
+<tr><th>What you see</th><th>What it means / what to do</th></tr>
+<tr><td>A menu item is missing</td><td>Your role does not include it. Ask the Administrator, or sign in with the right role.</td></tr>
+<tr><td>"You raised this record, so another authorised person must take this step."</td><td>Maker–checker rule. Sign out; the next person signs in.</td></tr>
+<tr><td>"An authorised user must sign in to the … portal to continue."</td><td>The next step belongs to a role in another portal.</td></tr>
+<tr><td>Red message, form not saved</td><td>Read it, fix the field named and press the button again. Nothing was saved.</td></tr>
+<tr><td>"The date and time cannot be in the future."</td><td>Enter the real time of the event, in 24-hour form (for example 1430).</td></tr>
+<tr><td>Record sent for approval instead of posted</td><td>An approval rule applies. It takes effect when the approver accepts. Follow it in <b>All records</b>.</td></tr>
+<tr><td>A recorded mistake</td><td>Records are never deleted. A posted record is corrected by a <b>reversal</b> (record detail → Reverse → reason), which itself follows the approval rules. A rejected draft can be corrected and resent.</td></tr>
+<tr><td>Cannot reverse a record</td><td>It has an open discrepancy (under review). Resolve that first.</td></tr>
+<tr><td>Sign-in does not work</td><td>Check the user name and password. Ask the Administrator to reset it. If the application was just started, wait 30 seconds and try again.</td></tr>
+</table>
+
+<h3>Safety rules for everybody</h3>
+<ul>
+  <li>Work only under your own name. Every step is recorded with who, what and when.</li>
+  <li>Check the serial number on the item against the screen before you confirm.</li>
+  <li>The application runs offline on the local computer. Do not copy data out except through the printed reports.</li>
+  <li>Take a <b>backup</b> every day (Administrator: <b>Administration → Backup and restore</b>).</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s14">Demo accounts for training</h2>
+<p>These accounts exist only in the training demonstration. Passwords are all <code>Test@1234</code> (the accounts starting with <code>w8.</code> use <code>Test@5678</code>). <b>Do not use them in a real installation.</b></p>
+<table>
+<tr><th>Account</th><th>Role</th><th>Use it for</th></tr>
+<tr><td>w1.hav</td><td>Company Havildar</td><td>W1 raise and witness; W3 raise; W4 report</td></tr>
+<tr><td>w1.coyjco</td><td>Company JCO</td><td>W1 verify; W2 day sheet</td></tr>
+<tr><td>w1.cdr</td><td>Company Commander</td><td>W1 approve; W8 sign off</td></tr>
+<tr><td>coy.nco</td><td>Company NCO</td><td><b>W2 Daily weapon issue and scanner</b></td></tr>
+<tr><td>coy.jco</td><td>Company JCO</td><td>W2 day sheet</td></tr>
+<tr><td>w1.knco</td><td>Kote NCO</td><td>W1, W3, W4, W5, W6</td></tr>
+<tr><td>w1.kjco</td><td>Kote JCO</td><td>W1 reserve and verify; W3; W4; W5; W6</td></tr>
+<tr><td>w1.armourer</td><td>Armourer</td><td>W1 serviceable; W3 condition; W4 classify and accept; print barcodes</td></tr>
+<tr><td>w1.qm</td><td>Quartermaster</td><td>W1 to W6, W8 comparison</td></tr>
+<tr><td>w1.sm</td><td>Subedar Major</td><td>W1 verify</td></tr>
+<tr><td>w1.2ic</td><td>Second-in-Command</td><td>W1 review; W11 observations</td></tr>
+<tr><td>w1.co</td><td>Commanding Officer</td><td>W1 approve; W4 and W6 approval; W11</td></tr>
+<tr><td>w1.trainer</td><td>Training Officer</td><td>W8 raise requirement</td></tr>
+<tr><td>admin</td><td>Administrator</td><td>Users, roles, settings, backup</td></tr>
+</table>
+
+<p style="margin-top:30px;color:#5a6678;font-size:12px">Prepared from the application's own screens and rules. Where a button label differs slightly on your screen, follow the screen's own wording; the order of steps and the roles shown here are enforced by the system.</p>
+</div>
+</body>
+</html>

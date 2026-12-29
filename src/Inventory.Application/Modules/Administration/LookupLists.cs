@@ -12,4 +12,5 @@ public static class LookupLists
     public const string ReturnCondition = "RETURN_CONDITION";
     public const string DefectType = "DEFECT_TYPE";
     public const string VerificationType = "VERIFICATION_TYPE";
+    public const string ReturnReason = "RETURN_REASON";
 }

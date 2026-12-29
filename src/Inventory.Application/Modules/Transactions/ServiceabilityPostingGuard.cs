@@ -1,4 +1,5 @@
 using Inventory.Application.Common.Errors;
+using Inventory.Application.Modules.Maintenance;
 using Inventory.Domain.Modules.Inventory;
 using Inventory.Domain.Modules.Transactions;
 
@@ -11,7 +12,7 @@ namespace Inventory.Application.Modules.Transactions;
 /// reversals and adjustments, so a faulty item can still come back, be repaired and be received. Lot and quantity-only lines are not
 /// affected. It reads serviceability only; it never changes it, and adds no schema, code or permission.
 /// </summary>
-public sealed class ServiceabilityPostingGuard(Inventory.IInventoryData inventory) : IPostingCheck
+public sealed class ServiceabilityPostingGuard(Inventory.IInventoryData inventory, IRepairOutwardClearance clearance) : IPostingCheck
 {
     private static readonly HashSet<string> GuardedKinds = [DocumentKinds.Issue, DocumentKinds.Transfer, DocumentKinds.OwnershipTransfer];
 
@@ -27,6 +28,12 @@ public sealed class ServiceabilityPostingGuard(Inventory.IInventoryData inventor
         foreach (var line in lines.Where(l => l.SerializedItemId is not null))
         {
             var serialId = line.SerializedItemId!.Value;
+            if (document.DocumentKindCode == DocumentKinds.Transfer && await clearance.IsClearedAsync(serialId, cancellationToken).ConfigureAwait(false))
+            {
+                // W4: the repair demand is approved (or the item is at the workshop): the faulty item may travel by a W6 transfer.
+                continue;
+            }
+
             var item = Guard.Found(await inventory.FindSerializedItemAsync(serialId, cancellationToken).ConfigureAwait(false), "Serialized item", serialId);
             Guard.Rule(
                 item.ServiceabilityCode == Serviceabilities.Serviceable,

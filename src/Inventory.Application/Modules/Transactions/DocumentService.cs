@@ -30,7 +30,8 @@ public sealed class DocumentService(
     IUnitOfWork unitOfWork,
     IClock clock,
     IEnumerable<IDocumentEventHandler> handlers,
-    IPermanentIssueControls permanentIssue)
+    IPermanentIssueControls permanentIssue,
+    IDispatchReceiptGuard dispatchGuard)
 {
     public Task<DocumentCreated> CreateAsync(CreateDocument command, CancellationToken cancellationToken)
     {
@@ -109,41 +110,59 @@ public sealed class DocumentService(
             async ct =>
             {
                 var dispatch = Guard.Found(await data.FindDocumentAsync(command.DispatchDocumentId, ct).ConfigureAwait(false), "Document", command.DispatchDocumentId);
-                Guard.Rule(dispatch.IsDispatch && dispatch.StatusCode == DocumentStatuses.Posted, "trx.dispatch.not_posted", "Only a posted dispatch can be received.");
-                Guard.Rule(!await data.IsReversedAsync(dispatch.Id, ct).ConfigureAwait(false), "trx.dispatch.reversed", "The dispatch has been reversed.");
-                Guard.Rule(!await data.HasLiveDispatchReceiptAsync(dispatch.Id, ct).ConfigureAwait(false), "trx.dispatch.received", "This dispatch already has a receipt.");
+                Guard.Rule(dispatch.ToStoreId is not null, "trx.dispatch.not_posted", "Only a posted dispatch can be received.");
+                Guard.Rule(
+                    !await dispatchGuard.IsTransferDispatchAsync(dispatch.Id, ct).ConfigureAwait(false),
+                    "trx.dispatch.transfer_request",
+                    "This dispatch belongs to a transfer request. Record the consignee's acknowledgement on the transfer desk.");
                 var store = Guard.Found(await organization.FindStoreAsync(dispatch.ToStoreId!.Value, ct).ConfigureAwait(false), "Store", dispatch.ToStoreId.Value);
                 var maker = await DemandMakerAsync(store.UnitId, null, ct).ConfigureAwait(false);
-                Guard.Rule(command.EffectiveAt >= dispatch.EffectiveAt, "trx.dispatch.before_dispatch", "A receipt cannot take effect before the dispatch.");
-                await CheckEffectiveAtAsync(command.EffectiveAt, ct).ConfigureAwait(false);
-                Guard.Rule(command.ToCustodianAppointmentId is null || command.ToCustodianPersonId is null, "trx.header.custodian", "Name one custodian: an appointment or a person.");
-
-                var document = await NewDocumentAsync(DocumentKinds.Receipt, store.UnitId, command.EffectiveAt, maker, ct).ConfigureAwait(false);
-                document.DispatchDocumentId = dispatch.Id;
-                document.ToStoreId = dispatch.ToStoreId;
-                document.ToCustodianAppointmentId = command.ToCustodianAppointmentId;
-                document.ToCustodianPersonId = command.ToCustodianPersonId;
-                document.AuthorityReference = dispatch.AuthorityReference;
-                document.SourceReference = Guard.Optional(command.SourceReference) ?? dispatch.DocumentNumber;
-                document.Remarks = Guard.Optional(command.Remarks);
-                foreach (var line in await data.GetLinesAsync(dispatch.Id, ct).ConfigureAwait(false))
-                {
-                    data.Add(new DocumentLine
-                    {
-                        DocumentId = document.Id,
-                        LineNo = line.LineNo,
-                        ItemTypeId = line.ItemTypeId,
-                        SerializedItemId = line.SerializedItemId,
-                        LotId = line.LotId,
-                        Quantity = line.Quantity,
-                        RelatedLineId = line.Id,
-                    });
-                }
-
+                var document = await BuildDispatchReceiptDraftAsync(command, maker, ct).ConfigureAwait(false);
                 await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
                 return new DocumentCreated(document.Id, document.DocumentNumber);
             },
             cancellationToken);
+    }
+
+    /// <summary>
+    /// The draft receipt of a posted dispatch, made for <paramref name="maker"/> inside the caller's transaction (not saved here, no permission check:
+    /// the caller has already decided who may act). Used by the W6 transfer workflow; <see cref="CreateDispatchReceiptAsync"/> adds the permission check.
+    /// </summary>
+    public async Task<TransactionDocument> BuildDispatchReceiptDraftAsync(CreateDispatchReceipt command, Guid maker, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var dispatch = Guard.Found(await data.FindDocumentAsync(command.DispatchDocumentId, cancellationToken).ConfigureAwait(false), "Document", command.DispatchDocumentId);
+        Guard.Rule(dispatch.IsDispatch && dispatch.StatusCode == DocumentStatuses.Posted, "trx.dispatch.not_posted", "Only a posted dispatch can be received.");
+        Guard.Rule(!await data.IsReversedAsync(dispatch.Id, cancellationToken).ConfigureAwait(false), "trx.dispatch.reversed", "The dispatch has been reversed.");
+        Guard.Rule(!await data.HasLiveDispatchReceiptAsync(dispatch.Id, cancellationToken).ConfigureAwait(false), "trx.dispatch.received", "This dispatch already has a receipt.");
+        var store = Guard.Found(await organization.FindStoreAsync(dispatch.ToStoreId!.Value, cancellationToken).ConfigureAwait(false), "Store", dispatch.ToStoreId.Value);
+        Guard.Rule(command.EffectiveAt >= dispatch.EffectiveAt, "trx.dispatch.before_dispatch", "A receipt cannot take effect before the dispatch.");
+        await CheckEffectiveAtAsync(command.EffectiveAt, cancellationToken).ConfigureAwait(false);
+        Guard.Rule(command.ToCustodianAppointmentId is null || command.ToCustodianPersonId is null, "trx.header.custodian", "Name one custodian: an appointment or a person.");
+
+        var document = await NewDocumentAsync(DocumentKinds.Receipt, store.UnitId, command.EffectiveAt, maker, cancellationToken).ConfigureAwait(false);
+        document.DispatchDocumentId = dispatch.Id;
+        document.ToStoreId = dispatch.ToStoreId;
+        document.ToCustodianAppointmentId = command.ToCustodianAppointmentId;
+        document.ToCustodianPersonId = command.ToCustodianPersonId;
+        document.AuthorityReference = dispatch.AuthorityReference;
+        document.SourceReference = Guard.Optional(command.SourceReference) ?? dispatch.DocumentNumber;
+        document.Remarks = Guard.Optional(command.Remarks);
+        foreach (var line in await data.GetLinesAsync(dispatch.Id, cancellationToken).ConfigureAwait(false))
+        {
+            data.Add(new DocumentLine
+            {
+                DocumentId = document.Id,
+                LineNo = line.LineNo,
+                ItemTypeId = line.ItemTypeId,
+                SerializedItemId = line.SerializedItemId,
+                LotId = line.LotId,
+                Quantity = line.Quantity,
+                RelatedLineId = line.Id,
+            });
+        }
+
+        return document;
     }
 
     /// <summary>

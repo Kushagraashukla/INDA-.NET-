@@ -3,8 +3,11 @@ using Inventory.Application.Common.Errors;
 using Inventory.Application.Common.Security;
 using Inventory.Application.Modules.Administration;
 using Inventory.Application.Modules.Identity;
+using Inventory.Application.Modules.Maintenance;
+using Inventory.Application.Modules.Reconciliation;
 using Inventory.Application.Modules.Transactions;
 using Inventory.Domain.Modules.Identity;
+using Inventory.Domain.Modules.Reconciliation;
 using Inventory.Domain.Modules.Transactions;
 
 namespace Inventory.Application.Queries;
@@ -40,19 +43,105 @@ public sealed record InspectionResponseView(Guid ChecklistItemId, string? Respon
 
 public sealed record InspectionItemView(Guid Id, Guid? SerializedItemId, Guid? LotId, string ResultCode, string? Remarks, IReadOnlyList<InspectionResponseView> Responses);
 
+public sealed record InspectionTrailStep(
+    int StepNo,
+    string Title,
+    string State,
+    string? ActorName,
+    DateTime? OccurredAt,
+    string? Detail);
+
+public sealed record InspectionOverview(
+    string UnitName,
+    string InspectionTypeName,
+    string? StoreName,
+    string? TemplateName,
+    DateOnly? ScheduleNextDueDate,
+    DateTime CreatedAt,
+    string RecordedByName,
+    string? InspectorName,
+    string? SupervisorName,
+    string? SubmittedByName,
+    DateTime? SubmittedAt,
+    DateTime? ApprovalCompletedAt,
+    string? ApprovalStatusCode,
+    string? DecidedByName,
+    IReadOnlyList<ApprovalStepView> ApprovalSteps,
+    IReadOnlyList<ReviewActionListItem> Observations,
+    IReadOnlyList<InspectionTrailStep> Steps);
+
 public sealed record InspectionDetail(
     InspectionListItem Inspection, Guid? TemplateId, Guid? ScheduleId, Guid? InspectorPersonId, string? SourceReference, string? Remarks, Guid? ApprovalRequestId,
-    IReadOnlyList<InspectionItemView> Items);
+    IReadOnlyList<InspectionItemView> Items, InspectionOverview? Overview = null);
 
-/// <summary>A count against the book (ledger) quantity captured when the count was recorded.</summary>
-public sealed record CountLineView(Guid Id, Guid ItemTypeId, Guid? SerializedItemId, Guid? LotId, int BookQuantity, int CountedQuantity, string? Remarks)
+/// <summary>A count against the book (ledger) quantity captured when the count was recorded (masked during an open blind count).</summary>
+public sealed record CountLineView(Guid Id, Guid ItemTypeId, Guid? SerializedItemId, Guid? LotId, int BookQuantity, int CountedQuantity, string? Remarks, bool BookHidden = false)
 {
-    public int Difference => CountedQuantity - BookQuantity;
+    public int Difference => BookHidden ? 0 : CountedQuantity - BookQuantity;
 }
 
 public sealed record VerificationMemberView(Guid PersonId, string? MemberRole);
 
-public sealed record VerificationDetail(VerificationListItem Verification, string? SourceReference, string? Remarks, IReadOnlyList<CountLineView> Counts, IReadOnlyList<VerificationMemberView> Members);
+public sealed record VerificationDetail(
+    VerificationListItem Verification,
+    string? SourceReference,
+    string? Remarks,
+    IReadOnlyList<CountLineView> Counts,
+    IReadOnlyList<VerificationMemberView> Members,
+    bool IsAnnual = false,
+    bool IsBlindCount = false,
+    IReadOnlyList<DiscrepancyListItem>? Discrepancies = null);
+
+/// <summary>Read model for Annex C inspection observations and Annex E monthly review actions.</summary>
+public sealed record ReviewActionListItem(
+    Guid Id,
+    string ActionNumber,
+    Guid UnitId,
+    string ReviewMonth,
+    string KindCode,
+    string? Observation,
+    string? Risk,
+    string Decision,
+    Guid OwnerPersonId,
+    string OwnerName,
+    DateOnly TargetDate,
+    string StatusCode,
+    string ObservationState,
+    DateTime RecordedAt,
+    string RecordedByName,
+    DateTime? CompletedAt,
+    string? CompletionRemarks,
+    Guid? InspectionId,
+    string? InspectionNumber,
+    string? ReviewedByName,
+    DateTime? ReviewedAt,
+    int EvidenceCount,
+    int ReopenCount,
+    string? LastReopenReason,
+    Guid RecordedByUserId);
+
+/// <summary>Raw read bundle for rendering an HTML stock-verification count sheet.</summary>
+public sealed record VerificationCountSheetData(
+    VerificationDetail Detail,
+    string UnitName,
+    string? StoreName,
+    IReadOnlyList<CountSheetLine> Lines,
+    IReadOnlyList<string> MemberNames);
+
+/// <summary>Raw read bundle for rendering an HTML inspection checklist.</summary>
+public sealed record InspectionChecklistData(
+    InspectionDetail Detail,
+    string UnitName,
+    string InspectionTypeName,
+    string? StoreName,
+    TemplateView? Template,
+    IReadOnlyDictionary<Guid, string> SerialNumbers);
+
+/// <summary>Raw read bundle for the printable record of a training firing: the order and rounds, and the inspection behind each step (null while the step is pending).</summary>
+public sealed record FiringRecordData(
+    FiringListItem Firing,
+    string UnitName,
+    IReadOnlyList<(string Title, InspectionChecklistData? Sheet)> Steps);
 
 public sealed record ApprovalRuleStepView(int StepNo, Guid? RequiredRoleId, string? RequiredRoleCode, Guid? RequiredAppointmentId, bool AllowPriorStepApprover, string StepActionCode = "APPROVE");
 
@@ -97,6 +186,14 @@ public interface IDetailQueryData
 
     Task<VerificationDetail?> VerificationAsync(Guid verificationId, CancellationToken cancellationToken);
 
+    Task<VerificationCountSheetData?> VerificationCountSheetAsync(Guid verificationId, bool blind, CancellationToken cancellationToken);
+
+    Task<InspectionChecklistData?> InspectionChecklistAsync(Guid inspectionId, CancellationToken cancellationToken);
+
+    Task<FiringRecordData?> FiringRecordAsync(Guid firingId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<ReviewActionListItem>> ReviewActionsAsync(Guid unitId, string? kindCode, string? reviewMonth, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<ApprovalRuleListItem>> ApprovalRulesAsync(CancellationToken cancellationToken);
 
     Task<ApprovalRequestDetail?> ApprovalRequestAsync(Guid requestId, CancellationToken cancellationToken);
@@ -117,6 +214,7 @@ public sealed class DetailQueries(
     ITransactionData transactions,
     IIdentityData identity,
     IAdministrationReader administration,
+    IObservationEvidenceStore evidenceStore,
     ICurrentUser currentUser,
     IAccessControl access,
     IClock clock)
@@ -213,7 +311,7 @@ public sealed class DetailQueries(
     public async Task<InspectionDetail> InspectionAsync(Guid inspectionId, CancellationToken cancellationToken)
     {
         var detail = Guard.Found(await data.InspectionAsync(inspectionId, cancellationToken).ConfigureAwait(false), "Inspection", inspectionId);
-        await DemandAnyAsync(detail.Inspection.UnitId, cancellationToken, PermissionCatalog.MaintenanceRecord, PermissionCatalog.MaintenanceManage, PermissionCatalog.StockView)
+        await DemandAnyAsync(detail.Inspection.UnitId, cancellationToken, PermissionCatalog.MaintenanceRecord, PermissionCatalog.MaintenanceManage, PermissionCatalog.StockView, PermissionCatalog.ReconciliationRecord)
             .ConfigureAwait(false);
         return detail;
     }
@@ -223,6 +321,78 @@ public sealed class DetailQueries(
         var detail = Guard.Found(await data.VerificationAsync(verificationId, cancellationToken).ConfigureAwait(false), "Verification", verificationId);
         await DemandAnyAsync(detail.Verification.UnitId, cancellationToken, PermissionCatalog.ReconciliationRecord, PermissionCatalog.StockView).ConfigureAwait(false);
         return detail;
+    }
+
+    /// <summary>Printable HTML count sheet for a verification. An open blind-count verification always hides book quantities.</summary>
+    public async Task<string> VerificationCountSheetHtmlAsync(Guid verificationId, bool? blind, CancellationToken cancellationToken)
+    {
+        var detail = Guard.Found(await data.VerificationAsync(verificationId, cancellationToken).ConfigureAwait(false), "Verification", verificationId);
+        await DemandAnyAsync(detail.Verification.UnitId, cancellationToken, PermissionCatalog.ReconciliationRecord, PermissionCatalog.StockView).ConfigureAwait(false);
+        var effectiveBlind = detail.IsBlindCount && detail.Verification.StatusCode == VerificationStatuses.Open
+            ? true
+            : blind ?? detail.IsBlindCount;
+        var sheet = Guard.Found(await data.VerificationCountSheetAsync(verificationId, effectiveBlind, cancellationToken).ConfigureAwait(false), "Verification", verificationId);
+        return VerificationDocuments.RenderCountSheet(sheet.Detail, sheet.UnitName, sheet.StoreName, sheet.Lines, effectiveBlind, sheet.MemberNames);
+    }
+
+    /// <summary>Printable HTML checklist for an inspection (INS-…).</summary>
+    public async Task<string> InspectionChecklistHtmlAsync(Guid inspectionId, CancellationToken cancellationToken)
+    {
+        var detail = Guard.Found(await data.InspectionAsync(inspectionId, cancellationToken).ConfigureAwait(false), "Inspection", inspectionId);
+        await DemandAnyAsync(detail.Inspection.UnitId, cancellationToken, PermissionCatalog.MaintenanceRecord, PermissionCatalog.MaintenanceManage, PermissionCatalog.StockView)
+            .ConfigureAwait(false);
+        var sheet = Guard.Found(await data.InspectionChecklistAsync(inspectionId, cancellationToken).ConfigureAwait(false), "Inspection", inspectionId);
+        return InspectionDocuments.RenderChecklist(sheet.Detail, sheet.UnitName, sheet.InspectionTypeName, sheet.StoreName, sheet.Template, sheet.SerialNumbers);
+    }
+
+    /// <summary>Printable HTML record of a training firing, with the inspection and cleaning before issue and after return.</summary>
+    public async Task<string> FiringRecordHtmlAsync(Guid firingId, CancellationToken cancellationToken)
+    {
+        var record = Guard.Found(await data.FiringRecordAsync(firingId, cancellationToken).ConfigureAwait(false), "Training firing", firingId);
+        await DemandAnyAsync(record.Firing.UnitId, cancellationToken, PermissionCatalog.TrainingRecord, PermissionCatalog.StockView).ConfigureAwait(false);
+        return InspectionDocuments.RenderFiringRecord(record);
+    }
+
+    /// <summary>
+    /// Lists Annex C observations and Annex E monthly review actions with evidence counts and reopen history.
+    /// Readers with reconciliation, stock or audit rights see the unit's rows; an owner without those rights sees their own assigned items.
+    /// </summary>
+    public async Task<IReadOnlyList<ReviewActionListItem>> ReviewActionsAsync(
+        Guid unitId, string? kindCode, string? statusFilter, string? reviewMonth, CancellationToken cancellationToken)
+    {
+        var user = await access.GetActiveUserIdAsync(cancellationToken).ConfigureAwait(false);
+        var me = await identity.FindUserAsync(user, cancellationToken).ConfigureAwait(false);
+        var canReadAll = false;
+        try
+        {
+            await DemandAnyAsync(unitId, cancellationToken, PermissionCatalog.ReconciliationRecord, PermissionCatalog.StockView, PermissionCatalog.AuditView).ConfigureAwait(false);
+            canReadAll = true;
+        }
+        catch (AccessDeniedException) when (me?.PersonId is not null)
+        {
+            // Owner fallback: filter strictly to rows assigned to the signed-in person.
+        }
+
+        var rows = await data.ReviewActionsAsync(unitId, kindCode, reviewMonth, cancellationToken).ConfigureAwait(false);
+        if (!canReadAll)
+        {
+            rows = [.. rows.Where(r => r.OwnerPersonId == me!.PersonId)];
+        }
+
+        if (!string.IsNullOrWhiteSpace(statusFilter))
+        {
+            rows = [.. rows.Where(r =>
+                string.Equals(r.ObservationState, statusFilter, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(r.StatusCode, statusFilter, StringComparison.OrdinalIgnoreCase))];
+        }
+
+        if (rows.Count == 0)
+        {
+            return rows;
+        }
+
+        var evidence = await evidenceStore.ListByActionsAsync([.. rows.Select(r => r.Id)], cancellationToken).ConfigureAwait(false);
+        return [.. rows.Select(r => r with { EvidenceCount = evidence.TryGetValue(r.Id, out var files) ? files.Count : 0 })];
     }
 
     public async Task<IReadOnlyList<ApprovalRuleListItem>> ApprovalRulesAsync(CancellationToken cancellationToken)

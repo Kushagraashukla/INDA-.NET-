@@ -87,6 +87,10 @@ public sealed partial class ApprovalsViewModel(PageContext context) : PageViewMo
     [ObservableProperty]
     public partial Guid? SubjectPersonId { get; set; }
 
+    /// <summary>The inspection being decided (opened with full lookup details).</summary>
+    [ObservableProperty]
+    public partial Guid? SubjectInspectionId { get; set; }
+
     public bool HasSelection => Selected is not null;
 
     public bool CanDecide => Selected is not null && EligibilityKnown && DecisionBlockedReason is null;
@@ -256,6 +260,7 @@ public sealed partial class ApprovalsViewModel(PageContext context) : PageViewMo
         SubjectDocumentId = null;
         SubjectDemandId = null;
         SubjectPersonId = null;
+        SubjectInspectionId = null;
         EligibilityKnown = false;
         DecisionBlockedReason = null;
         if (row is null)
@@ -280,6 +285,11 @@ public sealed partial class ApprovalsViewModel(PageContext context) : PageViewMo
             if (r.SubjectType == "per_person")
             {
                 SubjectPersonId = r.SubjectId;
+            }
+
+            if (r.SubjectType == "mnt_inspection")
+            {
+                SubjectInspectionId = r.SubjectId;
             }
 
             if (r.SubjectType == "dmd_demand")
@@ -512,5 +522,6 @@ public sealed partial class ApprovalsViewModel(PageContext context) : PageViewMo
     [RelayCommand]
     private Task OpenSubjectAsync() => SubjectDocumentId is { } id ? NavigateAsync(PageKey.DocumentDetail, id)
         : SubjectDemandId is { } demand ? NavigateAsync(PageKey.Demand, demand)
+        : SubjectInspectionId is { } inspection ? NavigateAsync(PageKey.Inspection, inspection)
         : SubjectPersonId is { } person ? NavigateAsync(PageKey.Person, person) : Task.CompletedTask;
 }

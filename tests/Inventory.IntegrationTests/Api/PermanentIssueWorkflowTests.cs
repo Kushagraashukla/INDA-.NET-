@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -356,6 +356,71 @@ public sealed class PermanentIssueWorkflowTests
         Assert.Contains("Soldier copy", voucher, StringComparison.Ordinal);
         Assert.Contains("R-100", await Doc("charge-sheet"), StringComparison.Ordinal);
         Assert.Equal("dmd.document.kind", await CodeAsync(e["hav"].GetAsync($"/api/permanent-issues/{demandId}/documents/unknown", Ct)));
+    }
+
+    /// <summary>The (kind, action) pairs on this user's Home list for one demand.</summary>
+    private static async Task<List<string>> HomeAsync(Env e, string user, Guid demandId)
+    {
+        var number = (await OkAsync(e["hav"].GetAsync($"/api/permanent-issues/{demandId}", Ct))).GetProperty("item").GetProperty("demandNumber").GetString();
+        var tasks = await OkAsync(e[user].GetAsync("/api/workflow/tasks", Ct));
+        return [.. tasks.EnumerateArray().Where(t => t.GetProperty("reference").GetString() == number)
+            .Select(t => $"{t.GetProperty("kind").GetString()}/{t.GetProperty("actionCode").GetString()}")];
+    }
+
+    [Fact]
+    public async Task Every_step_of_the_issue_shows_on_the_Home_list_of_the_role_that_acts_next_and_leaves_it_when_done()
+    {
+        await using var e = await Env.CreateAsync();
+        var (demandId, requestId) = await RaiseAndSubmitAsync(e);
+
+        Assert.Contains("APPROVAL/DECIDE", await HomeAsync(e, "coyjco", demandId));
+        await OkAsync(Decide(e, "coyjco", requestId, "APPROVED", "Soldier and holdings verified"));
+        Assert.DoesNotContain(await HomeAsync(e, "coyjco", demandId), t => t.StartsWith("APPROVAL", StringComparison.Ordinal));
+        await OkAsync(Decide(e, "cdr", requestId, "APPROVED"));
+
+        // The Kote JCO is asked to reserve a serial, not to decide an approval that cannot be decided yet.
+        var kjco = await HomeAsync(e, "kjco", demandId);
+        Assert.Contains("ISSUE/RESERVE", kjco);
+        Assert.DoesNotContain(kjco, t => t.StartsWith("APPROVAL", StringComparison.Ordinal));
+        await OkAsync(e["kjco"].PostAsJsonAsync($"/api/permanent-issues/{demandId}/reserve", new { serializedItemId = e.SerialA }, Ct));
+        Assert.DoesNotContain("ISSUE/RESERVE", await HomeAsync(e, "kjco", demandId));
+
+        await OkAsync(Decide(e, "qm", requestId, "APPROVED"));
+        await OkAsync(Decide(e, "sm", requestId, "APPROVED"));
+        await OkAsync(Decide(e, "twoic", requestId, "APPROVED"));
+        await OkAsync(Decide(e, "co", requestId, "APPROVED"));
+
+        // After the CO: the Kote NCO prepares the voucher and nobody else is asked to.
+        Assert.Contains("ISSUE/PREPARE_VOUCHER", await HomeAsync(e, "knco", demandId));
+        foreach (var other in new[] { "armourer", "kjco", "hav", "qm" })
+        {
+            Assert.DoesNotContain(await HomeAsync(e, other, demandId), t => t.StartsWith("ISSUE", StringComparison.Ordinal));
+        }
+
+        var handoverId = (await OkAsync(e["knco"].PostAsync($"/api/permanent-issues/{demandId}/voucher", null, Ct))).GetGuid();
+        Assert.Contains("ISSUE/CONFIRM_SERVICEABILITY", await HomeAsync(e, "armourer", demandId));
+        Assert.DoesNotContain(await HomeAsync(e, "knco", demandId), t => t.StartsWith("ISSUE", StringComparison.Ordinal));
+
+        await OkAsync(e["armourer"].PostAsJsonAsync($"/api/issue-handovers/{handoverId}/serviceability", new { serviceable = true, remarks = "ok" }, Ct));
+        Assert.Contains("ISSUE/VERIFY", await HomeAsync(e, "kjco", demandId));
+        Assert.DoesNotContain(await HomeAsync(e, "armourer", demandId), t => t.StartsWith("ISSUE", StringComparison.Ordinal));
+
+        await OkAsync(e["kjco"].PostAsJsonAsync($"/api/issue-handovers/{handoverId}/verify", new { remarks = "match" }, Ct));
+        Assert.Contains("ISSUE/ACKNOWLEDGE", await HomeAsync(e, "knco", demandId));
+
+        await OkAsync(e["knco"].PostAsJsonAsync($"/api/issue-handovers/{handoverId}/acknowledge", new { remarks = "received" }, Ct));
+        Assert.Contains("ISSUE/WITNESS", await HomeAsync(e, "hav", demandId));
+        Assert.DoesNotContain(await HomeAsync(e, "knco", demandId), t => t.StartsWith("ISSUE", StringComparison.Ordinal));
+
+        await OkAsync(e["hav"].PostAsJsonAsync($"/api/issue-handovers/{handoverId}/witness", new { remarks = "seen" }, Ct));
+        Assert.Contains("ISSUE/ACCOUNT", await HomeAsync(e, "qm", demandId));
+        Assert.DoesNotContain(await HomeAsync(e, "hav", demandId), t => t.StartsWith("ISSUE", StringComparison.Ordinal));
+
+        await OkAsync(e["qm"].PostAsJsonAsync($"/api/issue-handovers/{handoverId}/account", new { remarks = "entered" }, Ct));
+        foreach (var user in new[] { "hav", "coyjco", "cdr", "kjco", "knco", "armourer", "qm", "sm", "twoic", "co" })
+        {
+            Assert.Empty(await HomeAsync(e, user, demandId));   // pending return is the soldier's, nobody has work left on the issue
+        }
     }
 
     [Fact]

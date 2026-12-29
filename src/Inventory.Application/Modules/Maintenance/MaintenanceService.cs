@@ -4,6 +4,7 @@ using Inventory.Application.Common.Security;
 using Inventory.Application.Modules.Administration;
 using Inventory.Application.Modules.Approvals;
 using Inventory.Application.Modules.Inventory;
+using Inventory.Application.Modules.Personnel;
 using Inventory.Application.Modules.Transactions;
 using Inventory.Domain.Modules.Approvals;
 using Inventory.Domain.Modules.Inventory;
@@ -86,6 +87,7 @@ public sealed class MaintenanceService(
     IInventoryData inventory,
     ITransactionData transactions,
     IAccessControl access,
+    IPersonnelData personnel,
     ApprovalService approvals,
     IRecordNumbers numbers,
     IAdministrationReader administration,
@@ -195,7 +197,11 @@ public sealed class MaintenanceService(
                 {
                     var template = Guard.Found(await data.FindTemplateAsync(templateId, ct).ConfigureAwait(false), "Checklist template", templateId);
                     Guard.Rule(template.StatusCode == TemplateStatuses.Active, "mnt.template.not_active", "Only an active checklist template can be used.");
-                    Guard.Rule(template.InspectionTypeId == command.InspectionTypeId, "mnt.template.type", "The template belongs to another inspection type.");
+                    // SOP 7.1 is the shared checklist across all SOP section 7 inspection types unless a type-specific checklist is used.
+                    Guard.Rule(
+                        template.InspectionTypeId == command.InspectionTypeId || template.TemplateCode == SopStarterService.TemplateCode,
+                        "mnt.template.type",
+                        "The template belongs to another inspection type.");
                 }
 
                 if (command.ScheduleId is { } scheduleId)
@@ -265,6 +271,21 @@ public sealed class MaintenanceService(
             Guard.Rule(missing.Count == 0, "mnt.response.mandatory", $"Mandatory parameters not answered: {string.Join(", ", missing)}.");
         }
 
+        // W11 to W4: an item found defective at an inspection is reported as a defect straight away, so the Kote NCO sees it on the
+        // Faulty item and repair desk (W4 "when: ... or an inspection finds one"). An issued item is taken back through W3 first.
+        if (resultCode == InspectionResults.Defective && serializedItemId is { } defectiveItemId)
+        {
+            data.Add(new Defect
+            {
+                DefectNumber = await numbers.NextAsync(RecordSeries.Defect, clock.UtcNow.Year, cancellationToken).ConfigureAwait(false),
+                SerializedItemId = defectiveItemId,
+                Description = Guard.Optional(remarks) ?? $"Found defective at inspection {inspection.InspectionNumber}.",
+                DetectedAt = inspection.InspectedAt.ToUniversalTime(),
+                SourceCode = DefectSources.Inspection,
+                SourceInspectionItemId = item.Id,
+            });
+        }
+
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return item.Id;
     }
@@ -312,6 +333,7 @@ public sealed class MaintenanceService(
                     "mnt.defect.source",
                     "Give the source line or inspection item that matches the source.");
                 Guid unitId;
+                Guid? holderPersonId = null;
                 if (command.SourceDocumentLineId is { } lineId)
                 {
                     var line = Guard.Found(await transactions.FindLineAsync(lineId, ct).ConfigureAwait(false), "Document line", lineId);
@@ -335,6 +357,7 @@ public sealed class MaintenanceService(
                     // maintenance staff can report it; an item with no holding needs installation-wide rights.
                     var holding = (await transactions.FindHoldingsAsync(new HoldingQuery(item.ItemTypeId, item.Id, null), ct).ConfigureAwait(false)).FirstOrDefault();
                     unitId = holding?.OwnerUnitId ?? Guid.Empty;
+                    holderPersonId = holding?.AssignedPersonId;
                 }
 
                 if (unitId == Guid.Empty)
@@ -343,7 +366,7 @@ public sealed class MaintenanceService(
                 }
                 else
                 {
-                    await access.DemandAsync(PermissionCatalog.MaintenanceRecord, unitId, ct).ConfigureAwait(false);
+                    await DemandReportAsync(unitId, holderPersonId, ct).ConfigureAwait(false);
                 }
 
                 var defect = new Defect
@@ -486,6 +509,35 @@ public sealed class MaintenanceService(
 
     /// <summary>Scope of an item for approval: the owner unit of its current holding.</summary>
     /// <summary>Maintenance rights on the unit that owns the item now; installation-wide when the item is held nowhere.</summary>
+    /// <summary>
+    /// Anyone in the chain may report a defect (W4 step 1). <c>mnt.record</c> or <c>mnt.defect.report</c> on the unit that owns the item,
+    /// or <c>mnt.defect.report</c> on the unit the soldier it is issued to is posted in (the Company Havildar reports a soldier's item,
+    /// which the issuing battalion owns).
+    /// </summary>
+    private async Task DemandReportAsync(Guid ownerUnitId, Guid? holderPersonId, CancellationToken cancellationToken)
+    {
+        foreach (var permission in new[] { PermissionCatalog.DefectReport, PermissionCatalog.MaintenanceRecord })
+        {
+            try
+            {
+                await access.DemandAsync(permission, ownerUnitId, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+            catch (AccessDeniedException)
+            {
+                // try the next permission, then the soldier's own unit
+            }
+        }
+
+        if (holderPersonId is { } person && await personnel.GetCurrentUnitIdAsync(person, cancellationToken).ConfigureAwait(false) is { } postedIn)
+        {
+            await access.DemandAsync(PermissionCatalog.DefectReport, postedIn, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        await access.DemandAsync(PermissionCatalog.MaintenanceRecord, ownerUnitId, cancellationToken).ConfigureAwait(false);
+    }
+
     private async Task DemandForItemAsync(Guid serializedItemId, CancellationToken cancellationToken, string permission = PermissionCatalog.MaintenanceRecord)
     {
         var item = Guard.Found(await inventory.FindSerializedItemAsync(serializedItemId, cancellationToken).ConfigureAwait(false), "Serialized item", serializedItemId);

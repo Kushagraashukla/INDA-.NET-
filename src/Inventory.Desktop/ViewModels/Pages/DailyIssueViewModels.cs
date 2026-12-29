@@ -46,8 +46,18 @@ public sealed partial class DailyIssueViewModel(PageContext context) : PageViewM
     private static readonly string[] Statuses = ["PREPARED", "VERIFIED", "ISSUED", "HANDED_OVER", "RETURN_PREPARED", "RETURNED"];
 
     private List<DutyIssueLineView> _lines = [];
+    private ScannerPanelViewModel? _issueScan;
+    private ScannerPanelViewModel? _returnScan;
+    private (ItemTypeListItem Type, DutyAvailableSerial Serial, string Key)? _scannedIssue;
+    private DutyIssueRow? _scannedReturnRow;
 
     public override string TitleKey => "Nav.DailyIssue";
+
+    /// <summary>"Scan &amp; Issue Weapon": picks the weapon by its barcode; the same issue as the manual form runs only after Confirm.</summary>
+    public ScannerPanelViewModel IssueScan => _issueScan ??= new(Context, ScanOperation.Issue, BeginIssueScan, EvaluateIssueScanAsync, ConfirmIssueScanAsync);
+
+    /// <summary>"Scan &amp; Return Weapon": the scanned weapon must be the one on the soldier's outstanding issue.</summary>
+    public ScannerPanelViewModel ReturnScan => _returnScan ??= new(Context, ScanOperation.Return, BeginReturnScan, EvaluateReturnScanAsync, ConfirmReturnScanAsync);
 
     public override string GroupKey => "Nav.Group.Demands";
 
@@ -235,13 +245,22 @@ public sealed partial class DailyIssueViewModel(PageContext context) : PageViewM
             return;
         }
 
-        if (await RunActionAsync(() => Api.DirectDutyIssueAsync(
-                new DirectDutyIssue(UnitId, soldier.PersonId, type.Id, serial.StoreId, serial.SerializedItemId), ct, Guid.NewGuid().ToString("N"))))
+        await IssueCoreAsync(soldier, type, serial, Guid.NewGuid().ToString("N"), ct);
+    }
+
+    /// <summary>The one issue operation, used by the manual form and by Scan &amp; Issue alike (the API re-checks the soldier, the weapon and the stock).</summary>
+    private async Task<bool> IssueCoreAsync(SoldierListItem soldier, ItemTypeListItem type, DutyAvailableSerial serial, string idempotencyKey, CancellationToken ct)
+    {
+        if (!await RunActionAsync(() => Api.DirectDutyIssueAsync(
+                new DirectDutyIssue(UnitId, soldier.PersonId, type.Id, serial.StoreId, serial.SerializedItemId), ct, idempotencyKey)))
         {
-            Announce(UserMessage.Success(L.Format("DailyIssue.Issued", serial.SerialNumber, soldier.FullName), L["DailyIssue.Issued.Detail"]), L.Format("DailyIssue.Issued", serial.SerialNumber, soldier.FullName), serial.SerialNumber);
-            SelectedItemType = null;
-            await LoadSafelyAsync(ct);
+            return false;
         }
+
+        Announce(UserMessage.Success(L.Format("DailyIssue.Issued", serial.SerialNumber, soldier.FullName), L["DailyIssue.Issued.Detail"]), L.Format("DailyIssue.Issued", serial.SerialNumber, soldier.FullName), serial.SerialNumber);
+        SelectedItemType = null;
+        await LoadSafelyAsync(ct);
+        return true;
     }
 
     [RelayCommand]
@@ -254,17 +273,23 @@ public sealed partial class DailyIssueViewModel(PageContext context) : PageViewM
             return;
         }
 
+        await TakeBackCoreAsync(row, ReturnedSerial!.Trim(), SelectedCondition, ct);
+    }
+
+    /// <summary>The one takeback operation, used by the manual form and by Scan &amp; Return alike (the API compares the serial with the issued one).</summary>
+    private async Task<bool> TakeBackCoreAsync(DutyIssueRow row, string serial, DutyOption condition, CancellationToken ct)
+    {
         DutyReturnOutcome? outcome = null;
         if (!await RunActionAsync(async () => outcome = await Api.DirectDutyReturnAsync(
-                new DirectDutyReturn(row.Line.Id, ReturnedSerial!.Trim(), null, SelectedCondition.Code, string.IsNullOrWhiteSpace(ConditionRemarks) ? null : ConditionRemarks.Trim()), ct)))
+                new DirectDutyReturn(row.Line.Id, serial, null, condition.Code, string.IsNullOrWhiteSpace(ConditionRemarks) ? null : ConditionRemarks.Trim()), ct)))
         {
-            return;
+            return false;
         }
 
         if (outcome is { Accepted: false })
         {
             Problem = outcome.Message;
-            return;
+            return false;
         }
 
         Announce(UserMessage.Success(L.Format("DailyIssue.TakenBack", row.Line.PersonName), L["DailyIssue.TakenBack.Detail"]), L.Format("DailyIssue.TakenBack", row.Line.PersonName), row.Serial);
@@ -272,6 +297,137 @@ public sealed partial class DailyIssueViewModel(PageContext context) : PageViewM
         ConditionRemarks = null;
         SelectedCondition = Conditions[0];
         await LoadSafelyAsync(ct);
+        return true;
+    }
+
+    // ---- Scan & Issue / Scan & Return (barcode). Both only look the weapon up and show it; the user confirms, then the actions above run.
+
+    private static string Status(string code) => L.Has($"Status.{code}") ? L[$"Status.{code}"] : code;
+
+    private static List<ScanLine> WeaponLines(DutyScannedWeapon rec) =>
+    [
+        new(L["Scan.Line.Category"], rec.CategoryName),
+        new(L["Scan.Line.Model"], rec.Nomenclature),
+        new(L["Scan.Line.AssetId"], rec.AssetId),
+        new(L["Scan.Line.Serial"], rec.SerialNumber),
+        new(L["Scan.Line.Store"], rec.StoreName),
+        new(L["Scan.Line.Status"], Status(rec.PresenceCode) + " · " + Status(rec.ServiceabilityCode)),
+    ];
+
+    private (Guid? SoldierId, string? Problem) BeginIssueScan()
+    {
+        _scannedIssue = null;
+        return SelectedSoldier is { } s ? (s.PersonId, null) : (null, L["Scan.Err.ChooseSoldier"]);
+    }
+
+    private async Task<ScanVerdict> EvaluateIssueScanAsync(DutyScannedWeapon rec, CancellationToken ct)
+    {
+        _scannedIssue = null;
+        var lines = WeaponLines(rec);
+        var type = ItemTypes.FirstOrDefault(t => t.Id == rec.ItemTypeId);
+        DutyAvailableSerial? serial = null;
+        if (type is not null)
+        {
+            serial = (await Api.DutyAvailableForUnitAsync(UnitId, type.Id, ct)).Serials.FirstOrDefault(s => s.SerializedItemId == rec.SerializedItemId);
+        }
+
+        if (type is null || serial is null)
+        {
+            // The register's own availability list decided; only the reason shown is worked out here.
+            var isOut = rec.PresenceCode == "OUT_ON_DUTY" || rec.Assigned
+                || _lines.Any(l => l.SerializedItemId == rec.SerializedItemId && DutyIssueStatuses.IsOutStatus(l.StatusCode));
+            var key = isOut ? "Scan.Err.Issued" : rec.ServiceabilityCode != "SERVICEABLE" ? "Scan.Err.Unserviceable" : "Scan.Err.NotAvailable";
+            return new ScanVerdict(false, L["Scan.Err.CannotIssueTitle"], L[key], lines);
+        }
+
+        _scannedIssue = (type, serial, Guid.NewGuid().ToString("N"));
+        return new ScanVerdict(true, L.Format("Scan.Issue.Confirm", SelectedSoldier?.FullName ?? string.Empty), string.Empty, lines);
+    }
+
+    private async Task<string?> ConfirmIssueScanAsync(DutyScannedWeapon rec, CancellationToken ct)
+    {
+        if (SelectedSoldier is not { } soldier || _scannedIssue is not { } scanned || scanned.Serial.SerializedItemId != rec.SerializedItemId)
+        {
+            return L["Scan.Err.Failed"];
+        }
+
+        Problem = null;
+        if (await IssueCoreAsync(soldier, scanned.Type, scanned.Serial, scanned.Key, ct))
+        {
+            _scannedIssue = null;
+            return null;
+        }
+
+        return ActionMessage?.Title ?? L["Scan.Err.Failed"];
+    }
+
+    private (Guid? SoldierId, string? Problem) BeginReturnScan()
+    {
+        _scannedReturnRow = null;
+        // No row has to be chosen first: the scanned weapon says whose it is. A chosen row is still checked against the scan.
+        return OutLines.Count == 0 ? (null, L["Scan.Err.NoOutstanding"]) : (SelectedOut?.Line.PersonId, null);
+    }
+
+    private async Task<ScanVerdict> EvaluateReturnScanAsync(DutyScannedWeapon rec, CancellationToken ct)
+    {
+        _scannedReturnRow = null;
+        if (SelectedOut is null)
+        {
+            var holder = OutLines.FirstOrDefault(r => r.Line.SerializedItemId == rec.SerializedItemId);
+            if (holder is null)
+            {
+                return new ScanVerdict(false, L["Scan.Err.FailedTitle"], L[OutLines.Count == 0 ? "Scan.Err.NoOutstanding" : "Scan.Err.NotOut"], WeaponLines(rec));
+            }
+
+            SelectedOut = holder;
+        }
+
+        var row = SelectedOut!;
+        var line = row.Line;
+        if (line.SerializedItemId is { } issuedId && issuedId == rec.SerializedItemId)
+        {
+            _scannedReturnRow = row;
+            return new ScanVerdict(true, L["Scan.Return.Matched"], L["Scan.Return.Confirm"],
+            [
+                new(L["Scan.Line.Soldier"], line.PersonName),
+                new(L["Scan.Line.Model"], rec.Nomenclature),
+                new(L["Scan.Line.Serial"], rec.SerialNumber),
+                new(L["Scan.Line.AssetId"], rec.AssetId),
+                new(L["Scan.Line.IssueRef"], line.IssueDocumentNumber ?? line.IndentNumber),
+            ]);
+        }
+
+        // Not the issued weapon: nothing is returned and the issue record is not touched.
+        string? expected = null;
+        return new ScanVerdict(false, L["Scan.Return.Mismatch"], L.Format("Scan.Return.MismatchText", line.PersonName),
+        [
+            new(L["Scan.Line.Expected"], expected ?? row.Serial),
+            new(L["Scan.Line.Scanned"], rec.AssetId),
+            new(L["Scan.Line.Model"], rec.Nomenclature),
+            new(L["Scan.Line.Serial"], rec.SerialNumber),
+        ], IsMismatch: true);
+    }
+
+    private async Task<string?> ConfirmReturnScanAsync(DutyScannedWeapon rec, CancellationToken ct)
+    {
+        if (_scannedReturnRow is not { } row || SelectedOut?.Line.Id != row.Line.Id || row.Line.SerializedItemId != rec.SerializedItemId || SelectedCondition is not { } condition)
+        {
+            return L["Scan.Err.Failed"];
+        }
+
+        if (IsDamaged && string.IsNullOrWhiteSpace(ConditionRemarks))
+        {
+            return L["DailyIssue.Problem.Takeback"];
+        }
+
+        Problem = null;
+        if (await TakeBackCoreAsync(row, rec.SerialNumber, condition, ct))
+        {
+            _scannedReturnRow = null;
+            return null;
+        }
+
+        return Problem ?? ActionMessage?.Title ?? L["Scan.Err.Failed"];
     }
 
     /// <summary>Prints the company's sheet: today's, or the day chosen in the history list.</summary>

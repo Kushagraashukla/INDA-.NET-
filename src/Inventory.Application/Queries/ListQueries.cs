@@ -69,7 +69,7 @@ public sealed record InspectionListItem(Guid Id, string InspectionNumber, Guid I
 
 public sealed record DefectListItem(Guid Id, string DefectNumber, Guid SerializedItemId, string Description, DateTime DetectedAt, string SourceCode, Guid? CaseId, string StatusCode);
 
-public sealed record FiringListItem(Guid Id, string FiringNumber, Guid UnitId, DateTime TrainingDate, string Purpose, string AuthorityReference, string StatusCode, int? IssuedQuantity, int? ExpendedQuantity, int? ReturnedQuantity);
+public sealed record FiringListItem(Guid Id, string FiringNumber, Guid UnitId, DateTime TrainingDate, string Purpose, string AuthorityReference, string StatusCode, int? IssuedQuantity, int? ExpendedQuantity, int? ReturnedQuantity, Guid? PreInspectionId = null, Guid? PreCleaningId = null, Guid? PostInspectionId = null, Guid? PostCleaningId = null);
 
 public sealed record PrivateArmListItem(Guid Id, string ArmNumber, Guid UnitId, string OwnerName, string Description, string SerialNumber, string StatusCode, bool IsDeposited);
 
@@ -222,7 +222,7 @@ public sealed class ListQueries(IListQueryData data, IAccessControl access)
 
     public async Task<Page<PersonListItem>> PersonnelAsync(ListFilter filter, PageRequest page, CancellationToken cancellationToken)
     {
-        await DemandUnitAsync(filter, cancellationToken, PermissionCatalog.PersonnelManage, PermissionCatalog.AssignmentManage).ConfigureAwait(false);
+        await DemandUnitAsync(filter, cancellationToken, PermissionCatalog.PersonnelManage, PermissionCatalog.AssignmentManage, PermissionCatalog.ReconciliationRecord).ConfigureAwait(false);
         return await data.PersonnelAsync(filter, Validate(page), cancellationToken).ConfigureAwait(false);
     }
 

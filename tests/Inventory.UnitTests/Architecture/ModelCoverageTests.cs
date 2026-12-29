@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using Inventory.Application;
 using Inventory.Application.Common.Abstractions;
 using Inventory.Application.Installation;
@@ -45,6 +45,8 @@ public sealed class ModelCoverageTests
         ["Reporting"] = "rpt_",
         ["Demands"] = "dmd_",
         ["Receipts"] = "rcp_",
+        ["Inspections"] = "ver_",
+        ["Ammunition"] = "amm_",
     };
 
     private static InventoryDbContext NewContext() =>
@@ -82,7 +84,7 @@ public sealed class ModelCoverageTests
             .ToHashSet();
 
         Assert.All(context.Model.GetEntityTypes(), e => Assert.Contains(e.ClrType, dbSetTypes));
-        Assert.Equal(114, context.Model.GetEntityTypes().Count());
+        Assert.Equal(132, context.Model.GetEntityTypes().Count());
     }
 
     [Fact]

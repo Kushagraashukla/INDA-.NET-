@@ -65,6 +65,7 @@ public sealed class InstallationService(
         PermissionCatalog.UserManage, PermissionCatalog.RoleManage, PermissionCatalog.CatalogueManage, PermissionCatalog.AuthorizationManage,
         PermissionCatalog.PeriodManage, PermissionCatalog.LedgerIntegrity, PermissionCatalog.ApprovalRuleManage, PermissionCatalog.MaintenanceManage,
         PermissionCatalog.AuditView, PermissionCatalog.StockView, PermissionCatalog.ReportGenerate,
+        PermissionCatalog.VerificationAuthority, // records the inspection appointment orders; it confers no right to inspect, review or verify
     ];
 
     public Task<bool> IsSetupPendingAsync(CancellationToken cancellationToken) => NotSetUpAsync(cancellationToken);

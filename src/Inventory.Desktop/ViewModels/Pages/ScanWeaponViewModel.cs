@@ -56,6 +56,14 @@ public sealed partial class ScanWeaponViewModel(PageContext context) : PageViewM
             return;
         }
 
+        if (count == 0 && await Api.DutyScannedWeaponAsync(UnitId, text, ct) is { } scoped)
+        {
+            ActionMessage = null;
+            ScanText = null;
+            await NavigateAsync(PageKey.Weapon, scoped.SerializedItemId);
+            return;
+        }
+
         ScanText = null;
         ActionMessage = UserMessage.Validation(count == 0 ? L.Format("Scan.NotFound", text) : L.Format("Scan.Several", text));
     }

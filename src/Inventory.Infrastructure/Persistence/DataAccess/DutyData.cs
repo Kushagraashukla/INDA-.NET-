@@ -289,6 +289,20 @@ internal sealed class DutyData(InventoryDbContext db, IPermanentIssueData perman
                       select new DutyAvailableSerial(s.Id, s.SerialNumber, st.Id, st.Name)).ToListAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task<DutyScannedWeapon?> FindScannedWeaponAsync(Guid unitId, string assetId, CancellationToken cancellationToken)
+    {
+        var scope = (await HierarchyQueries.UnitAncestorsAsync(db, unitId, cancellationToken).ConfigureAwait(false)).Append(unitId).ToList();
+        var key = assetId.ToUpperInvariant();
+        return await (from s in db.SerializedItems.AsNoTracking()
+                      join h in db.Holdings.AsNoTracking() on s.Id equals h.SerializedItemId
+                      join st in db.Stores.AsNoTracking() on h.StoreId equals st.Id
+                      join t in db.ItemTypes.AsNoTracking() on s.ItemTypeId equals t.Id
+                      join c in db.ItemCategories.AsNoTracking() on t.CategoryId equals c.Id
+                      where s.AssetId != null && s.AssetId!.ToUpper() == key && h.Quantity > 0 && scope.Contains(st.UnitId)
+                      select new DutyScannedWeapon(s.Id, s.AssetId!, t.Id, t.Nomenclature, c.Name, s.SerialNumber, st.Name, h.PresenceCode,
+                          s.ServiceabilityCode, h.AssignedPersonId != null || h.AssignedTeamId != null)).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task<IReadOnlyList<DutyAvailableLot>> ListAvailableLotsAsync(Guid unitId, Guid itemTypeId, CancellationToken cancellationToken)
     {
         var scope = (await HierarchyQueries.UnitAncestorsAsync(db, unitId, cancellationToken).ConfigureAwait(false)).Append(unitId).ToList();

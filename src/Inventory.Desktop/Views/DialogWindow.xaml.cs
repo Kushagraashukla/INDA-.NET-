@@ -136,10 +136,21 @@ public sealed class DialogService : IDialogService
 
     public Task<string?> SaveFileAsync(string suggestedName, byte[] content)
     {
+        var filter = suggestedName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)
+            ? "Excel (*.xlsx)|*.xlsx"
+            : suggestedName.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
+                ? "HTML (*.html)|*.html"
+                : suggestedName.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+                    ? "PNG (*.png)|*.png"
+                    : suggestedName.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) || suggestedName.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase)
+                        ? "JPEG (*.jpg)|*.jpg"
+                        : suggestedName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
+                            ? "Text (*.txt)|*.txt"
+                            : "PDF (*.pdf)|*.pdf";
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
             FileName = suggestedName,
-            Filter = suggestedName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase) ? "Excel (*.xlsx)|*.xlsx" : "PDF (*.pdf)|*.pdf",
+            Filter = filter,
             InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
         };
         if (dialog.ShowDialog(Application.Current?.MainWindow) != true)
@@ -164,6 +175,24 @@ public sealed class DialogService : IDialogService
         var buffer = new byte[(int)Math.Min(stream.Length, 1_048_577)];
         stream.ReadExactly(buffer);
         return Task.FromResult<byte[]?>(buffer);
+    }
+
+    public Task<(string FileName, byte[] Content)?> PickEvidenceFileAsync()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Filter = "Evidence files (*.pdf;*.png;*.jpg;*.jpeg;*.txt)|*.pdf;*.png;*.jpg;*.jpeg;*.txt",
+            CheckFileExists = true,
+        };
+        if (dialog.ShowDialog(Application.Current?.MainWindow) != true)
+        {
+            return Task.FromResult<(string FileName, byte[] Content)?>(null);
+        }
+
+        using var stream = System.IO.File.OpenRead(dialog.FileName);
+        var buffer = new byte[(int)Math.Min(stream.Length, 5 * 1024 * 1024 + 1)];
+        stream.ReadExactly(buffer);
+        return Task.FromResult<(string FileName, byte[] Content)?>((System.IO.Path.GetFileName(dialog.FileName), buffer));
     }
 
     public Task<PickedFile?> PickDocumentAsync()

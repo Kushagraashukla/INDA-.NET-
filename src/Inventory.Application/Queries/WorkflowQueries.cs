@@ -1,9 +1,10 @@
-using Inventory.Application.Common.Abstractions;
+﻿using Inventory.Application.Common.Abstractions;
 using Inventory.Application.Common.Errors;
 using Inventory.Application.Common.Security;
 using Inventory.Application.Modules.Administration;
 using Inventory.Application.Modules.Approvals;
 using Inventory.Application.Modules.Demands;
+using Inventory.Application.Modules.Identity;
 using Inventory.Application.Modules.Maintenance;
 using Inventory.Application.Modules.Organization;
 using Inventory.Application.Modules.Transactions;
@@ -50,6 +51,14 @@ public interface IWorkflowQueryData
 
     Task<IReadOnlyList<DemandListItem>> MakerOpenDemandsAsync(Guid userId, CancellationToken cancellationToken);
 
+    /// <summary>Transfers still moving, plus temporary ones not yet brought back (their end date may pass).</summary>
+    Task<IReadOnlyList<OpenTransfer>> OpenTransfersAsync(CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<OpenReturn>> OpenReturnsAsync(CancellationToken cancellationToken);
+
+    /// <summary>Returned items recorded as damaged that nobody has reported to maintenance yet.</summary>
+    Task<IReadOnlyList<UnreportedDamage>> UnreportedDamageAsync(CancellationToken cancellationToken);
+
     Task<IReadOnlyList<InTransitDispatch>> InTransitDispatchesAsync(Guid? dispatchDocumentId, CancellationToken cancellationToken);
 
     /// <summary>Recent posted receipts against a dispatch (newest first).</summary>
@@ -82,9 +91,21 @@ public sealed record GuidanceStep(int No, string Code, string State, string? Rol
 public sealed record RequestStepRow(int StepNo, string StepActionCode, string? RoleName, string? PortalCode, string? DecisionCode, string? ByName, DateTime? At);
 
 /// <summary>Something waiting for the signed-in user.</summary>
+/// <summary>An open W6 transfer, for the task list: who must act depends on the status.</summary>
+public sealed record OpenTransfer(
+    Guid Id, string TransferNumber, Guid UnitId, Guid ToUnitId, string StatusCode, bool IsTemporary, DateOnly? ExpectedReturnOn, DateTime Since, DateTime? CarrierSignedAt);
+
+/// <summary>An open W3 return request, for the task list: who must act depends on the status.</summary>
+/// <summary><see cref="ConditionsPending"/>: some received line has no condition yet (the Kote JCO cannot verify before every condition is recorded).</summary>
+public sealed record OpenReturn(Guid Id, string ReturnNumber, Guid UnitId, string StatusCode, DateTime Since, bool ConditionsPending = false);
+
+/// <summary>A received item recorded as "defect reported" for which no defect has been reported to maintenance yet (the W3 to W4 hand-over).</summary>
+public sealed record UnreportedDamage(Guid ReturnId, string ReturnNumber, Guid UnitId, string SerialNumber, DateTime Since);
+
 public sealed record WorkTask(
     string Kind, string SubjectType, Guid SubjectId, string Reference, string ActionCode, string? StepActionCode, string? PortalCode,
-    string? RequiredRoleCode, Guid ScopeUnitId, bool CanActNow, DateTime Since);
+    string? RequiredRoleCode, Guid ScopeUnitId, bool CanActNow, DateTime Since,
+    string? Title = null, string? StageCode = null, DateOnly? DueDate = null, string? Detail = null);
 
 /// <summary>
 /// Demand reads and the workflow guidance/task engine. Read rules: a demand is visible to holders of
@@ -99,9 +120,218 @@ public sealed class WorkflowQueries(
     TechnicalAcceptanceGate acceptance,
     IAccessControl access,
     IAdministrationReader administration,
+    Modules.Maintenance.FaultyItemService faulty,
+    DetailQueries detail,
+    IIdentityData identity,
+    Inventory.Application.Modules.Inspections.VerificationQueries verification,
+    Inventory.Application.Modules.Ammunition.AmmunitionQueries ammunition,
+    PermanentIssueQueries permanentIssue,
+    DutyQueries duty,
     Modules.Receipts.WeaponRegistrationQueries weaponRegistrations,
     IClock clock)
 {
+    /// <summary>
+    /// W6: each open transfer is a task for the role whose step is next, and the Quartermaster is alerted when a temporary transfer is past its end date
+    /// or when the consignee's acknowledgement has not come within TRANSFER_ACK_DAYS (no alert while that setting is empty).
+    /// </summary>
+    private async Task AddTransferTasksAsync(List<WorkTask> tasks, DateOnly today, CancellationToken ct)
+    {
+        var raw = await administration.GetSettingValueAsync(Modules.Administration.SettingKeys.TransferAckDays, ct).ConfigureAwait(false);
+        int? ackDays = int.TryParse(raw?.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var d) && d > 0 ? d : null;
+        foreach (var t in await data.OpenTransfersAsync(ct).ConfigureAwait(false))
+        {
+            var (permission, unit, action) = t.StatusCode switch
+            {
+                TransferRequestStatuses.Raised => (PermissionCatalog.TransferApprove, t.UnitId, "APPROVE"),
+                TransferRequestStatuses.Approved => (PermissionCatalog.TransferPrepare, t.UnitId, "PREPARE"),
+                TransferRequestStatuses.Prepared => (PermissionCatalog.TransferVerify, t.UnitId, "VERIFY"),
+                TransferRequestStatuses.Verified => (PermissionCatalog.TransferPrepare, t.UnitId, "CARRIER"),
+                TransferRequestStatuses.InTransit => (PermissionCatalog.TransferReceive, t.ToUnitId, "RECEIVE"),
+                TransferRequestStatuses.Transferred => (PermissionCatalog.TransferAccount, t.UnitId, "ACCOUNT"),
+                _ => ((string?)null, t.UnitId, string.Empty),
+            };
+            if (permission is not null && await HasAsync(permission, unit, ct).ConfigureAwait(false))
+            {
+                var portal = action switch
+                {
+                    "APPROVE" => PortalCodes.BattalionCommand,
+                    "PREPARE" or "VERIFY" or "CARRIER" => PortalCodes.KoteOperations,
+                    "RECEIVE" => PortalCodes.Company,
+                    _ => PortalCodes.Quartermaster,
+                };
+                tasks.Add(new WorkTask("TRANSFER", "dmd_transfer_request", t.Id, t.TransferNumber, action, null, portal, null, unit, true, t.Since));
+            }
+
+            var overdue = t.IsTemporary && t.ExpectedReturnOn is { } on && on < today && t.StatusCode is TransferRequestStatuses.Transferred or TransferRequestStatuses.Closed;
+            var noAck = ackDays is { } days && t.StatusCode == TransferRequestStatuses.InTransit && t.CarrierSignedAt is { } signed
+                && DateOnly.FromDateTime(signed).AddDays(days) < today;
+            if ((overdue || noAck) && await HasAsync(PermissionCatalog.TransferAccount, t.UnitId, ct).ConfigureAwait(false))
+            {
+                tasks.Add(new WorkTask("TRANSFER", "dmd_transfer_request", t.Id, t.TransferNumber, overdue ? "OVERDUE" : "NO_ACK", null, PortalCodes.Quartermaster, null, t.UnitId, true, t.Since));
+            }
+        }
+    }
+
+    /// <summary>
+    /// W3: an open return request is a task only for the role whose step is next. A step is not shown to anyone until the step before it is done
+    /// (the status moves on only when the previous person has acted), so nobody sees work that is not yet theirs.
+    /// </summary>
+    private async Task AddReturnTasksAsync(List<WorkTask> tasks, CancellationToken ct)
+    {
+        foreach (var r in await data.OpenReturnsAsync(ct).ConfigureAwait(false))
+        {
+            var steps = r.StatusCode switch
+            {
+                ReturnRequestStatuses.Requested => new[] { (PermissionCatalog.ReturnReceive, "PRESENT", PortalCodes.KoteOperations) },
+                ReturnRequestStatuses.Presented => [(PermissionCatalog.ReturnReceive, "RECEIVE", PortalCodes.KoteOperations)],
+                ReturnRequestStatuses.Received when r.ConditionsPending => [(PermissionCatalog.ReturnReceive, "CONDITION", PortalCodes.KoteOperations)],
+                ReturnRequestStatuses.Received => [(PermissionCatalog.ReturnVerify, "VERIFY", PortalCodes.KoteOperations)],
+                ReturnRequestStatuses.Verified => [(PermissionCatalog.ReturnAcknowledge, "ACKNOWLEDGE", PortalCodes.KoteOperations)],
+                ReturnRequestStatuses.Acknowledged => [(PermissionCatalog.ReturnAccount, "ACCOUNT", PortalCodes.Quartermaster)],
+                _ => [],
+            };
+            foreach (var (permission, action, portal) in steps)
+            {
+                // The condition of a received item is recorded by the Kote NCO who received it or by the Armourer (maintenance permission).
+                var may = await HasAsync(permission, r.UnitId, ct).ConfigureAwait(false);
+                var asArmourer = !may && action == "CONDITION" && await HasAsync(PermissionCatalog.MaintenanceRecord, r.UnitId, ct).ConfigureAwait(false);
+                if (may || asArmourer)
+                {
+                    tasks.Add(new WorkTask("RETURN", "dmd_return_request", r.Id, r.ReturnNumber, action, null, asArmourer ? PortalCodes.Armourer : portal, null, r.UnitId, true, r.Since));
+                }
+            }
+        }
+    }
+
+    /// <summary>W3 to W4: a received item recorded as damaged waits for "Report damage to maintenance" (Armourer or the Kote NCO) until a defect exists for it.</summary>
+    private async Task AddUnreportedDamageTasksAsync(List<WorkTask> tasks, CancellationToken ct)
+    {
+        foreach (var d in await data.UnreportedDamageAsync(ct).ConfigureAwait(false))
+        {
+            // Same gate as reporting the damage itself (record maintenance, or receive returns).
+            var asArmourer = await HasAsync(PermissionCatalog.MaintenanceRecord, d.UnitId, ct).ConfigureAwait(false);
+            if (asArmourer || await HasAsync(PermissionCatalog.ReturnReceive, d.UnitId, ct).ConfigureAwait(false))
+            {
+                tasks.Add(new WorkTask("RETURN", "dmd_return_request", d.ReturnId, d.ReturnNumber, "REPORT_DAMAGE", null, asArmourer ? PortalCodes.Armourer : PortalCodes.KoteOperations, null, d.UnitId, true, d.Since, d.SerialNumber));
+            }
+        }
+    }
+
+    /// <summary>
+    /// W11 (inspection, verification and corrective action): the owner of an open observation has "take corrective action" as a task (overdue once the due date passes);
+    /// the reviewing authority has "accept closure or reopen" for each observation reported done; and the 2IC and the Quartermaster each have the monthly review of open
+    /// observations until they have recorded their own review decision for the month (assumption: each of the two records one, Annex E).
+    /// </summary>
+    private async Task AddObservationTasksAsync(List<WorkTask> tasks, IReadOnlyList<UserGrant> grants, CancellationToken ct)
+    {
+        if (grants.Count == 0)
+        {
+            return;
+        }
+
+        var user = await access.GetActiveUserIdAsync(ct).ConfigureAwait(false);
+        var me = await identity.FindUserAsync(user, ct).ConfigureAwait(false);
+        var month = clock.UtcNow.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
+        var today = DateOnly.FromDateTime(clock.UtcNow);
+        var seen = new HashSet<Guid>();
+        var monthlyUnits = new HashSet<(Guid Unit, string Role)>();
+        foreach (var unit in grants.Select(g => g.ScopeUnitId).Distinct())
+        {
+            IReadOnlyList<ReviewActionListItem> rows;
+            try
+            {
+                rows = await detail.ReviewActionsAsync(unit, null, null, null, ct).ConfigureAwait(false);
+            }
+            catch (AccessDeniedException)
+            {
+                continue;
+            }
+
+            foreach (var r in rows.Where(r => r.KindCode == "OBSERVATION" && seen.Add(r.Id)))
+            {
+                if (r.ObservationState == "OPEN" && me?.PersonId is { } person && person == r.OwnerPersonId)
+                {
+                    tasks.Add(new WorkTask("OBSERVATION", "rec_review_action", r.Id, r.ActionNumber, r.TargetDate < today ? "ACTION_OVERDUE" : "ACTION", null, null, null, r.UnitId, true, r.RecordedAt));
+                }
+
+                if (r.ObservationState == "AWAITING_REVIEW" && r.RecordedByUserId != user && me?.PersonId != r.OwnerPersonId
+                    && await HasAsync(PermissionCatalog.ReconciliationRecord, r.UnitId, ct).ConfigureAwait(false))
+                {
+                    tasks.Add(new WorkTask("OBSERVATION", "rec_review_action", r.Id, r.ActionNumber, "REVIEW", null, PortalCodes.InspectionAudit, null, r.UnitId, true, r.RecordedAt));
+                }
+            }
+
+            var open = rows.Count(r => r.KindCode == "OBSERVATION" && r.ObservationState != "CLOSED");
+            var done = rows.Any(r => r.KindCode != "OBSERVATION" && r.ReviewMonth == month && r.RecordedByUserId == user);
+            foreach (var g in grants.Where(g => g.ScopeUnitId == unit && g.RoleCode is "BN_2IC" or "QUARTERMASTER"))
+            {
+                if (open > 0 && !done && monthlyUnits.Add((unit, g.RoleCode)) && await HasAsync(PermissionCatalog.ReconciliationRecord, unit, ct).ConfigureAwait(false))
+                {
+                    tasks.Add(new WorkTask("OBSERVATION", "rec_review_action", unit, month, "MONTHLY_REVIEW", null, g.RoleCode == "QUARTERMASTER" ? PortalCodes.Quartermaster : PortalCodes.BattalionCommand, null, unit, true, clock.UtcNow));
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// W4: a faulty item is a task only for the role whose step is next (take in, assess, review, demand, decide, dispatch, accept, confirm), and the
+    /// Quartermaster is alerted to a repair case that has been open past REPAIR_AGEING_DAYS (no alert while that setting is empty).
+    /// </summary>
+    private async Task AddFaultyTasksAsync(List<WorkTask> tasks, IReadOnlyCollection<Guid> roots, CancellationToken ct)
+    {
+        if (roots.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var r in await faulty.ReportedAsync(roots, ct).ConfigureAwait(false))
+        {
+            if (!r.IsIssued && await HasAsync(PermissionCatalog.RepairTakeIn, r.UnitId, ct).ConfigureAwait(false))
+            {
+                tasks.Add(new WorkTask("FAULTY", "mnt_defect", r.SerializedItemId, r.SerialNumber, "TAKE_IN", null, PortalCodes.KoteOperations, null, r.UnitId, true, r.ReportedAt));
+            }
+        }
+
+        foreach (var f in await faulty.OpenAsync(roots, ct).ConfigureAwait(false))
+        {
+            var steps = f.StageCode switch
+            {
+                Modules.Maintenance.FaultyStages.UnderAssessment => new[] { (PermissionCatalog.MaintenanceCertify, "ASSESS", PortalCodes.Armourer) },
+                Modules.Maintenance.FaultyStages.Assessed => [(PermissionCatalog.RepairReview, "REVIEW", PortalCodes.KoteOperations)],
+                Modules.Maintenance.FaultyStages.Reviewed => [(PermissionCatalog.RepairDemand, "DEMAND", PortalCodes.Quartermaster)],
+                Modules.Maintenance.FaultyStages.DemandRaised => [(PermissionCatalog.RepairApprove, "DECIDE", PortalCodes.BattalionCommand)],
+                Modules.Maintenance.FaultyStages.DemandApproved => [(PermissionCatalog.RepairTakeIn, "DISPATCH", PortalCodes.KoteOperations)],
+                Modules.Maintenance.FaultyStages.AtWorkshop => [(PermissionCatalog.RepairTakeIn, "RECORD_RETURN", PortalCodes.KoteOperations)],
+                Modules.Maintenance.FaultyStages.Returned or Modules.Maintenance.FaultyStages.InUnitRepair => [(PermissionCatalog.MaintenanceCertify, "ACCEPT", PortalCodes.Armourer)],
+                Modules.Maintenance.FaultyStages.Accepted => new[]
+                {
+                    f.JcoConfirmed ? default : (PermissionCatalog.RepairReview, "CONFIRM", PortalCodes.KoteOperations),
+                    f.QmConfirmed ? default : (PermissionCatalog.RepairDemand, "CONFIRM", PortalCodes.Quartermaster),
+                }.Where(x => x.Item1 is not null).ToArray(),
+                _ => [],
+            };
+            foreach (var (permission, action, portal) in steps)
+            {
+                if (await HasAsync(permission, f.UnitId, ct).ConfigureAwait(false))
+                {
+                    tasks.Add(new WorkTask("FAULTY", "mnt_repair_flow", f.FlowId, f.SerialNumber, action, null, portal, null, f.UnitId, true, f.OpenedAt));
+                }
+            }
+
+            // The ageing alert: the Quartermaster tracks every open repair case that has outlived the limit.
+            if (f.Aged && await HasAsync(PermissionCatalog.RepairDemand, f.UnitId, ct).ConfigureAwait(false))
+            {
+                tasks.Add(new WorkTask("FAULTY", "mnt_repair_flow", f.FlowId, f.SerialNumber, f.Escalated ? "AGED_ESCALATED" : "AGED", null, PortalCodes.Quartermaster, null, f.UnitId, true, f.OpenedAt));
+            }
+
+            // Past the second limit the Second-in-Command is told as well (assumption: whoever holds the approval-decision right in the battalion command portal).
+            if (f.Escalated && await HasAsync(PermissionCatalog.ApprovalDecide, f.UnitId, ct).ConfigureAwait(false))
+            {
+                tasks.Add(new WorkTask("FAULTY", "mnt_repair_flow", f.FlowId, f.SerialNumber, "ESCALATED_2IC", null, PortalCodes.BattalionCommand, null, f.UnitId, true, f.OpenedAt));
+            }
+        }
+    }
+
     private static readonly string[] DemandReaders = [PermissionCatalog.DemandRaise, PermissionCatalog.ApprovalDecide, PermissionCatalog.StockView];
 
     public async Task<Page<DemandListItem>> DemandsAsync(Guid unitId, string? status, PageRequest page, CancellationToken cancellationToken)
@@ -308,6 +538,12 @@ public sealed class WorkflowQueries(
             }
         }
 
+        await AddTransferTasksAsync(tasks, today, cancellationToken).ConfigureAwait(false);
+        await AddReturnTasksAsync(tasks, cancellationToken).ConfigureAwait(false);
+        await AddUnreportedDamageTasksAsync(tasks, cancellationToken).ConfigureAwait(false);
+        await AddFaultyTasksAsync(tasks, [.. grants.Select(g => g.ScopeUnitId).Distinct()], cancellationToken).ConfigureAwait(false);
+        await AddObservationTasksAsync(tasks, grants, cancellationToken).ConfigureAwait(false);
+
         foreach (var (documentId, number, unitId) in await data.RecentDispatchReceiptsAsync(100, cancellationToken).ConfigureAwait(false))
         {
             if (await HasAsync(PermissionCatalog.MaintenanceRecord, unitId, cancellationToken).ConfigureAwait(false)
@@ -333,10 +569,54 @@ public sealed class WorkflowQueries(
             }
         }
 
+        foreach (var t in await verification.TasksAsync(cancellationToken).ConfigureAwait(false))
+        {
+            tasks.Add(new WorkTask(t.Kind, t.SubjectType, t.SubjectId, t.Reference, t.ActionCode, null, PortalCodes.InspectionAudit, null, t.UnitId, t.CanActNow, t.Since,
+                t.Title, t.StageCode, t.DueDate, t.Detail));
+        }
+
+        foreach (var t in await ammunition.TasksAsync(cancellationToken).ConfigureAwait(false))
+        {
+            tasks.Add(new WorkTask("AMMUNITION", t.SubjectType, t.SubjectId, t.Reference, t.ActionCode, null, PortalCodes.Ammunition, null, t.UnitId, t.CanActNow, t.Since, t.Title, t.StageCode, null, t.Detail));
+        }
+
+        // W1: the handover steps after the approval chain (reserve, voucher, serviceability, verify, acknowledge, witness, account) are not approval steps,
+        // so they are read from the permanent-issue desk of every unit the user holds a grant on.
+        var reserving = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var step in await permanentIssue.PendingForUserAsync([.. grants.Select(g => g.ScopeUnitId).Distinct()], cancellationToken).ConfigureAwait(false))
+        {
+            var item = step.Item;
+            if (step.ActionCode == IssueActions.Reserve)
+            {
+                reserving.Add(item.DemandNumber);
+            }
+
+            tasks.Add(new WorkTask("ISSUE", ApprovalSubjects.Demand, item.DemandId, item.DemandNumber, step.ActionCode, null, IssuePortal(step.ActionCode), null, item.UnitId, true,
+                item.SubmittedAt ?? item.CreatedAt, $"{item.PersonName} - {item.ItemName}", item.StageCode));
+        }
+
+        // W2: preparing, counter-checking and verifying the returns of a duty issue are desk steps, not approval steps.
+        foreach (var d in await duty.PendingForUserAsync(cancellationToken).ConfigureAwait(false))
+        {
+            tasks.Add(new WorkTask("DUTY", d.SubjectType, d.SubjectId, d.Reference, d.ActionCode, null,
+                PortalCodes.KoteOperations, null, d.UnitId, true, d.Since, d.Title));
+        }
+
+        // A reserving Kote JCO has the same demand as an approval step, but cannot decide it before a serial is reserved: show the step that can be done.
+        tasks.RemoveAll(t => t.Kind == "APPROVAL" && reserving.Contains(t.Reference));
+
         tasks.AddRange(await weaponRegistrations.WorkTasksAsync(cancellationToken).ConfigureAwait(false));
 
         return [.. tasks.OrderByDescending(t => t.CanActNow).ThenBy(t => t.Since)];
     }
+
+    private static string? IssuePortal(string action) => action switch
+    {
+        IssueActions.ConfirmServiceability => PortalCodes.Armourer,
+        IssueActions.Witness => PortalCodes.Company,
+        IssueActions.Account => PortalCodes.Quartermaster,
+        _ => PortalCodes.KoteOperations,
+    };
 
     private static WorkTask StepTask(PendingStep step) =>
         new("APPROVAL", step.SubjectType, step.SubjectId, step.SubjectReference, "DECIDE", step.StepActionCode, step.PortalCode, step.RequiredRoleCode,

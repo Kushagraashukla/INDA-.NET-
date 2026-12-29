@@ -140,6 +140,59 @@ public static class VerificationStatuses
     public static IReadOnlyList<string> All { get; } = [Open, Completed, Cancelled];
 }
 
+/// <summary>
+/// Mode tags stored inside <see cref="Verification.Remarks"/> so annual and blind-count verifications survive restarts
+/// and enforce blind counting without altering the approved database schema.
+/// </summary>
+public static class VerificationModes
+{
+    public const string BlindCountTag = "[BLIND_COUNT]";
+    public const string AnnualTag = "[ANNUAL]";
+
+    public static bool IsBlindCount(string? remarks) =>
+        remarks is not null && remarks.Contains(BlindCountTag, StringComparison.Ordinal);
+
+    public static bool IsAnnual(string? remarks) =>
+        remarks is not null && remarks.Contains(AnnualTag, StringComparison.Ordinal);
+
+    public static string? Apply(string? remarks, bool isAnnual, bool isBlindCount)
+    {
+        var text = Strip(remarks);
+        var tags = new List<string>(2);
+        if (isAnnual)
+        {
+            tags.Add(AnnualTag);
+        }
+
+        if (isBlindCount)
+        {
+            tags.Add(BlindCountTag);
+        }
+
+        if (tags.Count == 0)
+        {
+            return text;
+        }
+
+        var prefix = string.Join(' ', tags);
+        return string.IsNullOrWhiteSpace(text) ? prefix : $"{prefix} {text}";
+    }
+
+    public static string? Strip(string? remarks)
+    {
+        if (string.IsNullOrWhiteSpace(remarks))
+        {
+            return null;
+        }
+
+        var cleaned = remarks
+            .Replace(AnnualTag, string.Empty, StringComparison.Ordinal)
+            .Replace(BlindCountTag, string.Empty, StringComparison.Ordinal)
+            .Trim();
+        return cleaned.Length == 0 ? null : cleaned;
+    }
+}
+
 public static class DiscrepancyTypes
 {
     public const string MissingItem = "MISSING_ITEM";
@@ -477,6 +530,19 @@ public static class ReviewActionStatuses
     public const string Done = "DONE";
 
     public static IReadOnlyList<string> All { get; } = [Open, Done];
+}
+
+/// <summary>Derived workflow state of an inspection observation (Annex C) over the stored status and review timestamp.</summary>
+public static class ObservationStates
+{
+    public const string Open = "OPEN";
+    public const string AwaitingReview = "AWAITING_REVIEW";
+    public const string Closed = "CLOSED";
+
+    public static string Of(string statusCode, DateTime? reviewedAt) =>
+        statusCode == ReviewActionStatuses.Done
+            ? reviewedAt is not null ? Closed : AwaitingReview
+            : Open;
 }
 
 /// <summary>

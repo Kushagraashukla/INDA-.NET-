@@ -1,4 +1,4 @@
-<!-- Approvals, reconciliation ("items that need checking"), maintenance and defect reporting. -->
+﻿<!-- Approvals, reconciliation ("items that need checking"), maintenance and defect reporting. -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:l="clr-namespace:Inventory.Desktop.Localization"
@@ -124,6 +124,8 @@
                         Visibility="{Binding SubjectDemandId, Converter={StaticResource NullToVisible}}" />
                 <Button Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left" Content="{l:T Soldier.Open}" Command="{Binding OpenSubjectCommand}" Margin="0,4,0,8"
                         Visibility="{Binding SubjectPersonId, Converter={StaticResource NullToVisible}}" />
+                <Button Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left" Content="{l:T Inspection.Lookup.OpenInspection}" Command="{Binding OpenSubjectCommand}" Margin="0,4,0,8"
+                        Visibility="{Binding SubjectInspectionId, Converter={StaticResource NullToVisible}}" />
                 <StackPanel Visibility="{Binding HasSubjectLines, Converter={StaticResource BoolToVisible}}">
                   <DockPanel Margin="0,8,0,8">
                     <Button DockPanel.Dock="Right" Style="{StaticResource Button.Subtle}" Content="{l:T Approvals.OpenRecord}" Command="{Binding OpenSubjectCommand}" Visibility="{Binding SubjectDocumentId, Converter={StaticResource NullToVisible}}" />
@@ -188,7 +190,7 @@
                           EmptyTitle="{l:T Reconciliation.Empty.Title}" EmptyText="{l:T Reconciliation.Empty.Text}" EmptyGlyph="&#xE9D5;">
               <DataGrid ItemsSource="{Binding Discrepancies}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{l:T Reconciliation.Discrepancies}">
                 <DataGrid.Columns>
-                  <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Number}" Width="140" FontFamily="{DynamicResource Font.Mono}" />
+                  <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Number}" Width="145" />
                   <DataGridTextColumn Header="{l:T Column.Item}" Binding="{Binding Item}" Width="*" MinWidth="140" />
                   <DataGridTextColumn Header="{l:T Column.Difference}" Binding="{Binding DifferenceText}" Width="160" FontWeight="SemiBold" />
                   <DataGridTemplateColumn Header="{l:T Column.Status}" Width="120" CellTemplate="{StaticResource StatusCell2}" />
@@ -211,7 +213,8 @@
                   <c:Fact Label="{l:T Column.Status}"><c:StatusBadge Status="{Binding Selected.Status, FallbackValue=''}" /></c:Fact>
                 </WrapPanel>
                 <TextBlock Text="{l:T Reconciliation.WhatNext}" Style="{StaticResource Text.Overline}" Margin="0,8,0,8" />
-                <Button Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left" Command="{Binding AddNoteCommand}" Margin="0,0,0,12" AutomationProperties.Name="{l:T Reconciliation.AddNote}">
+                <Button Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left" Command="{Binding AddNoteCommand}" Margin="0,8,0,12"
+                        AutomationProperties.Name="{l:T Reconciliation.AddNote}">
                   <StackPanel Orientation="Horizontal">
                     <TextBlock Style="{StaticResource Icon}" Text="&#xE70F;" Margin="0,0,8,0" />
                     <TextBlock Text="{l:T Reconciliation.AddNote}" />
@@ -330,7 +333,14 @@
             <Border Style="{StaticResource Panel.Flush}">
               <DataGrid ItemsSource="{Binding Inspections}" AutomationProperties.Name="{l:T Maintenance.Tab.Inspections}">
                 <DataGrid.Columns>
-                  <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Number}" Width="170" FontFamily="{DynamicResource Font.Mono}" />
+                  <DataGridTemplateColumn Header="{l:T Column.Number}" Width="190">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <Button Style="{StaticResource Button.Link}" Content="{Binding Number}" FontFamily="{DynamicResource Font.Mono}" AutomationProperties.Name="{Binding Number}"
+                                Command="{Binding DataContext.OpenInspectionCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
                   <DataGridTextColumn Header="{l:T Column.When}" Binding="{Binding InspectedAt, Converter={StaticResource LocalTime}}" Width="170" />
                   <DataGridTextColumn Header="{l:T Facet.Location}" Binding="{Binding Store}" Width="*" />
                   <DataGridTemplateColumn Header="{l:T Column.Status}" Width="160" CellTemplate="{StaticResource StatusCell2}" />
@@ -656,7 +666,7 @@
   <!-- ============================== Monthly review action ============================== -->
   <DataTemplate DataType="{x:Type p:RecordReviewActionViewModel}">
     <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-      <StackPanel MaxWidth="980" HorizontalAlignment="Left" Margin="0,0,8,8">
+      <StackPanel MinWidth="620" MaxWidth="980" HorizontalAlignment="Left" Margin="0,0,8,8">
         <c:MessageBar Message="{Binding ActionMessage}" />
         <StackPanel Visibility="{Binding IsDone, Converter={StaticResource BoolToCollapsed}}">
           <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
@@ -693,11 +703,14 @@
   <!-- ============================== Inspection observation (Annex C) ============================== -->
   <DataTemplate DataType="{x:Type p:RecordObservationViewModel}">
     <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-      <StackPanel MaxWidth="980" HorizontalAlignment="Left" Margin="0,0,8,8">
+      <StackPanel MinWidth="620" MaxWidth="980" HorizontalAlignment="Left" Margin="0,0,8,8">
         <c:MessageBar Message="{Binding ActionMessage}" />
         <StackPanel Visibility="{Binding IsDone, Converter={StaticResource BoolToCollapsed}}">
           <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
             <StackPanel>
+              <c:FormField Label="{l:T Observation.Field.Inspection}" Margin="0,0,0,12">
+                <ComboBox ItemsSource="{Binding Inspections}" SelectedItem="{Binding Inspection}" DisplayMemberPath="Label" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Observation.Field.Inspection}" />
+              </c:FormField>
               <c:FormField Label="{l:T Observation.Field.Observation}" IsRequired="True" Error="{Binding ObservationError}">
                 <TextBox Style="{StaticResource TextBox.Multiline}" Text="{Binding Observation, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Observation.Field.Observation}" />
               </c:FormField>
@@ -724,10 +737,102 @@
           <Button Style="{StaticResource Button.Primary.Large}" HorizontalAlignment="Left" Command="{Binding SubmitCommand}" Content="{l:T Observation.Submit}" />
         </StackPanel>
         <StackPanel Orientation="Horizontal" Visibility="{Binding IsDone, Converter={StaticResource BoolToVisible}}">
-          <Button Style="{StaticResource Button.Primary}" Command="{Binding RecordAnotherCommand}" Content="{l:T Observation.Another}" />
+          <Button Style="{StaticResource Button.Primary}" Command="{Binding RecordAnotherCommand}" Content="{l:T Observation.Another}" Margin="0,0,12,0" />
+          <Button Style="{StaticResource Button.Secondary}" Command="{Binding ViewAllCommand}" Content="{l:T Nav.Observations}" />
         </StackPanel>
       </StackPanel>
     </ScrollViewer>
+  </DataTemplate>
+
+  <!-- ============================== Observations & corrective action (Annex C / Annex E) ============================== -->
+  <DataTemplate DataType="{x:Type p:ObservationsViewModel}">
+    <DockPanel>
+      <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="0,0,0,12">
+        <ComboBox DockPanel.Dock="Left" Width="220" ItemsSource="{Binding States}" SelectedValue="{Binding StateFilter}" DisplayMemberPath="Label" SelectedValuePath="Code"
+                  AutomationProperties.Name="{l:T Filter.Status}" />
+        <CheckBox DockPanel.Dock="Left" IsChecked="{Binding ShowReviewDecisions}" Content="{l:T Observations.ShowReviews}" VerticalAlignment="Center" Margin="14,0,0,0" />
+        <Button DockPanel.Dock="Right" Style="{StaticResource Button.Primary}" Command="{Binding NewObservationCommand}" Content="{l:T Nav.RecordObservation}" Margin="8,0,0,0"
+                Visibility="{Binding CanRecord, Converter={StaticResource BoolToVisible}}" />
+        <Button DockPanel.Dock="Right" Style="{StaticResource Button.Secondary}" Command="{Binding NewReviewDecisionCommand}" Content="{l:T Nav.RecordReviewAction}" Margin="8,0,0,0"
+                Visibility="{Binding CanRecord, Converter={StaticResource BoolToVisible}}" />
+        <Button DockPanel.Dock="Right" Style="{StaticResource Button.Secondary}" Command="{Binding OpenReportsCommand}" Content="{l:T Nav.Reports}" />
+      </DockPanel>
+      <c:MessageBar DockPanel.Dock="Top" Message="{Binding ActionMessage}" />
+      <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding HasBulk, Converter={StaticResource BoolToVisible}}">
+        <Button Style="{StaticResource Button.Primary}" Content="{l:T Observations.Bulk.Complete}" Command="{Binding BulkCompleteCommand}" Margin="0,0,8,0" Visibility="{Binding ShowBulkComplete, Converter={StaticResource BoolToVisible}}" />
+        <Button Style="{StaticResource Button.Primary}" Content="{l:T Observations.Bulk.Accept}" Command="{Binding BulkAcceptCommand}" Margin="0,0,8,0" Visibility="{Binding ShowBulkAccept, Converter={StaticResource BoolToVisible}}" />
+        <Button Style="{StaticResource Button.DangerOutline}" Content="{l:T Observations.Bulk.Reopen}" Command="{Binding BulkReopenCommand}" Margin="0,0,8,0" Visibility="{Binding ShowBulkReopen, Converter={StaticResource BoolToVisible}}" />
+      </WrapPanel>
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="*" MinHeight="220" />
+          <RowDefinition Height="12" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Border Style="{StaticResource Panel.Flush}">
+          <c:StatePanel State="{Binding State}" Error="{Binding LoadError}" RetryCommand="{Binding RefreshCommand}"
+                        EmptyTitle="{l:T Observations.Empty.Title}" EmptyText="{l:T Observations.Empty.Text}" EmptyGlyph="&#xE9D5;">
+            <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{l:T Nav.Observations}">
+              <DataGrid.Columns>
+                <DataGridTemplateColumn Header="{l:T ReturnDesk.Col.Tick}" Width="70">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate DataType="{x:Type p:ObservationRow}">
+                      <CheckBox IsChecked="{Binding Marked, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" AutomationProperties.Name="{l:T ReturnDesk.Col.Tick}" />
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Item.ActionNumber}" Width="140" FontFamily="{DynamicResource Font.Mono}" />
+                <DataGridTemplateColumn Header="{l:T Observation.Field.Inspection}" Width="170">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                      <Grid>
+                        <Button Style="{StaticResource Button.Link}" Content="{Binding InspectionDisplay}" FontFamily="{DynamicResource Font.Mono}" AutomationProperties.Name="{Binding InspectionDisplay}"
+                                Command="{Binding DataContext.OpenInspectionCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"
+                                Visibility="{Binding HasInspection, Converter={StaticResource BoolToVisible}}" />
+                        <TextBlock Text="—" Style="{StaticResource Text.Secondary}" VerticalAlignment="Center"
+                                   Visibility="{Binding HasInspection, Converter={StaticResource BoolToCollapsed}}" />
+                      </Grid>
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="{l:T Observation.Field.Observation}" Binding="{Binding DisplayText}" Width="2*" />
+                <DataGridTextColumn Header="{l:T Observation.Field.Owner}" Binding="{Binding Item.OwnerName}" Width="*" />
+                <DataGridTextColumn Header="{l:T Observation.Field.Due}" Binding="{Binding Item.TargetDate, Converter={StaticResource LocalTime}}" Width="110" />
+                <DataGridTextColumn Header="{l:T Observations.Column.Evidence}" Binding="{Binding Item.EvidenceCount}" Width="80" />
+                <DataGridTemplateColumn Header="{l:T Column.Status}" Width="150" CellTemplate="{StaticResource StatusCell2}" />
+              </DataGrid.Columns>
+            </DataGrid>
+          </c:StatePanel>
+        </Border>
+        <Border Grid.Row="2" Style="{StaticResource Panel}" Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisible}}">
+          <StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+              <Button Style="{StaticResource Button.Primary}" Command="{Binding CompleteCommand}" Content="{l:T Observations.Complete}" Margin="0,0,8,0"
+                      Visibility="{Binding CanComplete, Converter={StaticResource BoolToVisible}}" />
+              <Button Style="{StaticResource Button.Secondary}" Command="{Binding UploadEvidenceCommand}" Content="{l:T Observations.UploadEvidence}" Margin="0,0,8,0"
+                      Visibility="{Binding CanUploadEvidence, Converter={StaticResource BoolToVisible}}" />
+              <Button Style="{StaticResource Button.Primary}" Command="{Binding AcceptClosureCommand}" Content="{l:T Observations.Accept}" Margin="0,0,8,0"
+                      Visibility="{Binding CanAcceptOrReopen, Converter={StaticResource BoolToVisible}}" />
+              <Button Style="{StaticResource Button.DangerOutline}" Command="{Binding ReopenCommand}" Content="{l:T Observations.Reopen}"
+                      Visibility="{Binding CanAcceptOrReopen, Converter={StaticResource BoolToVisible}}" />
+            </StackPanel>
+            <DockPanel LastChildFill="True">
+              <Button DockPanel.Dock="Right" Style="{StaticResource Button.Secondary}" VerticalAlignment="Top" Margin="12,0,0,0"
+                      Command="{Binding DownloadEvidenceCommand}" Content="{l:T Observations.DownloadEvidence}" />
+              <ListBox ItemsSource="{Binding Evidence}" SelectedItem="{Binding SelectedEvidence}" MaxHeight="90" AutomationProperties.Name="{l:T Observations.Column.Evidence}">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <TextBlock>
+                      <Run Text="{Binding FileName, Mode=OneWay}" FontWeight="SemiBold" /> · <Run Text="{Binding ByteLength, Mode=OneWay}" /> bytes · <Run Text="{Binding UploadedAt, Mode=OneWay, Converter={StaticResource LocalTime}}" />
+                    </TextBlock>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </DockPanel>
+          </StackPanel>
+        </Border>
+      </Grid>
+    </DockPanel>
   </DataTemplate>
 
   <!-- ============================== SOP starter lists ============================== -->
@@ -825,22 +930,29 @@
               <ColumnDefinition Width="*" />
               <ColumnDefinition Width="*" />
               <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <c:FormField Label="{l:T Firing.Pick.Inspection}" Margin="0,0,12,0">
               <ComboBox ItemsSource="{Binding Inspections}" SelectedItem="{Binding Inspection}" DisplayMemberPath="Label" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Firing.Pick.Inspection}" />
             </c:FormField>
-            <c:FormField Grid.Column="1" Label="{l:T Firing.Pick.Issue}" Margin="0,0,12,0">
+            <c:FormField Grid.Column="1" Label="{l:T Firing.Pick.Cleaning}" Margin="0,0,12,0">
+              <ComboBox ItemsSource="{Binding Cleanings}" SelectedItem="{Binding Cleaning}" DisplayMemberPath="Label" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Firing.Pick.Cleaning}" />
+            </c:FormField>
+            <c:FormField Grid.Column="2" Label="{l:T Firing.Pick.Issue}" Margin="0,0,12,0">
               <ComboBox ItemsSource="{Binding IssueDocuments}" SelectedItem="{Binding IssueDocument}" DisplayMemberPath="Label" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Firing.Pick.Issue}" />
             </c:FormField>
-            <c:FormField Grid.Column="2" Label="{l:T Firing.Pick.Return}" Margin="0">
+            <c:FormField Grid.Column="3" Label="{l:T Firing.Pick.Return}" Margin="0">
               <ComboBox ItemsSource="{Binding ReturnDocuments}" SelectedItem="{Binding ReturnDocument}" DisplayMemberPath="Label" Tag="{l:T Form.Choose}" AutomationProperties.Name="{l:T Firing.Pick.Return}" />
             </c:FormField>
           </Grid>
-          <StackPanel Orientation="Horizontal">
-            <Button Style="{StaticResource Button.Secondary}" Command="{Binding LinkPreInspectionCommand}" Content="{l:T Firing.Action.Pre}" Margin="0,0,8,0" />
-            <Button Style="{StaticResource Button.Secondary}" Command="{Binding LinkIssueCommand}" Content="{l:T Firing.Action.Issue}" Margin="0,0,8,0" />
-            <Button Style="{StaticResource Button.Primary}" Command="{Binding CloseCommand}" Content="{l:T Firing.Action.Close}" />
-          </StackPanel>
+          <WrapPanel>
+            <Button Style="{StaticResource Button.Secondary}" Command="{Binding LinkPreInspectionCommand}" Content="{l:T Firing.Action.Pre}" Margin="0,0,8,6" />
+            <Button Style="{StaticResource Button.Secondary}" Command="{Binding LinkPreCleaningCommand}" Content="{l:T Firing.Action.PreClean}" Margin="0,0,8,6" />
+            <Button Style="{StaticResource Button.Secondary}" Command="{Binding LinkIssueCommand}" Content="{l:T Firing.Action.Issue}" Margin="0,0,8,6" />
+            <Button Style="{StaticResource Button.Secondary}" Command="{Binding LinkPostCleaningCommand}" Content="{l:T Firing.Action.PostClean}" Margin="0,0,8,6" />
+            <Button Style="{StaticResource Button.Primary}" Command="{Binding CloseCommand}" Content="{l:T Firing.Action.Close}" Margin="0,0,8,6" />
+            <Button Style="{StaticResource Button.Secondary}" Command="{Binding PrintRecordCommand}" Content="{l:T Firing.Action.Print}" Margin="0,0,0,6" />
+          </WrapPanel>
         </StackPanel>
       </Border>
       <c:StatePanel State="{Binding State}" Error="{Binding LoadError}" RetryCommand="{Binding RefreshCommand}">
@@ -853,6 +965,7 @@
               <DataGridTextColumn Header="{l:T Firing.Column.Issued}" Binding="{Binding Issued}" Width="80" />
               <DataGridTextColumn Header="{l:T Firing.Column.Expended}" Binding="{Binding Expended}" Width="80" />
               <DataGridTextColumn Header="{l:T Firing.Column.Returned}" Binding="{Binding Returned}" Width="80" />
+              <DataGridTextColumn Header="{l:T Firing.Column.Next}" Binding="{Binding NextStep}" Width="2*" />
               <DataGridTemplateColumn Header="{l:T Column.Status}" Width="160" CellTemplate="{StaticResource StatusCell2}" />
             </DataGrid.Columns>
           </DataGrid>

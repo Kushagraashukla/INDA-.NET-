@@ -3,6 +3,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <ResourceDictionary.MergedDictionaries>
     <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Views/Pages/WorkspacePages.xaml" />
+    <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Views/Pages/InspectionPages.xaml" />
     <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Views/Pages/WorkflowPages.xaml" />
     <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Views/Pages/RegisterPages.xaml" />
     <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Views/Pages/OversightPages.xaml" />
@@ -13,6 +14,12 @@
     <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Views/Pages/WeaponPages.xaml" />
     <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Views/Pages/PermanentIssuePages.xaml" />
     <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Views/Pages/DutyPages.xaml" />
+    <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Views/Pages/ReturnPages.xaml" />
+    <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Views/Pages/TransferPages.xaml" />
+    <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Views/Pages/FaultyPages.xaml" />
     <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Views/Pages/ReceiptPages.xaml" />
+    <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Views/Pages/VerificationPages.xaml" />
+    <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Views/Pages/CoordinatorPages.xaml" />
+    <ResourceDictionary Source="pack://application:,,,/Inventory.Desktop;component/Views/Pages/AmmunitionPages.xaml" />
   </ResourceDictionary.MergedDictionaries>
 </ResourceDictionary>

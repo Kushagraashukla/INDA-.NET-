@@ -63,7 +63,38 @@ public sealed class TrainingService(
             },
             cancellationToken);
 
-    /// <summary>Links the posted duty-out document that issued the rounds; needs the pre-training inspection first.</summary>
+    /// <summary>Records the cleaning of the arms made before issue (a pre-firing cleaning inspection); the rounds cannot be issued without it.</summary>
+    public Task RecordPreCleaningAsync(Guid firingId, Guid inspectionId, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteInTransactionAsync(
+            async ct =>
+            {
+                var firing = await FindAsync(firingId, ct).ConfigureAwait(false);
+                await access.DemandAsync(PermissionCatalog.TrainingRecord, firing.UnitId, ct).ConfigureAwait(false);
+                Guard.Rule(firing.PreInspectionId is not null, "trn.pre_inspection.required", "Inspect the arms before they are cleaned for the firing.");
+                Guard.Rule(firing.StatusCode == FiringStatuses.PreInspected && firing.PreCleaningId is null, "trn.state", "The cleaning before issue is recorded once, after the inspection and before the rounds are issued.");
+                await RequireInspectionAsync(firing, inspectionId, ct, FiringCleaningTypes.PreFiring).ConfigureAwait(false);
+                firing.PreCleaningId = inspectionId;
+                await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
+                return true;
+            },
+            cancellationToken);
+
+    /// <summary>Records the cleaning of the arms after the firing (a post-firing cleaning inspection); the firing cannot be closed without it.</summary>
+    public Task RecordPostCleaningAsync(Guid firingId, Guid inspectionId, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteInTransactionAsync(
+            async ct =>
+            {
+                var firing = await FindAsync(firingId, ct).ConfigureAwait(false);
+                await access.DemandAsync(PermissionCatalog.TrainingRecord, firing.UnitId, ct).ConfigureAwait(false);
+                Guard.Rule(firing.StatusCode == FiringStatuses.Issued && firing.PostCleaningId is null, "trn.state", "The cleaning after firing is recorded once, after the rounds are issued and before the firing is closed.");
+                await RequireInspectionAsync(firing, inspectionId, ct, FiringCleaningTypes.PostFiring).ConfigureAwait(false);
+                firing.PostCleaningId = inspectionId;
+                await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
+                return true;
+            },
+            cancellationToken);
+
+    /// <summary>Links the posted duty-out document that issued the rounds; needs the pre-training inspection and the cleaning first.</summary>
     public Task LinkIssueAsync(Guid firingId, Guid issueDocumentId, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteInTransactionAsync(
             async ct =>
@@ -72,6 +103,7 @@ public sealed class TrainingService(
                 await access.DemandAsync(PermissionCatalog.TrainingRecord, firing.UnitId, ct).ConfigureAwait(false);
                 Guard.Rule(firing.PreInspectionId is not null, "trn.pre_inspection.required", "Inspect the arms before the rounds are issued.");
                 Guard.Rule(firing.StatusCode == FiringStatuses.PreInspected, "trn.state", "The issue is already linked.");
+                Guard.Rule(firing.PreCleaningId is not null, "trn.pre_cleaning.required", "Clean the arms and record the cleaning before the rounds are issued.");
                 var document = await RequireDocumentAsync(firing, issueDocumentId, DocumentKinds.DutyOut, ct).ConfigureAwait(false);
                 firing.IssuedQuantity = await RoundsAsync(document.Id, line => line.Quantity, ct).ConfigureAwait(false);
                 firing.IssueDocumentId = document.Id;
@@ -89,6 +121,7 @@ public sealed class TrainingService(
                 var firing = await FindAsync(firingId, ct).ConfigureAwait(false);
                 await access.DemandAsync(PermissionCatalog.TrainingRecord, firing.UnitId, ct).ConfigureAwait(false);
                 Guard.Rule(firing.StatusCode == FiringStatuses.Issued, "trn.state", "Issue the rounds before closing the firing.");
+                Guard.Rule(firing.PostCleaningId is not null, "trn.post_cleaning.required", "Clean the arms and record the cleaning before the firing is closed.");
                 await RequireInspectionAsync(firing, postInspectionId, ct).ConfigureAwait(false);
                 Guard.Rule(postInspectionId != firing.PreInspectionId, "trn.post_inspection.required", "The inspection after training must be a new inspection, not the one made before.");
                 var document = await RequireDocumentAsync(firing, returnDocumentId, DocumentKinds.DutyIn, ct).ConfigureAwait(false);
@@ -147,11 +180,16 @@ public sealed class TrainingService(
     private async Task<TrainingFiring> FindAsync(Guid id, CancellationToken cancellationToken) =>
         Guard.Found(await data.FindFiringAsync(id, cancellationToken).ConfigureAwait(false), "Training firing", id);
 
-    private async Task RequireInspectionAsync(TrainingFiring firing, Guid inspectionId, CancellationToken cancellationToken)
+    private async Task RequireInspectionAsync(TrainingFiring firing, Guid inspectionId, CancellationToken cancellationToken, string? requiredTypeCode = null)
     {
         var inspection = Guard.Found(await data.FindInspectionAsync(inspectionId, cancellationToken).ConfigureAwait(false), "Inspection", inspectionId);
         Guard.Rule(inspection.UnitId == firing.UnitId, "trn.inspection.unit", "The inspection belongs to another unit.");
         Guard.Rule(inspection.StatusCode is InspectionStatuses.Submitted or InspectionStatuses.Approved, "trn.inspection.status", "The inspection must be submitted before it counts.");
+        if (requiredTypeCode is not null)
+        {
+            var type = await data.FindInspectionTypeAsync(inspection.InspectionTypeId, cancellationToken).ConfigureAwait(false);
+            Guard.Rule(type?.TypeCode == requiredTypeCode, "trn.cleaning.type", "Use an inspection of the cleaning type for this step.");
+        }
     }
 
     private async Task<TransactionDocument> RequireDocumentAsync(TrainingFiring firing, Guid documentId, string kind, CancellationToken cancellationToken)

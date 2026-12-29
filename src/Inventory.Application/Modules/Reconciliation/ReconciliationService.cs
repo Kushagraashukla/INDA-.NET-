@@ -74,6 +74,11 @@ public sealed class ReconciliationService(
 {
     public Task<Guid> StartVerificationAsync(
         Guid unitId, Guid? storeId, DateTime startedAt, string? sourceReference, string? remarks, CancellationToken cancellationToken) =>
+        StartVerificationAsync(unitId, storeId, startedAt, sourceReference, remarks, isAnnual: false, isBlindCount: false, cancellationToken);
+
+    /// <summary>Starts a verification with optional annual verification and blind-count modes (book figures stay hidden until completion).</summary>
+    public Task<Guid> StartVerificationAsync(
+        Guid unitId, Guid? storeId, DateTime startedAt, string? sourceReference, string? remarks, bool isAnnual, bool isBlindCount, CancellationToken cancellationToken) =>
         unitOfWork.ExecuteInTransactionAsync(
             async ct =>
             {
@@ -89,7 +94,7 @@ public sealed class ReconciliationService(
                     StartedAt = startedAt.ToUniversalTime(),
                     RecordedByUserId = user,
                     SourceReference = Guard.Optional(sourceReference),
-                    Remarks = Guard.Optional(remarks),
+                    Remarks = VerificationModes.Apply(Guard.Optional(remarks), isAnnual, isBlindCount),
                 };
                 data.Add(verification);
                 await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
@@ -153,7 +158,12 @@ public sealed class ReconciliationService(
                 var now = clock.UtcNow;
                 var year = (await administration.ToLocalDateAsync(now, ct).ConfigureAwait(false)).Year;
                 var raised = new List<Guid>();
-                foreach (var line in (await data.GetCountLinesAsync(verificationId, ct).ConfigureAwait(false)).Where(l => l.Difference != 0))
+                var lines = await data.GetCountLinesAsync(verificationId, ct).ConfigureAwait(false);
+                if (VerificationModes.IsAnnual(verification.Remarks))
+                {
+                    Guard.Rule(lines.Count > 0, "rec.verification.empty", "Record at least one count before completing an annual verification.");
+                }
+                foreach (var line in lines.Where(l => l.Difference != 0))
                 {
                     var discrepancy = new Discrepancy
                     {
@@ -174,7 +184,6 @@ public sealed class ReconciliationService(
                     };
                     data.Add(discrepancy);
                     raised.Add(discrepancy.Id);
-                    await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
                 }
 
                 verification.StatusCode = VerificationStatuses.Completed;

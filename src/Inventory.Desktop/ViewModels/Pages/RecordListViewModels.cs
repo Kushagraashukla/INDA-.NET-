@@ -168,7 +168,7 @@ public sealed partial class HandoversViewModel(PageContext context) : PageViewMo
     }
 }
 
-public sealed record FiringRow(Guid Id, string Number, DateTime TrainingDate, string Purpose, string Order, string Status, int? Issued, int? Expended, int? Returned);
+public sealed record FiringRow(Guid Id, string Number, DateTime TrainingDate, string Purpose, string Order, string Status, int? Issued, int? Expended, int? Returned, bool PreCleaned, bool PostCleaned, string NextStep);
 
 public sealed record ChoiceRow(Guid Id, string Label);
 
@@ -185,6 +185,8 @@ public sealed partial class FiringsViewModel(PageContext context) : PageViewMode
 
     public ObservableCollection<ChoiceRow> Inspections { get; } = [];
 
+    public ObservableCollection<ChoiceRow> Cleanings { get; } = [];
+
     public ObservableCollection<ChoiceRow> IssueDocuments { get; } = [];
 
     public ObservableCollection<ChoiceRow> ReturnDocuments { get; } = [];
@@ -196,6 +198,9 @@ public sealed partial class FiringsViewModel(PageContext context) : PageViewMode
     public partial ChoiceRow? Inspection { get; set; }
 
     [ObservableProperty]
+    public partial ChoiceRow? Cleaning { get; set; }
+
+    [ObservableProperty]
     public partial ChoiceRow? IssueDocument { get; set; }
 
     [ObservableProperty]
@@ -204,18 +209,38 @@ public sealed partial class FiringsViewModel(PageContext context) : PageViewMode
     protected override async Task<bool> LoadAsync(CancellationToken ct)
     {
         var firings = await Api.FiringsAsync(new ListQuery(Take: 200, Sort: "trainingDate", Desc: true, UnitId: UnitId), ct);
+        var keep = Selected?.Id;
         Firings.Clear();
         foreach (var f in firings.Items)
         {
-            Firings.Add(new FiringRow(f.Id, f.FiringNumber, f.TrainingDate, f.Purpose, f.AuthorityReference, f.StatusCode, f.IssuedQuantity, f.ExpendedQuantity, f.ReturnedQuantity));
+            Firings.Add(new FiringRow(f.Id, f.FiringNumber, f.TrainingDate, f.Purpose, f.AuthorityReference, f.StatusCode, f.IssuedQuantity, f.ExpendedQuantity, f.ReturnedQuantity,
+                f.PreCleaningId is not null, f.PostCleaningId is not null, L[NextStepKey(f)]));
         }
 
-        Fill(Inspections, (await Api.InspectionsAsync(new ListQuery(Take: 100, Sort: "inspectedAt", Desc: true, UnitId: UnitId), ct)).Items
-            .Where(i => i.StatusCode is "SUBMITTED" or "APPROVED").Select(i => new ChoiceRow(i.Id, $"{i.InspectionNumber} — {i.InspectedAt:yyyy-MM-dd}")));
+        Selected = keep is { } id ? Firings.FirstOrDefault(r => r.Id == id) : null;
+
+        var cleaningTypes = (await Api.InspectionTypesAsync(ct)).Where(t => t.TypeCode is PreCleaningType or PostCleaningType).Select(t => t.Id).ToHashSet();
+        var submitted = (await Api.InspectionsAsync(new ListQuery(Take: 100, Sort: "inspectedAt", Desc: true, UnitId: UnitId), ct)).Items
+            .Where(i => i.StatusCode is "SUBMITTED" or "APPROVED").ToList();
+        Fill(Inspections, submitted.Where(i => !cleaningTypes.Contains(i.InspectionTypeId)).Select(i => new ChoiceRow(i.Id, $"{i.InspectionNumber} — {i.InspectedAt:yyyy-MM-dd}")));
+        Fill(Cleanings, submitted.Where(i => cleaningTypes.Contains(i.InspectionTypeId)).Select(i => new ChoiceRow(i.Id, $"{i.InspectionNumber} — {i.InspectedAt:yyyy-MM-dd}")));
         Fill(IssueDocuments, await PostedAsync("DUTY_OUT", ct));
         Fill(ReturnDocuments, await PostedAsync("DUTY_IN", ct));
         return true;
     }
+
+    private const string PreCleaningType = "PRE_FIRING_CLEANING";
+    private const string PostCleaningType = "POST_FIRING_CLEANING";
+
+    private static string NextStepKey(FiringListItem f) => f.StatusCode switch
+    {
+        "PLANNED" => "Firing.Next.Pre",
+        "PRE_INSPECTED" when f.PreCleaningId is null => "Firing.Next.PreClean",
+        "PRE_INSPECTED" => "Firing.Next.Issue",
+        "ISSUED" when f.PostCleaningId is null => "Firing.Next.PostClean",
+        "ISSUED" => "Firing.Next.Close",
+        _ => "Firing.Next.Done",
+    };
 
     private async Task<IEnumerable<ChoiceRow>> PostedAsync(string kind, CancellationToken ct) =>
         (await Api.DocumentsAsync(new ListQuery(Take: 100, Sort: "effectiveAt", Desc: true, UnitId: UnitId, Kind: kind, Status: "POSTED"), ct)).Items
@@ -245,6 +270,56 @@ public sealed partial class FiringsViewModel(PageContext context) : PageViewMode
         {
             Announce(UserMessage.Success(L.Format("Firing.Pre.Done", f.Number)));
             await LoadSafelyAsync(ct);
+        }
+    }
+
+    [RelayCommand]
+    private async Task LinkPreCleaningAsync(CancellationToken ct)
+    {
+        if (Selected is not { Status: "PRE_INSPECTED", PreCleaned: false } f || Cleaning is not { } cleaning)
+        {
+            return;
+        }
+
+        if (await RunActionAsync(() => Api.LinkFiringPreCleaningAsync(f.Id, cleaning.Id, ct)))
+        {
+            Announce(UserMessage.Success(L.Format("Firing.PreClean.Done", f.Number)));
+            await LoadSafelyAsync(ct);
+        }
+    }
+
+    [RelayCommand]
+    private async Task LinkPostCleaningAsync(CancellationToken ct)
+    {
+        if (Selected is not { Status: "ISSUED", PostCleaned: false } f || Cleaning is not { } cleaning)
+        {
+            return;
+        }
+
+        if (await RunActionAsync(() => Api.LinkFiringPostCleaningAsync(f.Id, cleaning.Id, ct)))
+        {
+            Announce(UserMessage.Success(L.Format("Firing.PostClean.Done", f.Number)));
+            await LoadSafelyAsync(ct);
+        }
+    }
+
+    [RelayCommand]
+    private async Task PrintRecordAsync(CancellationToken ct)
+    {
+        if (Selected is not { } f)
+        {
+            return;
+        }
+
+        DownloadedFile? file = null;
+        if (await RunActionAsync(async () => file = await Api.FiringRecordAsync(f.Id, ct)) && file is not null)
+        {
+            var path = await Dialogs.SaveFileAsync($"FiringRecord_{f.Number.Replace('/', '-')}.html", file.Content);
+            if (path is not null)
+            {
+                Announce(UserMessage.Success(L.Format("Firing.Record.Saved", f.Number), path));
+                Dialogs.OpenFile(path);
+            }
         }
     }
 

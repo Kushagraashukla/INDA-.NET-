@@ -42,7 +42,7 @@ internal sealed class ReturnRequestConfiguration : IEntityTypeConfiguration<Retu
 
         builder.HasCodeCheck("status_code", ReturnRequestStatuses.All);
         builder.HasCheck("return_number_not_blank", "length(trim(return_number)) > 0");
-        builder.HasCheck("cancelled_has_reason", "status_code <> 'CANCELLED' OR cancel_reason IS NOT NULL");
+        builder.HasCheck("cancelled_has_reason", "status_code NOT IN ('CANCELLED','UNRETURNED') OR cancel_reason IS NOT NULL");
 
         // A user and the time of the step are recorded together.
         builder.HasCheck("received_pair", "(received_by_user_id IS NULL) = (received_at IS NULL)");

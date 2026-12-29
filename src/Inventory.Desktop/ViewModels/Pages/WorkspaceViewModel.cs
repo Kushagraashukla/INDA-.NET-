@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -63,12 +63,21 @@ public sealed record WorkRow(WorkTask Task)
         "WEAPON_REGISTRATION" => L.Format($"Task.WeaponRegistration.{Task.ActionCode}", Task.Reference),
         "ACCEPTANCE" => L.Format("Task.Acceptance", Task.Reference),
         "SOP_REVIEW" => L.Format("Task.SopReview", Task.Reference),
+        "TRANSFER" => L.Format($"Task.Transfer.{Task.ActionCode}", Task.Reference),
+        "RETURN" => L.Format($"Task.Return.{Task.ActionCode}", Task.Reference, Task.Title ?? string.Empty),
+        "DUTY" => L.Format($"Task.Duty.{Task.ActionCode}", Task.Reference, Task.Title ?? string.Empty),
+        "ISSUE" => L.Format($"Task.Issue.{Task.ActionCode}", Task.Reference, Task.Title ?? string.Empty),
+        "RECEIPT" => L.Format($"Task.Receipt.{Task.ActionCode}", Task.Reference, Task.Title ?? string.Empty),
+        "FAULTY" => L.Format($"Task.Faulty.{Task.ActionCode}", Task.Reference),
+        "OBSERVATION" => L.Format($"Task.Observation.{Task.ActionCode}", Task.Reference),
+        "AMMUNITION" => L.Format("Task.Ammunition", L[$"Amm.Next.{Task.ActionCode}"], Task.Reference, Task.Title ?? string.Empty),
+        var k when InspectionTaskRow.IsInspection(Task) => L.Format("Task.Inspection", L[$"Ins.Next.{Task.ActionCode}"], Task.Reference, Task.Title ?? L[$"Ins.Kind.{k}"]),
         _ => Task.Reference,
     };
 
     public string Where => Task.PortalCode is { } p ? L["Portal." + p] : string.Empty;
 
-    public string Status => Task.CanActNow ? L["Task.Status.Now"] : L["Task.Status.Other"];
+    public string Status => Task.CanActNow ? L["Task.Status.Now"] : L[InspectionTaskRow.IsInspection(Task) ? "Ins.Status.Following" : "Task.Status.Other"];
 }
 
 /// <summary>
@@ -164,15 +173,32 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     private Task OpenWorkAsync(WorkRow? row) => row?.Task switch
     {
         null => Task.CompletedTask,
+        { Kind: "ISSUE" } => NavigateAsync(PageKey.IssueDesk),
+        { Kind: "RECEIPT" } t => NavigateAsync(PageKey.Receipt, t.SubjectId),
+        { Kind: "DUTY", ActionCode: "PREPARE_ISSUE" } => NavigateAsync(PageKey.DutyDesk),
+        { Kind: "DUTY", ActionCode: "CLOSE_DAY" } => NavigateAsync(PageKey.DutyDayClose),
+        { Kind: "DUTY" } => NavigateAsync(PageKey.DutyVerification),
         { SubjectType: "dmd_demand" } t => NavigateAsync(PageKey.Demand, t.SubjectId),
+        { Kind: "AMMUNITION" } t => NavigateAsync(PageKey.AmmunitionAccounts, new AmmunitionTarget(t.SubjectType, t.SubjectId)),
         { SubjectType: "rcp_weapon_registration" } t => NavigateAsync(PageKey.WeaponRegistrations, t.SubjectId),
         { Kind: "DISPATCH" } => NavigateAsync(PageKey.IncomingDispatches),
         { Kind: "ACCEPTANCE" } => NavigateAsync(PageKey.Inspections),
         { Kind: "SOP_REVIEW" } => NavigateAsync(PageKey.Settings),
+        { Kind: "TRANSFER" } => NavigateAsync(PageKey.TransferDesk),
+        { Kind: "RETURN" } => NavigateAsync(PageKey.ReturnDesk),
+        { Kind: "FAULTY" } => NavigateAsync(PageKey.FaultyDesk),
+        { Kind: "OBSERVATION" } => NavigateAsync(PageKey.Observations),
+        { } t when InspectionTaskRow.IsInspection(t) => OpenInspectionTaskAsync(t),
         { SubjectType: "trx_document", Kind: not "APPROVAL" } t => NavigateAsync(PageKey.DocumentDetail, t.SubjectId),
         { Kind: "APPROVAL" } t => NavigateAsync(PageKey.Approvals, t.SubjectId),
         _ => NavigateAsync(PageKey.Approvals),
     };
+
+    private Task OpenInspectionTaskAsync(WorkTask task)
+    {
+        var (key, parameter) = InspectionTaskRoute.For(task, Session.IsCoordinatorPortal);
+        return NavigateAsync(key, parameter);
+    }
 
     private void BuildTasks()
     {

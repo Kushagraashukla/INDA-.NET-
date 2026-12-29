@@ -129,7 +129,7 @@ public sealed class WeaponIdentityTests
         }
 
         host.CurrentUser.UserId = await host.CreateUserWithGrantAsync("alpha_viewer", w.AlphaCompany.Id, true, [PermissionCatalog.StockView]);
-        var record = await host.RunAsync<WeaponQueries, WeaponRecord>(q => q.GetAsync(id, Ct));
+        var record = await host.RunAsync<WeaponQueries, WeaponRecord>(q => q.GetAsync(id, null, Ct));
         Assert.Equal("RFL/INS/000001", record.Identity.AssetId);
         Assert.Equal("R-1", record.Identity.SerialNumber);
         Assert.Null(record.Audit);
@@ -137,6 +137,62 @@ public sealed class WeaponIdentityTests
         Assert.Empty(record.HolderPeriods);
 
         host.CurrentUser.UserId = await host.CreateUserWithGrantAsync("bravo_viewer", w.BravoCompany.Id, true, [PermissionCatalog.StockView]);
-        await Assert.ThrowsAsync<AccessDeniedException>(() => host.RunAsync<WeaponQueries, WeaponRecord>(q => q.GetAsync(id, Ct)));
+        await Assert.ThrowsAsync<AccessDeniedException>(() => host.RunAsync<WeaponQueries, WeaponRecord>(q => q.GetAsync(id, null, Ct)));
+    }
+
+    [Fact]
+    public async Task A_company_reads_the_record_of_a_weapon_its_battalion_holds_only_through_its_own_unit()
+    {
+        using var host = await ServiceTestHost.CreateAsync();
+        var w = host.World;
+        await host.RunAsync<CatalogueService, AssetPrefixResult>(s => s.SetAssetPrefixAsync(w.Rifle.Id, "RFL/INS", Ct));
+        var id = await Register(host, w.Rifle.Id, "R-2");
+        await using (var context = host.NewContext())
+        {
+            context.Holdings.Add(new Holding { ItemTypeId = w.Rifle.Id, SerializedItemId = id, OwnerUnitId = w.Battalion.Id, StoreId = w.Store.Id, PresenceCode = HoldingPresences.InStore, CustodianAppointmentId = w.Quartermaster.Id, Quantity = 1, LastEntrySeq = 1 });
+            await context.SaveChangesAsync(Ct);
+        }
+
+        host.CurrentUser.UserId = await host.CreateUserWithGrantAsync("alpha_reader", w.AlphaCompany.Id, true, [PermissionCatalog.StockView]);
+
+        // Without naming the unit it is read from, the battalion's weapon stays closed to a company.
+        await Assert.ThrowsAsync<AccessDeniedException>(() => host.RunAsync<WeaponQueries, WeaponRecord>(q => q.GetAsync(id, null, Ct)));
+        // Read from its own unit (the battalion store is above it), the company opens the record and its barcode.
+        var record = await host.RunAsync<WeaponQueries, WeaponRecord>(q => q.GetAsync(id, w.AlphaCompany.Id, Ct));
+        Assert.Equal("R-2", record.Identity.SerialNumber);
+        var barcode = await host.RunAsync<WeaponQueries, Code128Barcode>(q => q.GetBarcodeAsync(id, w.AlphaCompany.Id, Ct));
+        Assert.Equal(record.Identity.AssetId, barcode.Payload);
+        // Naming a unit the user has no stock-view grant for does not help.
+        await Assert.ThrowsAsync<AccessDeniedException>(() => host.RunAsync<WeaponQueries, WeaponRecord>(q => q.GetAsync(id, w.BravoCompany.Id, Ct)));
+    }
+
+    [Fact]
+    public async Task Bulk_print_is_one_table_with_a_column_per_detail_and_the_barcode_in_the_last_column()
+    {
+        using var host = await ServiceTestHost.CreateAsync();
+        var w = host.World;
+        await host.RunAsync<CatalogueService, AssetPrefixResult>(s => s.SetAssetPrefixAsync(w.Rifle.Id, "RFL/INS", Ct));
+        var first = await Register(host, w.Rifle.Id, "R-10");
+        var second = await Register(host, w.Rifle.Id, "R-11");
+        await using (var context = host.NewContext())
+        {
+            foreach (var id in new[] { first, second })
+            {
+                context.Holdings.Add(new Holding { ItemTypeId = w.Rifle.Id, SerializedItemId = id, OwnerUnitId = w.Battalion.Id, StoreId = w.Store.Id, PresenceCode = HoldingPresences.InStore, CustodianAppointmentId = w.Quartermaster.Id, Quantity = 1, LastEntrySeq = 1 });
+            }
+
+            await context.SaveChangesAsync(Ct);
+        }
+
+        host.CurrentUser.UserId = await host.CreateUserWithGrantAsync("bn_printer", w.Battalion.Id, true, [PermissionCatalog.StockView]);
+        var html = await host.RunAsync<WeaponLabels, string>(s => s.RenderAsync(new WeaponLabelRequest(w.Battalion.Id, null, [w.Rifle.Id], null), Ct));
+
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(html, "<thead>"));
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(html, "<tr><td class=\"n\">").Count);
+        Assert.Contains("RFL/INS/000001", html, StringComparison.Ordinal);
+        Assert.Contains("R-11", html, StringComparison.Ordinal);
+        // Barcode is the last header and the last cell of every row.
+        Assert.EndsWith("<th>Barcode</th></tr></thead>", html[..(html.IndexOf("</thead>", StringComparison.Ordinal) + "</thead>".Length)], StringComparison.Ordinal);
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(html, "<td class=\"bcell\"><svg[^>]*>.*?</svg><div class=\"bcid\">[^<]*</div></td></tr>").Count);
     }
 }

@@ -120,6 +120,9 @@ public sealed partial class MaintenanceViewModel(PageContext context) : PageView
     private Task ReportDefectAsync() => NavigateAsync(PageKey.ReportDefect);
 
     [RelayCommand]
+    private Task OpenInspectionAsync(InspectionRow? row) => row is null ? Task.CompletedTask : NavigateAsync(PageKey.Inspection, row.Id);
+
+    [RelayCommand]
     private async Task OpenCaseAsync(CancellationToken ct)
     {
         if (SelectedDefect is not { } defect || defect.Status != "OPEN")
@@ -277,9 +280,49 @@ public sealed partial class ReportDefectViewModel(PageContext context) : PageVie
 
     protected override async Task<bool> LoadAsync(CancellationToken ct)
     {
-        _all = [.. (await Reference.SerialsAsync(ct)).Values.OrderBy(s => s.Item, StringComparer.CurrentCultureIgnoreCase).ThenBy(s => s.Serial, StringComparer.OrdinalIgnoreCase)];
+        var all = (await Reference.SerialsAsync(ct)).Values.ToDictionary(s => s.Id);
+        foreach (var issued in await IssuedToSoldiersAsync(ct))
+        {
+            all.TryAdd(issued.Id, issued);
+        }
+
+        _all = [.. all.Values.OrderBy(s => s.Item, StringComparer.CurrentCultureIgnoreCase).ThenBy(s => s.Serial, StringComparer.OrdinalIgnoreCase)];
         ApplyFilter();
         return true;
+    }
+
+    /// <summary>
+    /// The Company Havildar reports a defect on an item issued to a soldier of the company (W4 step 1). Those items belong to the issuing
+    /// battalion, so they are not in the company's stores; they come from the return desk's list of the unit's soldiers and what they hold.
+    /// </summary>
+    private async Task<List<SerialInfo>> IssuedToSoldiersAsync(CancellationToken ct)
+    {
+        var found = new List<SerialInfo>();
+        if (!Session.Can(Capability.DefectReport) || !Session.Can(Capability.ReturnRaise) || Session.CurrentUnit is not { } unit)
+        {
+            return found;
+        }
+
+        try
+        {
+            foreach (var assignment in await Api.ReturnableAssignmentsAsync(unit.Id, ct))
+            {
+                foreach (var line in await Api.ReturnableLinesAsync(assignment.Id, ct))
+                {
+                    if (line.SerializedItemId is { } id && line.SerialNumber is { } serial && line.Outstanding > 0)
+                    {
+                        var item = Reference.Item(line.ItemTypeId);
+                        found.Add(new SerialInfo(id, serial, line.ItemTypeId, item?.Nomenclature ?? serial, item?.ItemCode ?? string.Empty, assignment.HolderName ?? assignment.AssignmentNumber, "ISSUED"));
+                    }
+                }
+            }
+        }
+        catch (ApiException ex) when (ex.Kind is ApiErrorKind.Forbidden)
+        {
+            // not allowed to list the soldiers: only the unit's own stores are offered
+        }
+
+        return found;
     }
 
     partial void OnSearchChanged(string? value) => ApplyFilter();

@@ -121,6 +121,42 @@ internal sealed class WorkflowQueryData(InventoryDbContext db) : IWorkflowQueryD
                 d.ApprovalRequestId, db.DemandLines.Count(l => l.DemandId == d.Id)))
             .ToListAsync(cancellationToken).ConfigureAwait(false);
 
+    public async Task<IReadOnlyList<OpenTransfer>> OpenTransfersAsync(CancellationToken cancellationToken)
+    {
+        string[] moving = [TransferRequestStatuses.Raised, TransferRequestStatuses.Approved, TransferRequestStatuses.Prepared, TransferRequestStatuses.Verified, TransferRequestStatuses.InTransit, TransferRequestStatuses.Transferred];
+        return await (from r in db.TransferRequests.AsNoTracking()
+                      join s in db.Stores.AsNoTracking() on r.ToStoreId equals s.Id
+                      where moving.Contains(r.StatusCode) || (r.IsTemporary && r.BroughtBackAt == null && r.StatusCode == TransferRequestStatuses.Closed)
+                      orderby r.RequestedAt
+                      select new OpenTransfer(r.Id, r.TransferNumber, r.UnitId, s.UnitId, r.StatusCode, r.IsTemporary, r.ExpectedReturnOn, r.RequestedAt, r.CarrierSignedAt))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<OpenReturn>> OpenReturnsAsync(CancellationToken cancellationToken)
+    {
+        string[] open = [ReturnRequestStatuses.Requested, ReturnRequestStatuses.Presented, ReturnRequestStatuses.Received, ReturnRequestStatuses.Verified, ReturnRequestStatuses.Acknowledged];
+        return await db.ReturnRequests.AsNoTracking()
+            .Where(r => open.Contains(r.StatusCode))
+            .OrderBy(r => r.RequestedAt)
+            .Select(r => new OpenReturn(r.Id, r.ReturnNumber, r.UnitId, r.StatusCode, r.RequestedAt,
+                r.StatusCode == ReturnRequestStatuses.Received
+                && db.ReturnLines.Any(l => l.RequestId == r.Id && l.LineStatusCode == ReturnLineStatuses.Received && l.ConditionValueId == null)))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<UnreportedDamage>> UnreportedDamageAsync(CancellationToken cancellationToken) =>
+        await (from l in db.ReturnLines.AsNoTracking()
+               join r in db.ReturnRequests.AsNoTracking() on l.RequestId equals r.Id
+               join il in db.DocumentLines.AsNoTracking() on l.IssueLineId equals il.Id
+               join c in db.LookupValues.AsNoTracking() on l.ConditionValueId equals c.Id
+               join s in db.SerializedItems.AsNoTracking() on il.SerializedItemId equals s.Id
+               where c.ValueCode == "DEFECT_REPORTED" && (l.LineStatusCode == ReturnLineStatuses.Received || l.LineStatusCode == ReturnLineStatuses.Posted)
+                     && l.ReturnDocumentLineId != null && r.StatusCode != ReturnRequestStatuses.Cancelled
+                     && !db.Defects.Any(d => d.SerializedItemId == s.Id && d.DetectedAt >= r.RequestedAt)
+               orderby r.RequestedAt
+               select new UnreportedDamage(r.Id, r.ReturnNumber, r.UnitId, s.SerialNumber, r.RequestedAt))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
     public async Task<IReadOnlyList<InTransitDispatch>> InTransitDispatchesAsync(Guid? dispatchDocumentId, CancellationToken cancellationToken) =>
         await (from d in db.Documents.AsNoTracking()
                join s in db.Stores.AsNoTracking() on d.ToStoreId equals s.Id
@@ -128,6 +164,7 @@ internal sealed class WorkflowQueryData(InventoryDbContext db) : IWorkflowQueryD
                      && d.StatusCode == DocumentStatuses.Posted
                      && (dispatchDocumentId == null || d.Id == dispatchDocumentId)
                      && !db.Documents.Any(r => r.DispatchDocumentId == d.Id && r.StatusCode != DocumentStatuses.Cancelled)
+                     && !db.TransferRequests.Any(t => t.DispatchDocumentId == d.Id)   // a W6 dispatch is received on the transfer desk
                      && !db.Documents.Any(r => r.ReversesDocumentId == d.Id && r.StatusCode == DocumentStatuses.Posted)
                orderby d.EffectiveAt
                select new InTransitDispatch(d.Id, d.DocumentNumber, d.FromStoreId!.Value, d.ToStoreId!.Value, s.UnitId, d.EffectiveAt))

@@ -72,7 +72,7 @@ public sealed partial class WeaponRegisterViewModel(PageContext context) : PageV
 
         try
         {
-            var record = await Api.WeaponAsync(row.Id, CancellationToken.None);
+            var record = await Api.WeaponAsync(row.Id, CancellationToken.None, UnitId);
             if (Selected?.Id == row.Id)
             {
                 Quick = record;
@@ -181,7 +181,7 @@ public sealed partial class WeaponRecordViewModel(PageContext context) : PageVie
 
     protected override async Task<bool> LoadAsync(CancellationToken ct)
     {
-        var record = await Api.WeaponAsync(_id, ct);
+        var record = await Api.WeaponAsync(_id, ct, UnitId);
         Fill(Holders, record.HolderPeriods.OrderByDescending(p => p.From).Select(p => new WeaponLine(
             p.IsTeam ? L.Format("Stock.Team", p.HolderName) : p.HolderName,
             p.HolderNumber ?? "—",
@@ -215,7 +215,7 @@ public sealed partial class WeaponRecordViewModel(PageContext context) : PageVie
         BarcodeProblem = null;
         try
         {
-            var barcode = await Api.WeaponBarcodeAsync(_id, ct);
+            var barcode = await Api.WeaponBarcodeAsync(_id, ct, UnitId);
             BarcodeImage = Services.BarcodeBitmap.Render(barcode.Modules);
         }
         catch (ApiException ex)

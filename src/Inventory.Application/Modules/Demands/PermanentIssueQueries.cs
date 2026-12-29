@@ -119,6 +119,43 @@ public sealed class PermanentIssueQueries(
         await SweepAsync(cancellationToken).ConfigureAwait(false);
         var user = await access.GetActiveUserIdAsync(cancellationToken).ConfigureAwait(false);
         var open = await data.GetOpenAsync(await UnitTreeAsync(unitId, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+        return new IssueDesk(await DeskItemsAsync(open, user, cancellationToken).ConfigureAwait(false), [.. open.Where(i => i.NoDelegateFlag)]);
+    }
+
+    /// <summary>
+    /// The steps of the permanent-issue handover that wait for the signed-in user in any of the given units (Home "pending work"): reserve a serial,
+    /// prepare the voucher, confirm serviceability, verify, acknowledge, witness and account. Approval decisions and the maker's own corrections are
+    /// left out because the approval list and the demand list already carry them. Nothing is checked against a unit the user has no grant on.
+    /// </summary>
+    public async Task<IReadOnlyList<IssueDeskItem>> PendingForUserAsync(IReadOnlyCollection<Guid> scopeUnitIds, CancellationToken cancellationToken)
+    {
+        var tree = new List<Guid>();
+        var seen = new HashSet<Guid>();
+        foreach (var scope in scopeUnitIds)
+        {
+            foreach (var id in await UnitTreeAsync(scope, cancellationToken).ConfigureAwait(false))
+            {
+                if (seen.Add(id))
+                {
+                    tree.Add(id);
+                }
+            }
+        }
+
+        if (tree.Count == 0)
+        {
+            return [];
+        }
+
+        await SweepAsync(cancellationToken).ConfigureAwait(false);
+        var user = await access.GetActiveUserIdAsync(cancellationToken).ConfigureAwait(false);
+        var open = await data.GetOpenAsync(tree, cancellationToken).ConfigureAwait(false);
+        return [.. (await DeskItemsAsync(open, user, cancellationToken).ConfigureAwait(false))
+            .Where(i => i.ActionCode is not (IssueActions.Decide or IssueActions.Mark or IssueActions.Correct))];
+    }
+
+    private async Task<List<IssueDeskItem>> DeskItemsAsync(IReadOnlyList<PermanentIssueListItem> open, Guid user, CancellationToken cancellationToken)
+    {
         var mine = new List<IssueDeskItem>();
         foreach (var item in open)
         {
@@ -131,7 +168,7 @@ public sealed class PermanentIssueQueries(
             }
         }
 
-        return new IssueDesk(mine, [.. open.Where(i => i.NoDelegateFlag)]);
+        return mine;
     }
 
     /// <summary>Ammunition Custodian portal: stock, receipts and issues, pending work and report links, for the units where the account may keep the ammunition account.</summary>

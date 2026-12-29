@@ -97,6 +97,7 @@
                 <DataGridTextColumn Header="{l:T Hav.Field.Soldier}" Binding="{Binding Item.PersonName}" Width="*" />
                 <DataGridTextColumn Header="{l:T Column.Item}" Binding="{Binding Item.ItemName}" Width="*" />
                 <DataGridTextColumn Header="{l:T Column.Status}" Binding="{Binding Stage}" Width="170" />
+                <DataGridTextColumn Header="{l:T Hav.Col.WaitingFor}" Binding="{Binding WaitingFor}" Width="*" />
                 <DataGridTextColumn Header="{l:T Hav.Col.Flags}" Binding="{Binding Flags}" Width="*" />
                 <DataGridTextColumn Header="{l:T Hav.Col.Reason}" Binding="{Binding Reason}" Width="2*" />
               </DataGrid.Columns>

@@ -45,9 +45,19 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 // Database startup step (create only if allowed, migrate only if allowed, seed) and automatic backups.
 builder.Services.AddSingleton(TimeProvider.System);
+if (builder.Configuration.GetValue("Verification:AutomaticGeneration", true))
+{
+    builder.Services.AddHostedService<VerificationSchedulerService>();
+}
+
 if (builder.Configuration.GetValue("Backup:Automatic", true))
 {
     builder.Services.AddHostedService<AutomaticBackupService>();
+}
+
+if (builder.Configuration.GetValue("Transfers:AcknowledgementSweep", true))
+{
+    builder.Services.AddHostedService<TransferReminderService>();
 }
 
 // Health.
@@ -72,6 +82,7 @@ app.UseMiddleware<SessionMiddleware>();
 app.UseMiddleware<IdempotencyMiddleware>();
 app.MapHealthEndpoint();
 app.MapSessionEndpoints();
+app.MapDevQuickLoginEndpoints();
 app.MapApiEndpoints();
 
 await app.RunAsync().ConfigureAwait(false);

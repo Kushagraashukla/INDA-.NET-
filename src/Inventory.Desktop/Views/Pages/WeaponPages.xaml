@@ -255,8 +255,9 @@
             </DataGrid>
           </StackPanel>
           <StackPanel Visibility="{Binding IsAudit, Converter={StaticResource BoolToVisible}}">
-            <TextBlock Text="{l:T Weapon.AuditHidden}" Style="{StaticResource Text.Secondary}" Visibility="{Binding HasAudit, Converter={StaticResource BoolToCollapsed}}" />
-            <DataGrid ItemsSource="{Binding Audit}" IsReadOnly="True" HorizontalScrollBarVisibility="Disabled" MaxHeight="420" AutomationProperties.Name="{l:T Weapon.Tab.Audit}">
+            <TextBlock Text="{l:T Weapon.AuditHidden}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Danger}" TextWrapping="Wrap" Margin="0,8,0,4" Visibility="{Binding HasAudit, Converter={StaticResource BoolToCollapsed}}" />
+            <TextBlock Text="{l:T Weapon.AuditHiddenWhy}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Visibility="{Binding HasAudit, Converter={StaticResource BoolToCollapsed}}" />
+            <DataGrid Visibility="{Binding HasAudit, Converter={StaticResource BoolToVisible}}" ItemsSource="{Binding Audit}" IsReadOnly="True" HorizontalScrollBarVisibility="Disabled" MaxHeight="420" AutomationProperties.Name="{l:T Weapon.Tab.Audit}">
               <DataGrid.Columns>
               <DataGridTextColumn Header="{l:T Weapon.Col.When}" Binding="{Binding A}" Width="170" />
               <DataGridTextColumn Header="{l:T Weapon.Col.User}" Binding="{Binding B}" Width="150" />

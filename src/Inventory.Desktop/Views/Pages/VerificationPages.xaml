@@ -1,0 +1,547 @@
+<!-- Inspection & verification: one page for the coordinator (assigns), the inspector (executes) and the reviewing authority (reviews). -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:l="clr-namespace:Inventory.Desktop.Localization"
+                    xmlns:c="clr-namespace:Inventory.Desktop.Views.Components"
+                    xmlns:p="clr-namespace:Inventory.Desktop.ViewModels.Pages">
+
+  <DataTemplate DataType="{x:Type p:VerificationViewModel}">
+    <c:StatePanel State="{Binding State}" Error="{Binding LoadError}" RetryCommand="{Binding RefreshCommand}"
+                  EmptyTitle="{l:T Ver.Empty.Title}" EmptyText="{l:T Ver.Empty.Text}" EmptyGlyph="&#xE9D5;">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+          <c:MessageBar Message="{Binding ActionMessage}" />
+
+          <!-- What is waiting, at a glance -->
+          <WrapPanel Margin="0,0,0,8" DataContext="{Binding Overview}">
+            <c:MetricTile Margin="0,0,12,12" Label="{l:T Ver.Tile.Awaiting}" Value="{Binding AwaitingAssignment}" Glyph="&#xE9D5;" />
+            <c:MetricTile Margin="0,0,12,12" Label="{l:T Ver.Tile.InProgress}" Value="{Binding InProgress}" Glyph="&#xE9D5;" />
+            <c:MetricTile Margin="0,0,12,12" Label="{l:T Ver.Tile.Review}" Value="{Binding AwaitingReview}" Glyph="&#xE9D5;" />
+            <c:MetricTile Margin="0,0,12,12" Label="{l:T Ver.Tile.Returned}" Value="{Binding Returned}" Glyph="&#xE9D5;" />
+            <c:MetricTile Margin="0,0,12,12" Label="{l:T Ver.Tile.Overdue}" Value="{Binding Overdue}" Glyph="&#xE7BA;" Tone="Warning" />
+            <c:MetricTile Margin="0,0,12,12" Label="{l:T Ver.Tile.OpenActions}" Value="{Binding OpenObservations}" Glyph="&#xE9D5;" />
+            <c:MetricTile Margin="0,0,12,12" Label="{l:T Ver.Tile.OverdueActions}" Value="{Binding OverdueActions}" Glyph="&#xE7BA;" Tone="Warning" />
+            <c:MetricTile Margin="0,0,12,12" Label="{l:T Ver.Tile.Exceptions}" Value="{Binding OpenExceptions}" Glyph="&#xE7BA;" Tone="Danger" />
+          </WrapPanel>
+
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="210" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Which list -->
+            <Border Grid.Column="0" Style="{StaticResource Panel.Flush}" Margin="0,0,16,0" VerticalAlignment="Top">
+              <ListBox Style="{StaticResource List.Plain}" ItemsSource="{Binding Views}" SelectedItem="{Binding SelectedView}" AutomationProperties.Name="{l:T Ver.Views}">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding Label}" Margin="12,9" TextWrapping="Wrap" />
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Border>
+
+            <StackPanel Grid.Column="1">
+              <DockPanel Margin="0,0,0,8">
+                <Button DockPanel.Dock="Right" Style="{StaticResource Button.Secondary}" Content="{l:T Ver.Generate}" Command="{Binding GenerateCommand}"
+                        Visibility="{Binding IsCoordinator, Converter={StaticResource BoolToVisible}}" Margin="8,0,0,0" />
+                <TextBlock Text="{Binding ListSummary}" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" />
+              </DockPanel>
+              <TextBlock c:UiBehaviors.RevealOnText="True" Text="{Binding Problem}" Foreground="{DynamicResource Brush.Danger}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+              <!-- ===== Inspections ===== -->
+              <StackPanel Visibility="{Binding IsOccurrenceMode, Converter={StaticResource BoolToVisible}}">
+                <DockPanel Margin="0,0,0,8">
+                  <Button DockPanel.Dock="Right" Style="{StaticResource Button.Secondary}" Content="{l:T Common.Search}" Command="{Binding SearchCommand}" Margin="8,0,0,0" />
+                  <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Tag="{l:T Ver.SearchHint}" AutomationProperties.Name="{l:T Common.Search}" />
+                </DockPanel>
+                <Border Style="{StaticResource Panel}" Margin="0,0,0,12" Visibility="{Binding ListIsEmpty, Converter={StaticResource BoolToVisible}}">
+                  <TextBlock Text="{l:T Ver.List.Empty}" TextWrapping="Wrap" />
+                </Border>
+                <Border Style="{StaticResource Panel.Flush}" Margin="0,0,0,12" Visibility="{Binding ListIsEmpty, Converter={StaticResource BoolToCollapsed}}">
+                  <DataGrid ItemsSource="{Binding Occurrences}" SelectedItem="{Binding SelectedOccurrence}" MaxHeight="300" AutomationProperties.Name="{l:T Ver.Section.Inspections}">
+                    <DataGrid.Columns>
+                      <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Number}" Width="1.7*" />
+                      <DataGridTextColumn Header="{l:T Ver.Col.Type}" Binding="{Binding TypeName}" Width="2*" />
+                      <DataGridTextColumn Header="{l:T Ver.Col.Frequency}" Binding="{Binding Frequency}" Width="*" />
+                      <DataGridTextColumn Header="{l:T Ver.Col.Due}" Binding="{Binding DueText}" Width="*" />
+                      <DataGridTextColumn Header="{l:T Column.Status}" Binding="{Binding StatusText}" Width="1.6*" />
+                      <DataGridTextColumn Header="{l:T Ver.Col.Inspector}" Binding="{Binding Inspector}" Width="1.5*" />
+                      <DataGridTextColumn Header="{l:T Ver.Col.Next}" Binding="{Binding Next}" Width="2*" />
+                    </DataGrid.Columns>
+                  </DataGrid>
+                </Border>
+
+                <!-- The selected inspection -->
+                <Border Style="{StaticResource Panel}" Margin="0,0,0,16" Visibility="{Binding HasDetail, Converter={StaticResource BoolToVisible}}">
+                  <StackPanel>
+                    <TextBlock Text="{Binding DetailTitle}" Style="{StaticResource Text.Title}" AutomationProperties.Name="{l:T Ver.Section.Detail}" />
+                    <TextBlock Text="{Binding DetailLine}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,2,0,8" />
+                    <TextBlock Text="{Binding DecisionText}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,8" Visibility="{Binding ShowDecision, Converter={StaticResource BoolToVisible}}" />
+
+                    <!-- Coordinator: assignment -->
+                    <StackPanel Visibility="{Binding CanAssign, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,12">
+                      <StackPanel Visibility="{Binding NeedsTeam, Converter={StaticResource BoolToVisible}}">
+                        <c:FormField Label="{l:T Ver.Field.InitialAuthority}" IsRequired="True" Margin="0,0,0,8">
+                          <ComboBox ItemsSource="{Binding InitialAuthorities}" SelectedItem="{Binding SelectedInitialAuthority}" DisplayMemberPath="DisplayName" Tag="{l:T Ver.Choose}" AutomationProperties.Name="{l:T Ver.Field.InitialAuthority}" />
+                        </c:FormField>
+                        <c:FormField Label="{l:T Ver.Field.ReviewingAuthority}" IsRequired="True" Margin="0,0,0,8">
+                          <ComboBox ItemsSource="{Binding Reviewers}" SelectedItem="{Binding SelectedReviewer}" DisplayMemberPath="DisplayName" Tag="{l:T Ver.Choose}" AutomationProperties.Name="{l:T Ver.Field.ReviewingAuthority}" />
+                        </c:FormField>
+                      </StackPanel>
+                      <c:FormField Label="{l:T Ver.Field.Inspector}" IsRequired="True" Margin="0,0,0,8">
+                        <ComboBox ItemsSource="{Binding Candidates}" SelectedItem="{Binding SelectedCandidate}" DisplayMemberPath="DisplayName" Tag="{l:T Ver.Choose}" AutomationProperties.Name="{l:T Ver.Field.Inspector}" />
+                      </c:FormField>
+                      <TextBlock Text="{l:T Ver.Assign.NoCandidates}" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Danger}" FontWeight="SemiBold" Margin="0,0,0,8"
+                                 Visibility="{Binding NoCandidates, Converter={StaticResource BoolToVisible}}" />
+                      <WrapPanel>
+                        <Button Style="{StaticResource Button.Primary}" Content="{l:T Ver.Assign}" Command="{Binding AssignCommand}" Margin="0,0,8,0" />
+                      </WrapPanel>
+                    </StackPanel>
+
+                    <!-- Inspector: start, answer, submit -->
+                    <WrapPanel Margin="0,0,0,8">
+                      <Button Style="{StaticResource Button.Primary}" Content="{l:T Ver.Start}" Command="{Binding StartCommand}" Visibility="{Binding CanStart, Converter={StaticResource BoolToVisible}}" Margin="0,0,8,8" />
+                      <Button Style="{StaticResource Button.Secondary}" Content="{l:T Ver.Context.Toggle}" Command="{Binding ToggleContextCommand}" Visibility="{Binding CanEdit, Converter={StaticResource BoolToVisible}}" Margin="0,0,8,8" />
+                    </WrapPanel>
+
+                    <!-- Records the inspector may need while answering: nothing is copied, it is read from the live records -->
+                    <Border Style="{StaticResource Panel}" Margin="0,0,0,12" Visibility="{Binding ContextVisible, Converter={StaticResource BoolToVisible}}">
+                      <StackPanel>
+                        <TextBlock Text="{l:T Ver.Context.Title}" Style="{StaticResource Text.Strong}" Margin="0,0,0,8" />
+                        <ItemsControl ItemsSource="{Binding ContextSections}" Focusable="False">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <StackPanel Margin="0,0,0,10">
+                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding Body}" TextWrapping="Wrap" Style="{StaticResource Text.Secondary}" />
+                              </StackPanel>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="{l:T Ver.Section.Checklist}" Style="{StaticResource Text.Strong}" Margin="0,4,0,8" />
+                    <Border Style="{StaticResource Panel.Flush}" Margin="0,0,0,12">
+                      <DataGrid ItemsSource="{Binding Checklist}" SelectedItem="{Binding SelectedChecklist}" MaxHeight="420" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="False"
+                                AutomationProperties.Name="{l:T Ver.Section.Checklist}">
+                        <DataGrid.Columns>
+                          <DataGridTextColumn Header="#" Binding="{Binding ItemNo}" IsReadOnly="True" Width="40" />
+                          <DataGridTextColumn Header="{l:T Ver.Col.Category}" Binding="{Binding Category}" IsReadOnly="True" Width="1.4*" />
+                          <DataGridTextColumn Header="{l:T Ver.Col.Parameter}" Binding="{Binding Text}" IsReadOnly="True" Width="3*" />
+                          <DataGridTemplateColumn Header="{l:T Ver.Col.Response}" Width="1.5*">
+                            <DataGridTemplateColumn.CellTemplate>
+                              <DataTemplate>
+                                <ComboBox ItemsSource="{Binding DataContext.ResponseOptions, RelativeSource={RelativeSource AncestorType=DataGrid}}" SelectedValuePath="Code" DisplayMemberPath="Text"
+                                          SelectedValue="{Binding ResponseCode, UpdateSourceTrigger=PropertyChanged}" Tag="{l:T Ver.Choose}"
+                                          IsEnabled="{Binding DataContext.CanEdit, RelativeSource={RelativeSource AncestorType=DataGrid}}" AutomationProperties.Name="{l:T Ver.Col.Response}" />
+                              </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                          </DataGridTemplateColumn>
+                          <DataGridTemplateColumn Header="{l:T Ver.Col.Remarks}" Width="2*">
+                            <DataGridTemplateColumn.CellTemplate>
+                              <DataTemplate>
+                                <TextBox Text="{Binding Remarks, UpdateSourceTrigger=PropertyChanged}" MaxLength="500"
+                                         IsEnabled="{Binding DataContext.CanEdit, RelativeSource={RelativeSource AncestorType=DataGrid}}" AutomationProperties.Name="{l:T Ver.Col.Remarks}" />
+                              </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                          </DataGridTemplateColumn>
+                          <DataGridTextColumn Header="{l:T Ver.Col.Observation}" Binding="{Binding Observed}" IsReadOnly="True" Width="*" />
+                        </DataGrid.Columns>
+                      </DataGrid>
+                    </Border>
+
+                    <!-- Inspector: summary, save and submit -->
+                    <StackPanel Visibility="{Binding CanEdit, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,12">
+                      <c:FormField Label="{l:T Ver.Field.Summary}" Margin="0,0,0,8">
+                        <TextBox Text="{Binding SummaryRemarks, UpdateSourceTrigger=PropertyChanged}" MaxLength="1000" AutomationProperties.Name="{l:T Ver.Field.Summary}" />
+                      </c:FormField>
+
+                      <!-- An observation is written against a non-compliant item -->
+                      <Border Style="{StaticResource Panel}" Margin="0,0,0,8" Visibility="{Binding CanObserve, Converter={StaticResource BoolToVisible}}">
+                        <StackPanel>
+                          <TextBlock Text="{l:T Ver.Observation.Title}" Style="{StaticResource Text.Strong}" Margin="0,0,0,8" />
+                          <c:FormField Label="{l:T Ver.Field.Finding}" IsRequired="True" Margin="0,0,0,8">
+                            <TextBox Text="{Binding ObservationText, UpdateSourceTrigger=PropertyChanged}" MaxLength="1000" AutomationProperties.Name="{l:T Ver.Field.Finding}" />
+                          </c:FormField>
+                          <WrapPanel>
+                            <c:FormField Label="{l:T Ver.Field.Severity}" Margin="0,0,12,8" Width="160">
+                              <ComboBox ItemsSource="{Binding SeverityOptions}" SelectedItem="{Binding ObservationSeverity}" DisplayMemberPath="Text" Tag="{l:T Ver.Choose}" AutomationProperties.Name="{l:T Ver.Field.Severity}" />
+                            </c:FormField>
+                            <c:FormField Label="{l:T Ver.Field.Owner}" Margin="0,0,12,8" Width="240">
+                              <ComboBox ItemsSource="{Binding People}" SelectedItem="{Binding ObservationOwner}" DisplayMemberPath="DisplayName" Tag="{l:T Ver.Choose}" AutomationProperties.Name="{l:T Ver.Field.Owner}" />
+                            </c:FormField>
+                            <c:FormField Label="{l:T Ver.Field.Target}" Margin="0,0,12,8" Width="180">
+                              <DatePicker SelectedDate="{Binding ObservationTarget}" AutomationProperties.Name="{l:T Ver.Field.Target}" />
+                            </c:FormField>
+                          </WrapPanel>
+                          <Button Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left" Content="{l:T Ver.Observation.Record}" Command="{Binding RecordObservationCommand}" />
+                        </StackPanel>
+                      </Border>
+
+                      <WrapPanel>
+                        <Button Style="{StaticResource Button.Secondary}" Content="{l:T Ver.Save}" Command="{Binding SaveChecklistCommand}" Margin="0,0,8,0" />
+                        <Button Style="{StaticResource Button.Primary}" Content="{l:T Ver.Submit}" Command="{Binding SubmitCommand}" />
+                      </WrapPanel>
+                    </StackPanel>
+
+                    <!-- Observations already raised on this inspection -->
+                    <TextBlock Text="{l:T Ver.Section.Observations}" Style="{StaticResource Text.Strong}" Margin="0,4,0,8" />
+                    <Border Style="{StaticResource Panel.Flush}" Margin="0,0,0,12">
+                      <DataGrid ItemsSource="{Binding DetailObservations}" SelectedItem="{Binding SelectedObservation}" MaxHeight="220" AutomationProperties.Name="{l:T Ver.Section.Observations}">
+                        <DataGrid.Columns>
+                          <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Number}" Width="*" />
+                          <DataGridTextColumn Header="{l:T Ver.Col.Finding}" Binding="{Binding Description}" Width="3*" />
+                          <DataGridTextColumn Header="{l:T Ver.Col.Severity}" Binding="{Binding Severity}" Width="*" />
+                          <DataGridTextColumn Header="{l:T Ver.Col.Owner}" Binding="{Binding Owner}" Width="1.5*" />
+                          <DataGridTextColumn Header="{l:T Ver.Col.Target}" Binding="{Binding Target}" Width="*" />
+                          <DataGridTextColumn Header="{l:T Column.Status}" Binding="{Binding StatusText}" Width="1.5*" />
+                        </DataGrid.Columns>
+                      </DataGrid>
+                    </Border>
+
+                    <!-- Reasons and remarks used by assign, cancel, return and decide -->
+                    <StackPanel Margin="0,0,0,8">
+                      <c:FormField Label="{l:T Ver.Field.Remarks}" Margin="0,0,0,8" Visibility="{Binding CanDecide, Converter={StaticResource BoolToVisible}}">
+                        <TextBox Text="{Binding Remarks, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Ver.Field.Remarks}" />
+                      </c:FormField>
+                      <c:FormField Label="{l:T Ver.Field.Reason}" Margin="0,0,0,8">
+                        <TextBox Text="{Binding Reason, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Ver.Field.Reason}" />
+                      </c:FormField>
+                      <TextBlock Text="{l:T Ver.Review.OwnReport}" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Danger}" FontWeight="SemiBold" Margin="0,0,0,8"
+                                 Visibility="{Binding ShowOwnReportNote, Converter={StaticResource BoolToVisible}}" />
+                      <WrapPanel>
+                        <Button Style="{StaticResource Button.Primary}" Content="{l:T Ver.Review.Start}" Command="{Binding StartReviewCommand}" Visibility="{Binding CanStartReview, Converter={StaticResource BoolToVisible}}" Margin="0,0,8,8" />
+                        <Button Style="{StaticResource Button.Primary}" Content="{l:T Ver.Review.Accept}" Command="{Binding AcceptReportCommand}" Visibility="{Binding CanDecide, Converter={StaticResource BoolToVisible}}" Margin="0,0,8,8" />
+                        <Button Style="{StaticResource Button.DangerOutline}" Content="{l:T Ver.Review.Return}" Command="{Binding ReturnReportCommand}" Visibility="{Binding CanDecide, Converter={StaticResource BoolToVisible}}" Margin="0,0,8,8" />
+                        <Button Style="{StaticResource Button.Primary}" Content="{l:T Ver.Close}" Command="{Binding CloseInspectionCommand}" Visibility="{Binding CanClose, Converter={StaticResource BoolToVisible}}" Margin="0,0,8,8" />
+                        <Button Style="{StaticResource Button.DangerOutline}" Content="{l:T Ver.Cancel}" Command="{Binding CancelInspectionCommand}" Visibility="{Binding CanCancel, Converter={StaticResource BoolToVisible}}" Margin="0,0,8,8" />
+                        <Button Style="{StaticResource Button.Secondary}" Content="{l:T Ver.Observation.Withdraw}" Command="{Binding WithdrawObservationCommand}" Visibility="{Binding CanWithdraw, Converter={StaticResource BoolToVisible}}" Margin="0,0,8,8" />
+                      </WrapPanel>
+                    </StackPanel>
+
+                    <!-- Corrective action on the selected observation -->
+                    <Border Style="{StaticResource Panel}" Margin="0,0,0,8" Visibility="{Binding HasObservation, Converter={StaticResource BoolToVisible}}">
+                      <StackPanel>
+                        <TextBlock Text="{l:T Ver.Section.Action}" Style="{StaticResource Text.Strong}" Margin="0,0,0,4" />
+                        <TextBlock Text="{Binding ObservationLine}" TextWrapping="Wrap" Style="{StaticResource Text.Secondary}" Margin="0,0,0,8" />
+                        <StackPanel Visibility="{Binding CanAssignOwner, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,8">
+                          <WrapPanel>
+                            <c:FormField Label="{l:T Ver.Field.Owner}" Margin="0,0,12,8" Width="240">
+                              <ComboBox ItemsSource="{Binding People}" SelectedItem="{Binding ActionOwner}" DisplayMemberPath="DisplayName" Tag="{l:T Ver.Choose}" AutomationProperties.Name="{l:T Ver.Field.Owner}" />
+                            </c:FormField>
+                            <c:FormField Label="{l:T Ver.Field.Target}" Margin="0,0,12,8" Width="180">
+                              <DatePicker SelectedDate="{Binding ActionTarget}" AutomationProperties.Name="{l:T Ver.Field.Target}" />
+                            </c:FormField>
+                          </WrapPanel>
+                          <Button Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left" Content="{l:T Ver.Owner.Assign}" Command="{Binding AssignOwnerCommand}" />
+                        </StackPanel>
+                        <StackPanel Visibility="{Binding CanSubmitClosure, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,8">
+                          <c:FormField Label="{l:T Ver.Field.Evidence}" IsRequired="True" Margin="0,0,0,8">
+                            <TextBox Text="{Binding Evidence, UpdateSourceTrigger=PropertyChanged}" MaxLength="300" AutomationProperties.Name="{l:T Ver.Field.Evidence}" />
+                          </c:FormField>
+                          <c:FormField Label="{l:T Ver.Field.ClosureRemarks}" IsRequired="True" Margin="0,0,0,8">
+                            <TextBox Text="{Binding Remarks, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Ver.Field.ClosureRemarks}" />
+                          </c:FormField>
+                        </StackPanel>
+                        <WrapPanel>
+                          <Button Style="{StaticResource Button.Secondary}" Content="{l:T Ver.Action.Start}" Command="{Binding StartActionCommand}" Visibility="{Binding CanStartAction, Converter={StaticResource BoolToVisible}}" Margin="0,0,8,8" />
+                      <Button Style="{StaticResource Button.Secondary}" Content="{l:T Ver.Action.Progress}" Command="{Binding RecordProgressCommand}" Visibility="{Binding CanRecordProgress, Converter={StaticResource BoolToVisible}}" Margin="0,0,8,8" />
+                          <Button Style="{StaticResource Button.Primary}" Content="{l:T Ver.Action.SubmitClosure}" Command="{Binding SubmitClosureCommand}" Visibility="{Binding CanSubmitClosure, Converter={StaticResource BoolToVisible}}" Margin="0,0,8,8" />
+                          <Button Style="{StaticResource Button.Secondary}" Content="{l:T Ver.Action.StartVerification}" Command="{Binding StartVerificationCommand}" Visibility="{Binding CanStartVerification, Converter={StaticResource BoolToVisible}}" Margin="0,0,8,8" />
+                          <Button Style="{StaticResource Button.Primary}" Content="{l:T Ver.Action.Verify}" Command="{Binding VerifyClosureCommand}" Visibility="{Binding CanVerify, Converter={StaticResource BoolToVisible}}" Margin="0,0,8,8" />
+                          <Button Style="{StaticResource Button.DangerOutline}" Content="{l:T Ver.Action.Return}" Command="{Binding ReturnActionCommand}" Visibility="{Binding CanReturnAction, Converter={StaticResource BoolToVisible}}" Margin="0,0,8,8" />
+                          <Button Style="{StaticResource Button.DangerOutline}" Content="{l:T Ver.Action.Reopen}" Command="{Binding ReopenCommand}" Visibility="{Binding CanReopen, Converter={StaticResource BoolToVisible}}" Margin="0,0,8,8" />
+                        </WrapPanel>
+                      </StackPanel>
+                    </Border>
+
+                    <Expander Header="{l:T Ver.Section.History}">
+                      <Border Style="{StaticResource Panel.Flush}" Margin="0,8,0,0">
+                        <DataGrid ItemsSource="{Binding History}" MaxHeight="260" AutomationProperties.Name="{l:T Ver.Section.History}">
+                          <DataGrid.Columns>
+                            <DataGridTextColumn Header="{l:T Ver.Col.When}" Binding="{Binding When}" Width="1.4*" />
+                            <DataGridTextColumn Header="{l:T Ver.Col.Action}" Binding="{Binding Action}" Width="1.6*" />
+                            <DataGridTextColumn Header="{l:T Ver.Col.By}" Binding="{Binding Who}" Width="1.4*" />
+                            <DataGridTextColumn Header="{l:T Ver.Col.Detail}" Binding="{Binding Detail}" Width="3*" />
+                          </DataGrid.Columns>
+                        </DataGrid>
+                      </Border>
+                    </Expander>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+
+              <!-- ===== Observations and corrective actions (across inspections) ===== -->
+              <StackPanel Visibility="{Binding IsObservationMode, Converter={StaticResource BoolToVisible}}">
+                <Border Style="{StaticResource Panel}" Margin="0,0,0,12" Visibility="{Binding ListIsEmpty, Converter={StaticResource BoolToVisible}}">
+                  <TextBlock Text="{l:T Ver.Obs.Empty}" TextWrapping="Wrap" />
+                </Border>
+                <Border Style="{StaticResource Panel.Flush}" Margin="0,0,0,12" Visibility="{Binding ListIsEmpty, Converter={StaticResource BoolToCollapsed}}">
+                  <DataGrid ItemsSource="{Binding ObservationList}" SelectedItem="{Binding SelectedObservation}" MaxHeight="320" AutomationProperties.Name="{l:T Ver.Section.Observations}">
+                    <DataGrid.Columns>
+                      <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Number}" Width="*" />
+                      <DataGridTextColumn Header="{l:T Ver.Col.Inspection}" Binding="{Binding Inspection}" Width="*" />
+                      <DataGridTextColumn Header="{l:T Ver.Col.Finding}" Binding="{Binding Description}" Width="3*" />
+                      <DataGridTextColumn Header="{l:T Ver.Col.Severity}" Binding="{Binding Severity}" Width="*" />
+                      <DataGridTextColumn Header="{l:T Ver.Col.Owner}" Binding="{Binding Owner}" Width="1.5*" />
+                      <DataGridTextColumn Header="{l:T Ver.Col.Target}" Binding="{Binding Target}" Width="*" />
+                      <DataGridTextColumn Header="{l:T Column.Status}" Binding="{Binding StatusText}" Width="1.6*" />
+                    </DataGrid.Columns>
+                  </DataGrid>
+                </Border>
+                <Border Style="{StaticResource Panel}" Margin="0,0,0,16" Visibility="{Binding HasObservation, Converter={StaticResource BoolToVisible}}">
+                  <StackPanel>
+                    <TextBlock Text="{Binding ObservationLine}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                    <StackPanel Visibility="{Binding CanAssignOwner, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,8">
+                      <WrapPanel>
+                        <c:FormField Label="{l:T Ver.Field.Owner}" Margin="0,0,12,8" Width="240">
+                          <ComboBox ItemsSource="{Binding People}" SelectedItem="{Binding ActionOwner}" DisplayMemberPath="DisplayName" Tag="{l:T Ver.Choose}" AutomationProperties.Name="{l:T Ver.Field.Owner}" />
+                        </c:FormField>
+                        <c:FormField Label="{l:T Ver.Field.Target}" Margin="0,0,12,8" Width="180">
+                          <DatePicker SelectedDate="{Binding ActionTarget}" AutomationProperties.Name="{l:T Ver.Field.Target}" />
+                        </c:FormField>
+                      </WrapPanel>
+                      <Button Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left" Content="{l:T Ver.Owner.Assign}" Command="{Binding AssignOwnerCommand}" />
+                    </StackPanel>
+                    <StackPanel Visibility="{Binding CanSubmitClosure, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,8">
+                      <c:FormField Label="{l:T Ver.Field.Evidence}" IsRequired="True" Margin="0,0,0,8">
+                        <TextBox Text="{Binding Evidence, UpdateSourceTrigger=PropertyChanged}" MaxLength="300" AutomationProperties.Name="{l:T Ver.Field.Evidence}" />
+                      </c:FormField>
+                    </StackPanel>
+                    <c:FormField Label="{l:T Ver.Field.Remarks}" Margin="0,0,0,8">
+                      <TextBox Text="{Binding Remarks, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Ver.Field.Remarks}" />
+                    </c:FormField>
+                    <c:FormField Label="{l:T Ver.Field.Reason}" Margin="0,0,0,8">
+                      <TextBox Text="{Binding Reason, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Ver.Field.Reason}" />
+                    </c:FormField>
+                    <WrapPanel>
+                      <Button Style="{StaticResource Button.Secondary}" Content="{l:T Ver.Action.Start}" Command="{Binding StartActionCommand}" Visibility="{Binding CanStartAction, Converter={StaticResource BoolToVisible}}" Margin="0,0,8,8" />
+                      <Button Style="{StaticResource Button.Secondary}" Content="{l:T Ver.Action.Progress}" Command="{Binding RecordProgressCommand}" Visibility="{Binding CanRecordProgress, Converter={StaticResource BoolToVisible}}" Margin="0,0,8,8" />
+                      <Button Style="{StaticResource Button.Primary}" Content="{l:T Ver.Action.SubmitClosure}" Command="{Binding SubmitClosureCommand}" Visibility="{Binding CanSubmitClosure, Converter={StaticResource BoolToVisible}}" Margin="0,0,8,8" />
+                      <Button Style="{StaticResource Button.Secondary}" Content="{l:T Ver.Action.StartVerification}" Command="{Binding StartVerificationCommand}" Visibility="{Binding CanStartVerification, Converter={StaticResource BoolToVisible}}" Margin="0,0,8,8" />
+                      <Button Style="{StaticResource Button.Primary}" Content="{l:T Ver.Action.Verify}" Command="{Binding VerifyClosureCommand}" Visibility="{Binding CanVerify, Converter={StaticResource BoolToVisible}}" Margin="0,0,8,8" />
+                      <Button Style="{StaticResource Button.DangerOutline}" Content="{l:T Ver.Action.Return}" Command="{Binding ReturnActionCommand}" Visibility="{Binding CanReturnAction, Converter={StaticResource BoolToVisible}}" Margin="0,0,8,8" />
+                      <Button Style="{StaticResource Button.DangerOutline}" Content="{l:T Ver.Action.Reopen}" Command="{Binding ReopenCommand}" Visibility="{Binding CanReopen, Converter={StaticResource BoolToVisible}}" Margin="0,0,8,8" />
+                    </WrapPanel>
+                    <Expander Header="{l:T Ver.Section.ActionHistory}" IsExpanded="True">
+                      <Border Style="{StaticResource Panel.Flush}" Margin="0,8,0,0">
+                        <DataGrid ItemsSource="{Binding ActionHistory}" MaxHeight="220" AutomationProperties.Name="{l:T Ver.Section.ActionHistory}">
+                          <DataGrid.Columns>
+                            <DataGridTextColumn Header="{l:T Ver.Col.When}" Binding="{Binding When}" Width="1.4*" />
+                            <DataGridTextColumn Header="{l:T Ver.Col.Action}" Binding="{Binding Action}" Width="1.6*" />
+                            <DataGridTextColumn Header="{l:T Ver.Col.By}" Binding="{Binding Who}" Width="1.4*" />
+                            <DataGridTextColumn Header="{l:T Ver.Col.Detail}" Binding="{Binding Detail}" Width="3*" />
+                          </DataGrid.Columns>
+                        </DataGrid>
+                      </Border>
+                    </Expander>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+
+              <!-- ===== Schedules, special inspection ===== -->
+              <StackPanel Visibility="{Binding IsScheduleMode, Converter={StaticResource BoolToVisible}}">
+                <Border Style="{StaticResource Panel}" Margin="0,0,0,12" Visibility="{Binding ListIsEmpty, Converter={StaticResource BoolToVisible}}">
+                  <TextBlock Text="{l:T Ver.Schedule.Empty}" TextWrapping="Wrap" />
+                </Border>
+                <Border Style="{StaticResource Panel.Flush}" Margin="0,0,0,12" Visibility="{Binding ListIsEmpty, Converter={StaticResource BoolToCollapsed}}">
+                  <DataGrid ItemsSource="{Binding Schedules}" SelectedItem="{Binding SelectedSchedule}" MaxHeight="280" AutomationProperties.Name="{l:T Ver.Section.Schedules}">
+                    <DataGrid.Columns>
+                      <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Number}" Width="*" />
+                      <DataGridTextColumn Header="{l:T Ver.Col.Type}" Binding="{Binding TypeName}" Width="2*" />
+                      <DataGridTextColumn Header="{l:T Ver.Col.Frequency}" Binding="{Binding Frequency}" Width="*" />
+                      <DataGridTextColumn Header="{l:T Ver.Col.Scope}" Binding="{Binding Scope}" Width="2*" />
+                      <DataGridTextColumn Header="{l:T Ver.Col.NextDue}" Binding="{Binding Next}" Width="*" />
+                      <DataGridTextColumn Header="{l:T Ver.Col.Assignment}" Binding="{Binding Policy}" Width="1.5*" />
+                      <DataGridTextColumn Header="{l:T Column.Status}" Binding="{Binding StatusText}" Width="*" />
+                    </DataGrid.Columns>
+                  </DataGrid>
+                </Border>
+
+                <Border Style="{StaticResource Panel}" Margin="0,0,0,12" Visibility="{Binding CanSchedule, Converter={StaticResource BoolToVisible}}">
+                  <StackPanel>
+                    <TextBlock Text="{l:T Ver.Schedule.Manage}" Style="{StaticResource Text.Strong}" Margin="0,0,0,8" />
+                    <c:FormField Label="{l:T Ver.Field.Reason}" Margin="0,0,0,8">
+                      <TextBox Text="{Binding Reason, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Ver.Field.Reason}" />
+                    </c:FormField>
+                    <Button Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left" Content="{l:T Ver.Schedule.Toggle}" Command="{Binding ToggleScheduleCommand}" Margin="0,0,0,16" />
+
+                    <TextBlock Text="{l:T Ver.Schedule.New}" Style="{StaticResource Text.Strong}" Margin="0,0,0,8" />
+                    <WrapPanel>
+                      <c:FormField Label="{l:T Ver.Field.Type}" IsRequired="True" Margin="0,0,12,8" Width="260">
+                        <ComboBox ItemsSource="{Binding Types}" SelectedItem="{Binding NewType}" DisplayMemberPath="Name" Tag="{l:T Ver.Choose}" AutomationProperties.Name="{l:T Ver.Field.Type}" />
+                      </c:FormField>
+                      <c:FormField Label="{l:T Ver.Field.Frequency}" IsRequired="True" Margin="0,0,12,8" Width="180">
+                        <ComboBox ItemsSource="{Binding FrequencyOptions}" SelectedItem="{Binding NewFrequency}" DisplayMemberPath="Text" Tag="{l:T Ver.Choose}" AutomationProperties.Name="{l:T Ver.Field.Frequency}" />
+                      </c:FormField>
+                      <c:FormField Label="{l:T Ver.Field.Start}" IsRequired="True" Margin="0,0,12,8" Width="180">
+                        <DatePicker SelectedDate="{Binding NewStart}" AutomationProperties.Name="{l:T Ver.Field.Start}" />
+                      </c:FormField>
+                    </WrapPanel>
+                    <c:FormField Label="{l:T Ver.Field.Scope}" IsRequired="True" Margin="0,0,0,8">
+                      <TextBox Text="{Binding NewScope, UpdateSourceTrigger=PropertyChanged}" MaxLength="300" AutomationProperties.Name="{l:T Ver.Field.Scope}" />
+                    </c:FormField>
+                    <WrapPanel>
+                      <c:FormField Label="{l:T Ver.Field.Policy}" IsRequired="True" Margin="0,0,12,8" Width="260">
+                        <ComboBox ItemsSource="{Binding PolicyOptions}" SelectedItem="{Binding NewPolicy}" DisplayMemberPath="Text" Tag="{l:T Ver.Choose}" AutomationProperties.Name="{l:T Ver.Field.Policy}" />
+                      </c:FormField>
+                      <c:FormField Label="{l:T Ver.Field.Appointment}" Margin="0,0,12,8" Width="260" Visibility="{Binding NeedsAppointment, Converter={StaticResource BoolToVisible}}">
+                        <ComboBox ItemsSource="{Binding Appointments}" SelectedItem="{Binding NewAppointment}" DisplayMemberPath="Title" Tag="{l:T Ver.Choose}" AutomationProperties.Name="{l:T Ver.Field.Appointment}" />
+                      </c:FormField>
+                      <c:FormField Label="{l:T Ver.Field.Lead}" Margin="0,0,12,8" Width="120">
+                        <TextBox Text="{Binding NewLead, UpdateSourceTrigger=PropertyChanged}" MaxLength="2" AutomationProperties.Name="{l:T Ver.Field.Lead}" />
+                      </c:FormField>
+                    </WrapPanel>
+                    <c:FormField Label="{l:T Ver.Field.Authority}" Margin="0,0,0,8">
+                      <TextBox Text="{Binding NewAuthority, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" AutomationProperties.Name="{l:T Ver.Field.Authority}" />
+                    </c:FormField>
+                    <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="{l:T Ver.Schedule.Create}" Command="{Binding CreateScheduleCommand}" />
+                  </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Panel}" Margin="0,0,0,16" Visibility="{Binding CanSpecial, Converter={StaticResource BoolToVisible}}">
+                  <StackPanel>
+                    <TextBlock Text="{l:T Ver.Special.Title}" Style="{StaticResource Text.Strong}" Margin="0,0,0,8" />
+                    <WrapPanel>
+                      <c:FormField Label="{l:T Ver.Field.Type}" IsRequired="True" Margin="0,0,12,8" Width="260">
+                        <ComboBox ItemsSource="{Binding Types}" SelectedItem="{Binding SpecialType}" DisplayMemberPath="Name" Tag="{l:T Ver.Choose}" AutomationProperties.Name="{l:T Ver.Field.Type}" />
+                      </c:FormField>
+                      <c:FormField Label="{l:T Ver.Field.Due}" IsRequired="True" Margin="0,0,12,8" Width="180">
+                        <DatePicker SelectedDate="{Binding SpecialDue}" AutomationProperties.Name="{l:T Ver.Field.Due}" />
+                      </c:FormField>
+                    </WrapPanel>
+                    <c:FormField Label="{l:T Ver.Field.SpecialReason}" IsRequired="True" Margin="0,0,0,8">
+                      <TextBox Text="{Binding SpecialReason, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Ver.Field.SpecialReason}" />
+                    </c:FormField>
+                    <c:FormField Label="{l:T Ver.Field.Scope}" IsRequired="True" Margin="0,0,0,8">
+                      <TextBox Text="{Binding SpecialScope, UpdateSourceTrigger=PropertyChanged}" MaxLength="300" AutomationProperties.Name="{l:T Ver.Field.Scope}" />
+                    </c:FormField>
+                    <c:FormField Label="{l:T Ver.Field.Order}" IsRequired="True" Margin="0,0,0,8">
+                      <TextBox Text="{Binding SpecialOrder, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" AutomationProperties.Name="{l:T Ver.Field.Order}" />
+                    </c:FormField>
+                    <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="{l:T Ver.Special.Request}" Command="{Binding RequestSpecialCommand}" />
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+
+              <!-- ===== Exceptions ===== -->
+              <StackPanel Visibility="{Binding IsExceptionMode, Converter={StaticResource BoolToVisible}}">
+                <Border Style="{StaticResource Panel}" Margin="0,0,0,12" Visibility="{Binding ListIsEmpty, Converter={StaticResource BoolToVisible}}">
+                  <TextBlock Text="{l:T Ver.Exception.Empty}" TextWrapping="Wrap" />
+                </Border>
+                <Border Style="{StaticResource Panel.Flush}" Margin="0,0,0,12" Visibility="{Binding ListIsEmpty, Converter={StaticResource BoolToCollapsed}}">
+                  <DataGrid ItemsSource="{Binding Exceptions}" SelectedItem="{Binding SelectedException}" MaxHeight="280" AutomationProperties.Name="{l:T Ver.Section.Exceptions}">
+                    <DataGrid.Columns>
+                      <DataGridTextColumn Header="{l:T Ver.Col.Schedule}" Binding="{Binding Schedule}" Width="*" />
+                      <DataGridTextColumn Header="{l:T Ver.Col.Due}" Binding="{Binding Due}" Width="*" />
+                      <DataGridTextColumn Header="{l:T Ver.Col.Reason}" Binding="{Binding Reason}" Width="4*" />
+                      <DataGridTextColumn Header="{l:T Ver.Col.Raised}" Binding="{Binding Raised}" Width="1.5*" />
+                    </DataGrid.Columns>
+                  </DataGrid>
+                </Border>
+                <Button Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left" Content="{l:T Ver.Exception.Resolve}" Command="{Binding ResolveExceptionCommand}"
+                        Visibility="{Binding IsCoordinator, Converter={StaticResource BoolToVisible}}" Margin="0,0,0,16" />
+              </StackPanel>
+
+              <!-- ===== Report ===== -->
+              <StackPanel Visibility="{Binding IsReportMode, Converter={StaticResource BoolToVisible}}">
+                <Border Style="{StaticResource Panel}" Margin="0,0,0,12">
+                  <StackPanel>
+                    <WrapPanel>
+                      <c:FormField Label="{l:T Ver.Field.Frequency}" Margin="0,0,12,8" Width="180">
+                        <ComboBox ItemsSource="{Binding FrequencyOptions}" SelectedItem="{Binding ReportFrequency}" DisplayMemberPath="Text" Tag="{l:T Ver.Any}" AutomationProperties.Name="{l:T Ver.Field.Frequency}" />
+                      </c:FormField>
+                      <c:FormField Label="{l:T Column.Status}" Margin="0,0,12,8" Width="220">
+                        <ComboBox ItemsSource="{Binding StatusOptions}" SelectedItem="{Binding ReportStatus}" DisplayMemberPath="Text" Tag="{l:T Ver.Any}" AutomationProperties.Name="{l:T Column.Status}" />
+                      </c:FormField>
+                    </WrapPanel>
+                    <CheckBox IsChecked="{Binding ReportOpenObservations}" Content="{l:T Ver.Report.OpenOnly}" Margin="0,0,0,8" />
+                    <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="{l:T Ver.Report.Run}" Command="{Binding RunReportCommand}" />
+                  </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Panel.Flush}" Margin="0,0,0,16">
+                  <DataGrid ItemsSource="{Binding ReportLines}" MaxHeight="360" AutomationProperties.Name="{l:T Ver.Section.Report}">
+                    <DataGrid.Columns>
+                      <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Number}" Width="1.7*" />
+                      <DataGridTextColumn Header="{l:T Ver.Col.Type}" Binding="{Binding TypeName}" Width="2*" />
+                      <DataGridTextColumn Header="{l:T Ver.Col.Frequency}" Binding="{Binding Frequency}" Width="*" />
+                      <DataGridTextColumn Header="{l:T Ver.Col.Due}" Binding="{Binding Due}" Width="*" />
+                      <DataGridTextColumn Header="{l:T Column.Status}" Binding="{Binding StatusText}" Width="1.4*" />
+                      <DataGridTextColumn Header="{l:T Ver.Col.Inspector}" Binding="{Binding Inspector}" Width="1.5*" />
+                      <DataGridTextColumn Header="{l:T Ver.Col.Counts}" Binding="{Binding Counts}" Width="*" />
+                      <DataGridTextColumn Header="{l:T Ver.Col.OpenObs}" Binding="{Binding Observations}" Width="*" />
+                    </DataGrid.Columns>
+                  </DataGrid>
+                </Border>
+              </StackPanel>
+
+              <!-- ===== Authority / appointments ===== -->
+              <StackPanel Visibility="{Binding IsAuthorityMode, Converter={StaticResource BoolToVisible}}">
+                <TextBlock Text="{l:T Ver.Authority.Note}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <Border Style="{StaticResource Panel}" Margin="0,0,0,12" Visibility="{Binding ListIsEmpty, Converter={StaticResource BoolToVisible}}">
+                  <TextBlock Text="{l:T Ver.Authority.Empty}" TextWrapping="Wrap" />
+                </Border>
+                <Border Style="{StaticResource Panel.Flush}" Margin="0,0,0,12">
+                  <DataGrid ItemsSource="{Binding Authorities}" SelectedItem="{Binding SelectedAuthority}" MaxHeight="300" AutomationProperties.Name="{l:T Ver.Section.Authority}">
+                    <DataGrid.Columns>
+                      <DataGridTextColumn Header="{l:T Ver.Col.Responsibility}" Binding="{Binding Responsibility}" Width="1.6*" />
+                      <DataGridTextColumn Header="{l:T Ver.Col.Holder}" Binding="{Binding Holder}" Width="1.6*" />
+                      <DataGridTextColumn Header="{l:T Ver.Col.Scope}" Binding="{Binding Scope}" Width="2.4*" />
+                      <DataGridTextColumn Header="{l:T Ver.Col.Order}" Binding="{Binding Order}" Width="1.4*" />
+                      <DataGridTextColumn Header="{l:T Ver.Col.Period}" Binding="{Binding Period}" Width="2*" />
+                      <DataGridTextColumn Header="{l:T Column.Status}" Binding="{Binding StatusText}" Width="1.2*" />
+                    </DataGrid.Columns>
+                  </DataGrid>
+                </Border>
+                <Border Style="{StaticResource Panel}" Margin="0,0,0,16" Visibility="{Binding CanManageAuthority, Converter={StaticResource BoolToVisible}}">
+                  <StackPanel>
+                    <TextBlock Text="{l:T Ver.Authority.Record}" Style="{StaticResource Text.Strong}" Margin="0,0,0,8" />
+                    <TextBlock Text="{Binding Problem}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                    <WrapPanel>
+                      <c:FormField Label="{l:T Ver.Field.Responsibility}" IsRequired="True" Margin="0,0,12,8" Width="240">
+                        <ComboBox ItemsSource="{Binding ResponsibilityOptions}" SelectedItem="{Binding AuthResponsibility}" DisplayMemberPath="Text" Tag="{l:T Ver.Choose}" AutomationProperties.Name="{l:T Ver.Field.Responsibility}" />
+                      </c:FormField>
+                      <c:FormField Label="{l:T Ver.Field.AuthType}" Margin="0,0,12,8" Width="240">
+                        <ComboBox ItemsSource="{Binding Types}" SelectedItem="{Binding AuthType}" DisplayMemberPath="Name" Tag="{l:T Ver.Authority.AllTypes}" AutomationProperties.Name="{l:T Ver.Field.AuthType}" />
+                      </c:FormField>
+                      <c:FormField Label="{l:T Ver.Field.AuthCategory}" Margin="0,0,12,8" Width="240">
+                        <ComboBox ItemsSource="{Binding CategoryOptions}" SelectedItem="{Binding AuthCategory}" DisplayMemberPath="Text" Tag="{l:T Ver.Authority.AnyCategory}" AutomationProperties.Name="{l:T Ver.Field.AuthCategory}" />
+                      </c:FormField>
+                    </WrapPanel>
+                    <WrapPanel>
+                      <c:FormField Label="{l:T Ver.Field.AuthRole}" Margin="0,0,12,8" Width="260">
+                        <ComboBox ItemsSource="{Binding AuthorityRoles}" SelectedItem="{Binding AuthRole}" DisplayMemberPath="Name" Tag="{l:T Ver.Choose}" AutomationProperties.Name="{l:T Ver.Field.AuthRole}" />
+                      </c:FormField>
+                      <c:FormField Label="{l:T Ver.Field.AuthAppointment}" Margin="0,0,12,8" Width="260">
+                        <ComboBox ItemsSource="{Binding Appointments}" SelectedItem="{Binding AuthAppointment}" DisplayMemberPath="Title" Tag="{l:T Ver.Choose}" AutomationProperties.Name="{l:T Ver.Field.AuthAppointment}" />
+                      </c:FormField>
+                      <c:FormField Label="{l:T Ver.Field.Order}" IsRequired="True" Margin="0,0,12,8" Width="260">
+                        <TextBox Text="{Binding AuthOrder, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" AutomationProperties.Name="{l:T Ver.Field.Order}" />
+                      </c:FormField>
+                    </WrapPanel>
+                    <WrapPanel>
+                      <c:FormField Label="{l:T Ver.Field.AuthFrom}" IsRequired="True" Margin="0,0,12,8" Width="180">
+                        <DatePicker SelectedDate="{Binding AuthFrom}" AutomationProperties.Name="{l:T Ver.Field.AuthFrom}" />
+                      </c:FormField>
+                      <c:FormField Label="{l:T Ver.Field.AuthTo}" Margin="0,0,12,8" Width="180">
+                        <DatePicker SelectedDate="{Binding AuthTo}" AutomationProperties.Name="{l:T Ver.Field.AuthTo}" />
+                      </c:FormField>
+                      <CheckBox Content="{l:T Ver.Authority.WholeInstallation}" IsChecked="{Binding AuthWholeInstallation}" VerticalAlignment="Center" Margin="0,8,12,0" AutomationProperties.Name="{l:T Ver.Authority.WholeInstallation}" />
+                    </WrapPanel>
+                    <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="{l:T Ver.Authority.RecordButton}" Command="{Binding RecordAuthorityCommand}" Margin="0,0,0,16" />
+                    <c:FormField Label="{l:T Ver.Field.Reason}" Margin="0,0,0,8">
+                      <TextBox Text="{Binding Reason, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" AutomationProperties.Name="{l:T Ver.Field.Reason}" />
+                    </c:FormField>
+                    <Button Style="{StaticResource Button.DangerOutline}" HorizontalAlignment="Left" Content="{l:T Ver.Authority.Withdraw}" Command="{Binding WithdrawAuthorityCommand}" />
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </StackPanel>
+          </Grid>
+        </StackPanel>
+      </ScrollViewer>
+    </c:StatePanel>
+  </DataTemplate>
+</ResourceDictionary>

@@ -643,6 +643,83 @@
   </DataTemplate>
 
   <!-- ============================== Company NCO: daily weapon issue and takeback ============================== -->
+  <!-- ============================== Scan & Issue / Scan & Return (phone or hardware barcode scanner) ============================== -->
+  <DataTemplate DataType="{x:Type p:ScannerPanelViewModel}">
+    <Border Style="{StaticResource Panel}" Margin="0,12,0,0">
+      <StackPanel>
+        <!-- Ready -->
+        <StackPanel Visibility="{Binding IsIdle, Converter={StaticResource BoolToVisible}}">
+          <TextBlock Text="{l:T Scan.Hint}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,0,0,10" />
+          <Button Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left" Content="{Binding StartText}" Command="{Binding StartCommand}" />
+        </StackPanel>
+
+        <!-- Waiting for the phone -->
+        <StackPanel Visibility="{Binding IsWaiting, Converter={StaticResource BoolToVisible}}">
+          <TextBlock Text="{Binding Headline}" Style="{StaticResource Text.Subtitle}" TextWrapping="Wrap" Margin="0,0,0,8" />
+          <TextBlock Text="{Binding Message}" Style="{StaticResource Text.Secondary}" Margin="0,8,0,0" />
+          <TextBlock Text="{Binding Countdown}" Style="{StaticResource Text.Secondary}" Margin="0,2,0,8" />
+          <Button Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left" Content="{l:T Common.Cancel}" Command="{Binding CancelCommand}" />
+        </StackPanel>
+
+        <!-- Looking the weapon up -->
+        <TextBlock Visibility="{Binding IsResolving, Converter={StaticResource BoolToVisible}}" Text="{Binding Headline}" Style="{StaticResource Text.Subtitle}" />
+
+        <!-- A weapon was found and may be confirmed -->
+        <StackPanel Visibility="{Binding IsReview, Converter={StaticResource BoolToVisible}}">
+          <TextBlock Text="{Binding Headline}" Style="{StaticResource Text.Subtitle}" TextWrapping="Wrap" Margin="0,0,0,8" />
+          <ItemsControl ItemsSource="{Binding Lines}" Focusable="False" Margin="0,0,0,8">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <DockPanel Margin="0,2">
+                  <TextBlock DockPanel.Dock="Left" Width="110" Text="{Binding Label}" Style="{StaticResource Text.Secondary}" />
+                  <TextBlock Text="{Binding Value}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                </DockPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Margin="0,0,0,8" />
+          <StackPanel Orientation="Horizontal">
+            <Button Style="{StaticResource Button.Primary.Large}" Content="{Binding ConfirmText}" Command="{Binding ConfirmCommand}" IsEnabled="{Binding Working, Converter={StaticResource Not}}" Margin="0,0,8,0" />
+            <Button Style="{StaticResource Button.Secondary}" Content="{l:T Scan.Again}" Command="{Binding ScanAgainCommand}" Margin="0,0,8,0" />
+            <Button Style="{StaticResource Button.Secondary}" Content="{l:T Common.Cancel}" Command="{Binding CancelCommand}" />
+          </StackPanel>
+        </StackPanel>
+
+        <!-- Not allowed: not found, not available, expired or a mismatch. There is no confirm button here. -->
+        <StackPanel Visibility="{Binding IsBlocked, Converter={StaticResource BoolToVisible}}">
+          <TextBlock Text="{Binding Headline}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Brush.Danger}" TextWrapping="Wrap" Margin="0,0,0,6" />
+          <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Margin="0,0,0,8" />
+          <ItemsControl ItemsSource="{Binding Lines}" Focusable="False" Margin="0,0,0,8">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <DockPanel Margin="0,2">
+                  <TextBlock DockPanel.Dock="Left" Width="110" Text="{Binding Label}" Style="{StaticResource Text.Secondary}" />
+                  <TextBlock Text="{Binding Value}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                </DockPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <StackPanel Orientation="Horizontal">
+            <Button Style="{StaticResource Button.Primary.Large}" Content="{l:T Scan.Again}" Command="{Binding ScanAgainCommand}" Margin="0,0,8,0" />
+            <Button Style="{StaticResource Button.Secondary}" Content="{l:T Common.Cancel}" Command="{Binding CancelCommand}" />
+          </StackPanel>
+        </StackPanel>
+
+        <!-- USB / Bluetooth scanner (types the code and presses Enter) or typing it by hand -->
+        <StackPanel Visibility="{Binding ShowManual, Converter={StaticResource BoolToVisible}}" Margin="0,12,0,0">
+          <TextBlock Text="{l:T Scan.Manual.Label}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,0,0,4" />
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Style="{StaticResource Button.Secondary}" Content="{l:T Scan.Manual.Btn}" Command="{Binding SubmitManualCommand}" Margin="8,0,0,0" />
+            <TextBox Text="{Binding ManualAssetId, UpdateSourceTrigger=PropertyChanged}" MaxLength="64" AutomationProperties.Name="{l:T Scan.Manual.Label}">
+              <TextBox.InputBindings><KeyBinding Key="Return" Command="{Binding SubmitManualCommand}" /></TextBox.InputBindings>
+            </TextBox>
+          </DockPanel>
+        </StackPanel>
+        <TextBlock c:UiBehaviors.RevealOnText="True" Text="{Binding Problem}" Foreground="{DynamicResource Brush.Danger}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,8,0,0" />
+      </StackPanel>
+    </Border>
+  </DataTemplate>
+
   <DataTemplate DataType="{x:Type p:DailyIssueViewModel}">
     <c:StatePanel State="{Binding State}" Error="{Binding LoadError}" RetryCommand="{Binding RefreshCommand}">
       <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
@@ -699,7 +776,8 @@
                 </DataGrid>
               </Border>
             </StackPanel>
-            <Border Grid.Column="2" Style="{StaticResource Panel}" VerticalAlignment="Top">
+            <StackPanel Grid.Column="2">
+            <Border Style="{StaticResource Panel}" VerticalAlignment="Top">
               <StackPanel>
                 <TextBlock Text="{Binding IssueTitle}" Style="{StaticResource Text.Subtitle}" TextWrapping="Wrap" Margin="0,0,0,12" />
                 <c:FormField Label="{l:T DailyIssue.Field.Weapon}" IsRequired="True" Margin="0,0,0,12">
@@ -712,6 +790,8 @@
                 <Button Style="{StaticResource Button.Primary.Large}" HorizontalAlignment="Left" Content="{l:T DailyIssue.Btn.Issue}" Command="{Binding IssueCommand}" IsEnabled="{Binding CanIssue}" />
               </StackPanel>
             </Border>
+            <ContentControl Content="{Binding IssueScan}" Focusable="False" />
+            </StackPanel>
           </Grid>
 
           <!-- 2. Takeback -->
@@ -731,7 +811,8 @@
                 </DataGrid.Columns>
               </DataGrid>
             </Border>
-            <Border Grid.Column="2" Style="{StaticResource Panel}" VerticalAlignment="Top">
+            <StackPanel Grid.Column="2">
+            <Border Style="{StaticResource Panel}" VerticalAlignment="Top">
               <StackPanel>
                 <TextBlock Text="{Binding TakebackTitle}" Style="{StaticResource Text.Subtitle}" TextWrapping="Wrap" Margin="0,0,0,12" />
                 <StackPanel Visibility="{Binding HasOutSelection, Converter={StaticResource BoolToVisible}}">
@@ -749,6 +830,8 @@
                 </StackPanel>
               </StackPanel>
             </Border>
+            <ContentControl Content="{Binding ReturnScan}" Focusable="False" />
+            </StackPanel>
           </Grid>
 
           <!-- Today's transactions -->

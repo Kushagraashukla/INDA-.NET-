@@ -24,50 +24,27 @@ public sealed class SopStarterService(MaintenanceService maintenance, IMaintenan
         ("AMMUNITION_ACCOUNT", "Ammunition account inspection"),
         ("SPECIAL", "Independent/special inspection"),
         ("ANNUAL", "Annual/periodic verification"),
+        (FiringCleaningTypes.PreFiring, "Cleaning of arms before firing"),
+        (FiringCleaningTypes.PostFiring, "Cleaning of arms after firing"),
     ];
 
+    // Five checklist lines, one from each SOP 7.1 group, in the SOP's own words (shortened from the full 25-line list for the demonstration).
     private static readonly (string Group, string[] Lines)[] Checklist =
     [
-        ("Documentation",
-        [
-            "Prescribed registers and documents are available.",
-            "Entries are current, complete and authenticated.",
-            "Transactions are supported by proper authority.",
-            "No unexplained alterations, overwriting or missing references exist.",
-            "Pending issues and returns are recorded.",
-            "Previous inspection observations have been actioned.",
-            "Handing/taking-over documentation is complete.",
-        ]),
-        ("Inventory accounting",
-        [
-            "Primary inventory account reconciles with authorised holdings.",
-            "Subsidiary records reconcile with primary accounts.",
-            "Transfers are supported by documentation.",
-            "Unserviceable equipment and repair cases are properly accounted for.",
-            "Deficiencies have been reported and tracked.",
-        ]),
-        ("Maintenance",
-        [
-            "Technical inspections are documented.",
-            "Repair demands and correspondence are traceable.",
-            "Defective equipment is accounted for.",
-            "Technical certification is available where required.",
-        ]),
-        ("Ammunition accounting",
-        [
-            "Separate prescribed ammunition records are maintained.",
-            "Receipts, issues, expenditure and returns are supported by authority.",
-            "Balances are reconciled under the prescribed system.",
-            "Outstanding discrepancies are reported.",
-        ]),
-        ("Administration",
-        [
-            "Appointment orders are current.",
-            "Responsibilities are clearly assigned.",
-            "Handing/taking-over certificates are available.",
-            "Inspection observations have action owners and target dates.",
-            "Reports are submitted to the competent authority.",
-        ]),
+        ("Documentation", ["Entries are current, complete and authenticated."]),
+        ("Inventory accounting", ["Primary inventory account reconciles with authorised holdings."]),
+        ("Maintenance", ["Defective equipment is accounted for."]),
+        ("Ammunition accounting", ["Balances are reconciled under the prescribed system."]),
+        ("Administration", ["Inspection observations have action owners and target dates."]),
+    ];
+
+    // A short working checklist per cleaning type for a rifle (four points each). The points are a draft for the armourer to confirm; the client's own list (OQ-09) replaces them.
+    private static readonly (string Code, string TemplateCode, string Name, string[] Lines)[] Cleaning =
+    [
+        (FiringCleaningTypes.PreFiring, "CLEAN_PRE_FIRING", "Cleaning before firing",
+            ["Magazine removed and chamber checked empty.", "Barrel bore clean and free of obstruction.", "Bolt, gas parts and moving parts clean and lightly oiled.", "Sights, stock and sling undamaged."]),
+        (FiringCleaningTypes.PostFiring, "CLEAN_POST_FIRING", "Cleaning after firing",
+            ["Magazine removed and chamber checked empty.", "Barrel bore cleaned of fouling and lightly oiled.", "Bolt, gas parts and moving parts cleaned and lightly oiled.", "Arm checked for damage; any defect reported."]),
     ];
 
     public async Task<SopStarterResult> LoadAsync(CancellationToken cancellationToken)
@@ -103,6 +80,24 @@ public sealed class SopStarterService(MaintenanceService maintenance, IMaintenan
                     await maintenance.AddChecklistItemAsync(template, $"{group}: {line}", ChecklistResponseTypes.PassFailNa, true, cancellationToken).ConfigureAwait(false);
                     items++;
                 }
+            }
+
+            await maintenance.ActivateTemplateAsync(template, DateOnly.FromDateTime(DateTime.UtcNow), cancellationToken).ConfigureAwait(false);
+        }
+
+        foreach (var (typeCode, templateCode, name, lines) in Cleaning)
+        {
+            var type = await data.FindInspectionTypeByCodeAsync(typeCode, cancellationToken).ConfigureAwait(false);
+            if (type is null || (await data.GetTemplateVersionsAsync(templateCode, cancellationToken).ConfigureAwait(false)).Count > 0)
+            {
+                continue;
+            }
+
+            var template = await maintenance.CreateTemplateAsync(templateCode, type.Id, null, name, cancellationToken).ConfigureAwait(false);
+            foreach (var line in lines)
+            {
+                await maintenance.AddChecklistItemAsync(template, line, ChecklistResponseTypes.PassFail, true, cancellationToken).ConfigureAwait(false);
+                items++;
             }
 
             await maintenance.ActivateTemplateAsync(template, DateOnly.FromDateTime(DateTime.UtcNow), cancellationToken).ConfigureAwait(false);

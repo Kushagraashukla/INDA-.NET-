@@ -11,9 +11,13 @@ public sealed class ScanWeaponTests
 {
     private static readonly UnitListItem Unit = new(Guid.NewGuid(), null, Guid.NewGuid(), "BN", "Battalion", "Bn", true);
 
-    private static (ScanWeaponViewModel Vm, StubHandler Handler) Page(params object[] rows)
+    private static (ScanWeaponViewModel Vm, StubHandler Handler) Page(params object[] rows) => PageWithDuty(null, rows);
+
+    private static (ScanWeaponViewModel Vm, StubHandler Handler) PageWithDuty(object? dutyWeapon, params object[] rows)
     {
-        var handler = new StubHandler(_ => StubHandler.Json(rows));
+        var handler = new StubHandler(req => req.RequestUri!.AbsolutePath.EndsWith("scanned-weapon", StringComparison.Ordinal)
+            ? dutyWeapon is null ? StubHandler.Problem(System.Net.HttpStatusCode.NotFound, "Not Found") : StubHandler.Json(dutyWeapon)
+            : StubHandler.Json(rows));
         var world = new ClientWorld(handler);
         world.SignedInAt(Unit, Guid.NewGuid(), Capability.StockView);
         return (new ScanWeaponViewModel(world.Context), handler);
@@ -43,6 +47,24 @@ public sealed class ScanWeaponTests
 
         Assert.NotNull(vm.ActionMessage);
         Assert.Contains("NOPE-1", vm.ActionMessage!.Title, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_weapon_the_register_hides_but_the_units_scope_finds_is_looked_up_there_and_leaves_no_error()
+    {
+        var duty = new
+        {
+            serializedItemId = Guid.NewGuid(), assetId = "RFL/WPR/000003", itemTypeId = Guid.NewGuid(), nomenclature = "Rifle, INSAS", categoryName = "Rifles",
+            serialNumber = "DEMO-RFL-0003", storeName = "Battalion Main Store", presenceCode = "IN_STORE", serviceabilityCode = "SERVICEABLE", assigned = false,
+        };
+        var (vm, handler) = PageWithDuty(duty);
+        vm.ScanText = "RFL/WPR/000003";
+
+        await vm.FindCommand.ExecuteAsync(null);
+
+        Assert.Contains(handler.Requests, r => r.Path.Contains("api/duty/scanned-weapon", StringComparison.Ordinal));
+        Assert.Null(vm.ActionMessage);
+        Assert.Null(vm.ScanText);
     }
 
     [Fact]

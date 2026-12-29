@@ -1,0 +1,53 @@
+<!-- Shared Inspection & Verification task table and the Inspection requests page: the same layout in every role's portal. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:l="clr-namespace:Inventory.Desktop.Localization"
+                    xmlns:c="clr-namespace:Inventory.Desktop.Views.Components"
+                    xmlns:p="clr-namespace:Inventory.Desktop.ViewModels.Pages">
+
+  <!-- The task table: Inspection number, type, current stage, received, due, status, required next action. -->
+  <DataTemplate DataType="{x:Type p:InspectionTaskList}">
+    <StackPanel>
+      <Border Style="{StaticResource Panel}" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisible}}">
+        <TextBlock Text="{Binding EmptyText}" TextWrapping="Wrap" />
+      </Border>
+      <Border Style="{StaticResource Panel.Flush}" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToCollapsed}}">
+        <DataGrid ItemsSource="{Binding Rows}" IsReadOnly="True" AutomationProperties.Name="{l:T Ins.MyTasks}">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Number}" Width="1.5*" />
+            <DataGridTextColumn Header="{l:T Ver.Col.Type}" Binding="{Binding TypeName}" Width="1.8*" />
+            <DataGridTextColumn Header="{l:T Ins.Col.Stage}" Binding="{Binding Stage}" Width="1.5*" />
+            <DataGridTextColumn Header="{l:T Ins.Col.Received}" Binding="{Binding Received}" Width="1.5*" />
+            <DataGridTextColumn Header="{l:T Ver.Col.Due}" Binding="{Binding Due}" Width="*" />
+            <DataGridTextColumn Header="{l:T Column.Status}" Binding="{Binding Status}" Width="1.4*" />
+            <DataGridTextColumn Header="{l:T Ins.Col.Next}" Binding="{Binding Next}" Width="1.6*" />
+            <DataGridTemplateColumn Width="80">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <Button Style="{StaticResource Button.Link}" Content="{l:T Coord.Open}" AutomationProperties.Name="{l:T Coord.Open}"
+                          Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+          </DataGrid.Columns>
+        </DataGrid>
+      </Border>
+    </StackPanel>
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type p:InspectionRequestsViewModel}">
+    <c:StatePanel State="{Binding State}" Error="{Binding LoadError}" RetryCommand="{Binding RefreshCommand}"
+                  EmptyTitle="{l:T Ver.Empty.Title}" EmptyText="{l:T Ver.Empty.Text}" EmptyGlyph="&#xE9D5;">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <StackPanel>
+          <c:MessageBar Message="{Binding ActionMessage}" />
+          <DockPanel Margin="0,0,0,12">
+            <ComboBox DockPanel.Dock="Right" Width="220" ItemsSource="{Binding Filters}" SelectedItem="{Binding SelectedFilter}" AutomationProperties.Name="{l:T Ins.Filter}" />
+            <TextBlock Text="{Binding Summary}" Style="{StaticResource Text.Secondary}" VerticalAlignment="Center" TextWrapping="Wrap" />
+          </DockPanel>
+          <ContentControl Content="{Binding Tasks}" Focusable="False" />
+        </StackPanel>
+      </ScrollViewer>
+    </c:StatePanel>
+  </DataTemplate>
+</ResourceDictionary>

@@ -29,6 +29,10 @@ public sealed record LoginRequest(string Username, string Password);
 
 public sealed record LoginResponse(Guid UserId, bool MustChangePassword, string? Token);
 
+public sealed record DevAccount(string Username, string DisplayName);
+
+public sealed record DevLoginRequest(string Username);
+
 public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 
 public sealed record SetupStatusResponse(bool SetupPending);
@@ -230,7 +234,7 @@ public sealed record VerificationListItem(Guid Id, string VerificationNumber, Gu
 
 public sealed record DiscrepancyListItem(Guid Id, string DiscrepancyNumber, string DiscrepancyTypeCode, Guid UnitId, Guid? StoreId, Guid ItemTypeId, Guid? SerializedItemId, int QuantityDifference, DateTime DetectedAt, string StatusCode, string? ResolutionCode);
 
-public sealed record VerificationRequest(Guid UnitId, Guid? StoreId, DateTime StartedAt, string? SourceReference, string? Remarks);
+public sealed record VerificationRequest(Guid UnitId, Guid? StoreId, DateTime StartedAt, string? SourceReference, string? Remarks, bool IsAnnual = false, bool IsBlindCount = false);
 
 public sealed record CountRequest(Guid ItemTypeId, Guid? SerializedItemId, Guid? LotId, int CountedQuantity, string? Remarks);
 
@@ -284,7 +288,7 @@ public sealed record SessionProfile(
 
 public sealed record TeamListItem(Guid Id, Guid UnitId, string TeamCode, string Name, Guid? LeaderPersonId, bool IsActive);
 
-public sealed record AssignmentLineView(Guid LineId, int LineNo, Guid ItemTypeId, Guid? SerializedItemId, Guid? LotId, int Issued, int Returned, int Outstanding);
+public sealed record AssignmentLineView(Guid LineId, int LineNo, Guid ItemTypeId, Guid? SerializedItemId, Guid? LotId, int Issued, int Returned, int Outstanding, string? SerialNumber = null);
 
 public sealed record InspectionTypeListItem(Guid Id, string TypeCode, string Name, string? NameLocal, int? FrequencyMonths, bool IsActive);
 
@@ -298,7 +302,34 @@ public sealed record InspectionResponseView(Guid ChecklistItemId, string? Respon
 
 public sealed record InspectionItemView(Guid Id, Guid? SerializedItemId, Guid? LotId, string ResultCode, string? Remarks, IReadOnlyList<InspectionResponseView> Responses);
 
-public sealed record InspectionDetail(InspectionListItem Inspection, Guid? TemplateId, Guid? ScheduleId, Guid? InspectorPersonId, string? SourceReference, string? Remarks, Guid? ApprovalRequestId, IReadOnlyList<InspectionItemView> Items);
+public sealed record InspectionTrailStep(
+    int StepNo,
+    string Title,
+    string State,
+    string? ActorName,
+    DateTime? OccurredAt,
+    string? Detail);
+
+public sealed record InspectionOverview(
+    string UnitName,
+    string InspectionTypeName,
+    string? StoreName,
+    string? TemplateName,
+    DateOnly? ScheduleNextDueDate,
+    DateTime CreatedAt,
+    string RecordedByName,
+    string? InspectorName,
+    string? SupervisorName,
+    string? SubmittedByName,
+    DateTime? SubmittedAt,
+    DateTime? ApprovalCompletedAt,
+    string? ApprovalStatusCode,
+    string? DecidedByName,
+    IReadOnlyList<ApprovalStepView> ApprovalSteps,
+    IReadOnlyList<ReviewActionListItem> Observations,
+    IReadOnlyList<InspectionTrailStep> Steps);
+
+public sealed record InspectionDetail(InspectionListItem Inspection, Guid? TemplateId, Guid? ScheduleId, Guid? InspectorPersonId, string? SourceReference, string? Remarks, Guid? ApprovalRequestId, IReadOnlyList<InspectionItemView> Items, InspectionOverview? Overview = null);
 
 public sealed record CreateInspection(Guid InspectionTypeId, Guid UnitId, DateTime InspectedAt, Guid? TemplateId = null, Guid? ScheduleId = null, Guid? StoreId = null,
     Guid? InspectorPersonId = null, Guid? SupervisorPersonId = null, string? SourceReference = null, string? Remarks = null);
@@ -307,11 +338,19 @@ public sealed record ChecklistResponseInput(Guid ChecklistItemId, string? Respon
 
 public sealed record InspectionItemRequest(Guid? SerializedItemId, Guid? LotId, string ResultCode, IReadOnlyList<ChecklistResponseInput> Responses, string? Remarks);
 
-public sealed record CountLineView(Guid Id, Guid ItemTypeId, Guid? SerializedItemId, Guid? LotId, int BookQuantity, int CountedQuantity, string? Remarks, int Difference);
+public sealed record CountLineView(Guid Id, Guid ItemTypeId, Guid? SerializedItemId, Guid? LotId, int BookQuantity, int CountedQuantity, string? Remarks, int Difference, bool BookHidden = false);
 
 public sealed record VerificationMemberView(Guid PersonId, string? MemberRole);
 
-public sealed record VerificationDetail(VerificationListItem Verification, string? SourceReference, string? Remarks, IReadOnlyList<CountLineView> Counts, IReadOnlyList<VerificationMemberView> Members);
+public sealed record VerificationDetail(
+    VerificationListItem Verification,
+    string? SourceReference,
+    string? Remarks,
+    IReadOnlyList<CountLineView> Counts,
+    IReadOnlyList<VerificationMemberView> Members,
+    bool IsAnnual = false,
+    bool IsBlindCount = false,
+    IReadOnlyList<DiscrepancyListItem>? Discrepancies = null);
 
 public sealed record ApprovalRuleStepView(int StepNo, Guid? RequiredRoleId, string? RequiredRoleCode, Guid? RequiredAppointmentId, bool AllowPriorStepApprover, string StepActionCode = "APPROVE");
 
@@ -381,7 +420,8 @@ public sealed record GuidanceStep(int No, string Code, string State, string? Rol
 
 public sealed record WorkTask(
     string Kind, string SubjectType, Guid SubjectId, string Reference, string ActionCode, string? StepActionCode, string? PortalCode,
-    string? RequiredRoleCode, Guid ScopeUnitId, bool CanActNow, DateTime Since);
+    string? RequiredRoleCode, Guid ScopeUnitId, bool CanActNow, DateTime Since,
+    string? Title = null, string? StageCode = null, DateOnly? DueDate = null, string? Detail = null);
 
 public sealed record StepEligibility(bool CanDecideNow, string? Reason);
 
@@ -403,7 +443,7 @@ public sealed record PersonProfileView(
     Guid Id, string PersonnelNumber, string FullName, string? FullNameLocal, Guid? RankValueId, string StatusCode, string? Remarks, Guid? UnitId,
     string? RegistrationStatus, Guid? RegistrationRequestId, IReadOnlyList<PostingView> Postings, IReadOnlyList<HeldItemView> Holdings, IReadOnlyList<CustodyEventView> History);
 
-public sealed record FiringListItem(Guid Id, string FiringNumber, Guid UnitId, DateTime TrainingDate, string Purpose, string AuthorityReference, string StatusCode, int? IssuedQuantity, int? ExpendedQuantity, int? ReturnedQuantity);
+public sealed record FiringListItem(Guid Id, string FiringNumber, Guid UnitId, DateTime TrainingDate, string Purpose, string AuthorityReference, string StatusCode, int? IssuedQuantity, int? ExpendedQuantity, int? ReturnedQuantity, Guid? PreInspectionId = null, Guid? PreCleaningId = null, Guid? PostInspectionId = null, Guid? PostCleaningId = null);
 
 public sealed record LinkDocumentRequest(Guid DocumentId);
 
@@ -415,7 +455,51 @@ public sealed record HandoverListItem(Guid Id, string HandoverNumber, Guid UnitI
 
 public sealed record HandoverDecisionRequest(string? Remarks);
 
-public sealed record RecordObservationRequest(Guid UnitId, string Observation, string Risk, string CorrectiveAction, Guid OwnerPersonId, DateOnly DueDate, Guid? InspectionId);
+public sealed record RecordObservationRequest(Guid UnitId, string Observation, string Risk, string CorrectiveAction, Guid? OwnerPersonId, DateOnly? DueDate, Guid? InspectionId);
+
+public sealed record ReviewActionListItem(
+    Guid Id,
+    string ActionNumber,
+    Guid UnitId,
+    string ReviewMonth,
+    string KindCode,
+    string? Observation,
+    string? Risk,
+    string Decision,
+    Guid OwnerPersonId,
+    string OwnerName,
+    DateOnly TargetDate,
+    string StatusCode,
+    string ObservationState,
+    DateTime RecordedAt,
+    string RecordedByName,
+    DateTime? CompletedAt,
+    string? CompletionRemarks,
+    Guid? InspectionId,
+    string? InspectionNumber,
+    string? ReviewedByName,
+    DateTime? ReviewedAt,
+    int EvidenceCount,
+    int ReopenCount,
+    string? LastReopenReason,
+    Guid RecordedByUserId = default);
+
+public sealed record ObservationEvidenceItem(
+    Guid Id,
+    Guid ActionId,
+    string FileName,
+    string ContentType,
+    long ByteLength,
+    string ContentSha256,
+    string? Remarks,
+    Guid UploadedByUserId,
+    DateTime UploadedAt);
+
+public sealed record CompleteReviewActionRequest(string Remarks);
+
+public sealed record ReopenObservationRequest(string Reason);
+
+public sealed record UploadEvidenceRequest(string FileName, byte[] Content, string? Remarks);
 
 public sealed record SopStarterResult(int InspectionTypesAdded, int ChecklistItemsAdded);
 

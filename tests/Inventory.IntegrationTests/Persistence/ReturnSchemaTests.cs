@@ -1,4 +1,4 @@
-using Inventory.Application.Modules.Transactions;
+﻿using Inventory.Application.Modules.Transactions;
 using Inventory.Domain.Modules.Demands;
 using Inventory.Domain.Modules.Transactions;
 using Inventory.Infrastructure.Persistence;
@@ -191,7 +191,7 @@ public sealed class ReturnSchemaTests
         using var h = await Wrap(await CreateAsync());
         var f = h.F;
         Violates(await f.FailsAsync(f.Request(change: r => r.StatusCode = "ASSESSED")), SqliteConstraint.Check, "ck_dmd_return_request_status_code");
-        Violates(await f.FailsAsync(f.Request(change: r => r.StatusCode = "UNRETURNED")), SqliteConstraint.Check, "ck_dmd_return_request_status_code");
+        Violates(await f.FailsAsync(f.Request(change: r => r.StatusCode = "UNRETURNED")), SqliteConstraint.Check, "ck_dmd_return_request_cancelled_has_reason"); // a valid status, but it needs its reason
 
         var t = f.T0;
         var other = f.W.CheckerUserId;
@@ -401,7 +401,7 @@ public sealed class ReturnSchemaTests
         using var db = await SchemaTestDatabase.CreateAsync(Ct);
         long Count(IEnumerable<Dictionary<string, object?>> rows) => (long)rows.Single()["n"]!;
         const string tables = "SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '\\_\\_%' ESCAPE '\\'";
-        Assert.Equal(114L, Count(await db.QueryAsync(tables, Ct)));
+        Assert.Equal(132L, Count(await db.QueryAsync(tables, Ct)));
 
         await using (var context = db.NewContext())
         {
@@ -417,7 +417,7 @@ public sealed class ReturnSchemaTests
             await context.Database.MigrateAsync(Ct);
         }
 
-        Assert.Equal(114L, Count(await db.QueryAsync(tables, Ct)));
+        Assert.Equal(132L, Count(await db.QueryAsync(tables, Ct)));
         Assert.Equal(2L, Count(await db.QueryAsync("SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name LIKE 'dmd_return_%'", Ct)));
         Assert.Equal(7L, Count(await db.QueryAsync("SELECT count(*) AS n FROM sqlite_master WHERE type = 'index' AND name LIKE '%dmd_return_%' AND name NOT LIKE 'sqlite_autoindex%'", Ct)));
     }

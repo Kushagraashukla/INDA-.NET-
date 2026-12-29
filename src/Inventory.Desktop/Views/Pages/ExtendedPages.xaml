@@ -159,17 +159,146 @@
           <!-- Header of an existing inspection -->
           <Border Style="{StaticResource Panel}" Margin="0,0,0,16" Visibility="{Binding IsNew, Converter={StaticResource BoolToCollapsed}}">
             <DockPanel>
-              <Button DockPanel.Dock="Right" Style="{StaticResource Button.Primary}" Command="{Binding SubmitCommand}" Content="{l:T Inspection.Submit}" VerticalAlignment="Top"
-                      Visibility="{Binding CanEdit, Converter={StaticResource BoolToVisible}}" />
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                <Button Style="{StaticResource Button.Secondary}" Command="{Binding OpenApprovalsCommand}" Content="{l:T Inspection.Lookup.OpenApprovals}" Margin="0,0,8,0"
+                        Visibility="{Binding CanOpenApprovals, Converter={StaticResource BoolToVisible}}" />
+                <Button Style="{StaticResource Button.Secondary}" Command="{Binding PrintChecklistCommand}" Content="{l:T Inspection.PrintChecklist}" Margin="0,0,8,0" />
+                <Button Style="{StaticResource Button.Secondary}" Command="{Binding RecordObservationCommand}" Content="{l:T Inspection.RecordObservation}" Margin="0,0,8,0"
+                        Visibility="{Binding CanRecordObservation, Converter={StaticResource BoolToVisible}}" />
+                <Button Style="{StaticResource Button.Primary}" Command="{Binding SubmitCommand}" Content="{l:T Inspection.Submit}"
+                        Visibility="{Binding CanEdit, Converter={StaticResource BoolToVisible}}" />
+              </StackPanel>
               <StackPanel>
                 <TextBlock Text="{l:T Inspection.Title}" Style="{StaticResource Text.Overline}" />
                 <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                   <TextBlock Text="{Binding Number}" Style="{StaticResource Text.Title}" FontFamily="{DynamicResource Font.Mono}" Margin="0,0,14,0" />
                   <c:StatusBadge Status="{Binding Status}" />
                 </StackPanel>
-                <TextBlock Text="{Binding Template.Name, FallbackValue=''}" Style="{StaticResource Text.Secondary}" Margin="0,6,0,0" />
+                <TextBlock Text="{Binding TemplateDisplay}" Style="{StaticResource Text.Secondary}" Margin="0,6,0,0" />
               </StackPanel>
             </DockPanel>
+          </Border>
+
+          <!-- Full lookup: details, people, submitted/approved by -->
+          <Border Style="{StaticResource Panel}" Margin="0,0,0,16" Visibility="{Binding HasOverview, Converter={StaticResource BoolToVisible}}">
+            <StackPanel>
+              <TextBlock Text="{l:T Inspection.Lookup.Overview}" Style="{StaticResource Text.Overline}" Margin="0,0,0,10" />
+              <UniformGrid Columns="3">
+                <c:Fact Label="{l:T Inspection.Field.Type}"><TextBlock Text="{Binding InspectionTypeDisplay}" TextWrapping="Wrap" /></c:Fact>
+                <c:Fact Label="{l:T Document.Field.Unit}"><TextBlock Text="{Binding UnitDisplay}" TextWrapping="Wrap" /></c:Fact>
+                <c:Fact Label="{l:T Facet.Location}"><TextBlock Text="{Binding StoreDisplay}" TextWrapping="Wrap" /></c:Fact>
+                <c:Fact Label="{l:T Inspection.Field.Template}"><TextBlock Text="{Binding TemplateDisplay}" TextWrapping="Wrap" /></c:Fact>
+                <c:Fact Label="{l:T Inspection.Field.Date}"><TextBlock Text="{Binding Detail.Inspection.InspectedAt, Converter={StaticResource LocalTime}}" /></c:Fact>
+                <c:Fact Label="{l:T Column.NextDue}"><TextBlock Text="{Binding ScheduleDueDisplay}" /></c:Fact>
+                <c:Fact Label="{l:T Inspection.Lookup.RecordedBy}"><TextBlock Text="{Binding RecordedByDisplay}" TextWrapping="Wrap" /></c:Fact>
+                <c:Fact Label="{l:T Inspection.Lookup.SubmittedBy}"><TextBlock Text="{Binding SubmittedByDisplay}" TextWrapping="Wrap" /></c:Fact>
+                <c:Fact Label="{l:T Inspection.Lookup.DecidedBy}"><TextBlock Text="{Binding DecidedByDisplay}" TextWrapping="Wrap" /></c:Fact>
+                <c:Fact Label="{l:T Inspection.Lookup.Inspector}"><TextBlock Text="{Binding InspectorDisplay}" TextWrapping="Wrap" /></c:Fact>
+                <c:Fact Label="{l:T Inspection.Lookup.Supervisor}"><TextBlock Text="{Binding SupervisorDisplay}" TextWrapping="Wrap" /></c:Fact>
+                <c:Fact Label="{l:T Workflow.Field.Source}"><TextBlock Text="{Binding SourceRefDisplay}" TextWrapping="Wrap" /></c:Fact>
+              </UniformGrid>
+              <c:Fact Label="{l:T Workflow.Field.Remarks}" Margin="0,4,0,0"><TextBlock Text="{Binding RemarksDisplay}" TextWrapping="Wrap" /></c:Fact>
+            </StackPanel>
+          </Border>
+
+          <!-- Workflow progress: steps done and next steps -->
+          <Border Style="{StaticResource Panel}" Margin="0,0,0,16" Visibility="{Binding HasOverview, Converter={StaticResource BoolToVisible}}">
+            <StackPanel>
+              <TextBlock Text="{l:T Inspection.Lookup.Trail}" Style="{StaticResource Text.Overline}" Margin="0,0,0,10" />
+              <ItemsControl ItemsSource="{Binding TrailSteps}" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1" Padding="0,8">
+                      <DockPanel>
+                        <Border x:Name="StateChip" DockPanel.Dock="Right" Padding="8,2" CornerRadius="3" VerticalAlignment="Top" Margin="12,0,0,0"
+                                BorderThickness="1" Background="{DynamicResource Brush.NeutralTint}" BorderBrush="{DynamicResource Brush.NeutralBorder}">
+                          <TextBlock x:Name="StateText" Text="{Binding State}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Neutral}" />
+                        </Border>
+                        <StackPanel>
+                          <TextBlock FontWeight="SemiBold">
+                            <Run Text="{Binding StepNo, Mode=OneWay, StringFormat={}{0}. }" Foreground="{DynamicResource Brush.TextSecondary}" />
+                            <Run Text="{Binding Title, Mode=OneWay}" />
+                          </TextBlock>
+                          <TextBlock Text="{Binding Detail}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                          <TextBlock Style="{StaticResource Text.Caption}" Margin="0,2,0,0">
+                            <Run Text="{Binding ActorName, Mode=OneWay, TargetNullValue=''}" />
+                            <Run Text="  " />
+                            <Run Text="{Binding OccurredAt, Mode=OneWay, Converter={StaticResource LocalTime}, TargetNullValue=''}" />
+                          </TextBlock>
+                        </StackPanel>
+                      </DockPanel>
+                    </Border>
+                    <DataTemplate.Triggers>
+                      <DataTrigger Binding="{Binding State}" Value="DONE">
+                        <Setter TargetName="StateChip" Property="Background" Value="{DynamicResource Brush.SuccessTint}" />
+                        <Setter TargetName="StateChip" Property="BorderBrush" Value="{DynamicResource Brush.SuccessBorder}" />
+                        <Setter TargetName="StateText" Property="Foreground" Value="{DynamicResource Brush.Success}" />
+                      </DataTrigger>
+                      <DataTrigger Binding="{Binding State}" Value="NEXT">
+                        <Setter TargetName="StateChip" Property="Background" Value="{DynamicResource Brush.WarningTint}" />
+                        <Setter TargetName="StateChip" Property="BorderBrush" Value="{DynamicResource Brush.WarningBorder}" />
+                        <Setter TargetName="StateText" Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+                      </DataTrigger>
+                      <DataTrigger Binding="{Binding State}" Value="BLOCKED">
+                        <Setter TargetName="StateChip" Property="Background" Value="{DynamicResource Brush.DangerTint}" />
+                        <Setter TargetName="StateChip" Property="BorderBrush" Value="{DynamicResource Brush.DangerBorder}" />
+                        <Setter TargetName="StateText" Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                      </DataTrigger>
+                    </DataTemplate.Triggers>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+
+          <!-- Approval chain table -->
+          <Border Style="{StaticResource Panel.Flush}" Margin="0,0,0,16" Visibility="{Binding HasApprovalSteps, Converter={StaticResource BoolToVisible}}">
+            <StackPanel>
+              <TextBlock Text="{l:T Inspection.Lookup.ApprovalChain}" Style="{StaticResource Text.Subtitle}" Margin="20,14,20,10" />
+              <DataGrid ItemsSource="{Binding ApprovalSteps}" AutomationProperties.Name="{l:T Inspection.Lookup.ApprovalChain}">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="#" Binding="{Binding StepNo}" Width="50" />
+                  <DataGridTextColumn Header="{l:T Inspection.Lookup.Role}" Binding="{Binding RequiredRoleName}" Width="*" />
+                  <DataGridTextColumn Header="{l:T Inspection.Lookup.Action}" Binding="{Binding StepActionCode, Converter={StaticResource StepActionText}}" Width="130" />
+                  <DataGridTemplateColumn Header="{l:T Column.Status}" Width="140">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <c:StatusBadge Status="{Binding DecisionCode, TargetNullValue=PENDING}" />
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                  <DataGridTextColumn Header="{l:T Inspection.Lookup.DecidedBy}" Binding="{Binding DecidedByName, TargetNullValue=—}" Width="*" />
+                  <DataGridTextColumn Header="{l:T Column.When}" Binding="{Binding DecidedAt, Converter={StaticResource LocalTime}, TargetNullValue=—}" Width="160" />
+                  <DataGridTextColumn Header="{l:T Workflow.Field.Remarks}" Binding="{Binding Remarks, TargetNullValue=—}" Width="*" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </StackPanel>
+          </Border>
+
+          <!-- Linked Annexure C observations -->
+          <Border Style="{StaticResource Panel.Flush}" Margin="0,0,0,16" Visibility="{Binding HasLinkedObservations, Converter={StaticResource BoolToVisible}}">
+            <StackPanel>
+              <DockPanel Margin="20,14,20,10">
+                <Button DockPanel.Dock="Right" Style="{StaticResource Button.Subtle}" Command="{Binding OpenObservationsCommand}" Content="{l:T Nav.Observations}" />
+                <TextBlock Text="{l:T Inspection.Lookup.Observations}" Style="{StaticResource Text.Subtitle}" VerticalAlignment="Center" />
+              </DockPanel>
+              <DataGrid ItemsSource="{Binding LinkedObservations}" AutomationProperties.Name="{l:T Inspection.Lookup.Observations}">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding ActionNumber}" Width="140" FontFamily="{DynamicResource Font.Mono}" />
+                  <DataGridTextColumn Header="{l:T Observation.Field.Observation}" Binding="{Binding Observation}" Width="2*" />
+                  <DataGridTextColumn Header="{l:T Observation.Field.Owner}" Binding="{Binding OwnerName}" Width="*" />
+                  <DataGridTextColumn Header="{l:T Observation.Field.Due}" Binding="{Binding TargetDate, Converter={StaticResource LocalTime}}" Width="110" />
+                  <DataGridTemplateColumn Header="{l:T Column.Status}" Width="150">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <c:StatusBadge Status="{Binding ObservationState}" />
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                  <DataGridTextColumn Header="{l:T Inspection.Lookup.ReviewedBy}" Binding="{Binding ReviewedByName, TargetNullValue=—}" Width="*" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </StackPanel>
           </Border>
 
           <!-- Step 2: record items with checklist answers -->
@@ -275,6 +404,10 @@
                   <TextBox Text="{Binding SourceReference, UpdateSourceTrigger=PropertyChanged}" MaxLength="100" AutomationProperties.Name="{l:T StockCount.Field.Reference}" />
                 </c:FormField>
               </Grid>
+              <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                <CheckBox IsChecked="{Binding IsAnnual}" Content="{l:T StockCount.Field.Annual}" Margin="0,0,24,0" AutomationProperties.Name="{l:T StockCount.Field.Annual}" />
+                <CheckBox IsChecked="{Binding IsBlindCount}" Content="{l:T StockCount.Field.Blind}" AutomationProperties.Name="{l:T StockCount.Field.Blind}" />
+              </StackPanel>
               <TextBlock Text="{Binding FormError}" Foreground="{DynamicResource Brush.Danger}" FontWeight="SemiBold" Margin="0,0,0,10" Visibility="{Binding FormError, Converter={StaticResource NullToVisible}}" />
               <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Command="{Binding StartCommand}" Content="{l:T StockCount.Start}" />
             </StackPanel>
@@ -283,8 +416,11 @@
           <!-- Header -->
           <Border Style="{StaticResource Panel}" Margin="0,0,0,16" Visibility="{Binding IsStarted, Converter={StaticResource BoolToVisible}}">
             <DockPanel>
-              <Button DockPanel.Dock="Right" Style="{StaticResource Button.Primary}" Command="{Binding CompleteCommand}" Content="{l:T StockCount.Complete}" VerticalAlignment="Top"
-                      Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisible}}" />
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                <Button Style="{StaticResource Button.Secondary}" Command="{Binding PrintCountSheetCommand}" Content="{l:T StockCount.PrintSheet}" Margin="0,0,8,0" />
+                <Button Style="{StaticResource Button.Primary}" Command="{Binding CompleteCommand}" Content="{l:T StockCount.Complete}"
+                        Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisible}}" />
+              </StackPanel>
               <StackPanel>
                 <TextBlock Text="{l:T StockCount.Title}" Style="{StaticResource Text.Overline}" />
                 <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
@@ -341,7 +477,7 @@
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="{l:T Column.Item}" Binding="{Binding Item}" Width="2*" />
                   <DataGridTextColumn Header="{l:T Column.Identity}" Binding="{Binding Identity}" Width="*" />
-                  <DataGridTextColumn Header="{l:T StockCount.Column.Book}" Binding="{Binding Book, Converter={StaticResource Quantity}}" Width="110" />
+                  <DataGridTextColumn Header="{l:T StockCount.Column.Book}" Binding="{Binding BookText}" Width="110" />
                   <DataGridTextColumn Header="{l:T StockCount.Field.Counted}" Binding="{Binding Counted, Converter={StaticResource Quantity}}" Width="110" />
                   <DataGridTemplateColumn Header="{l:T Column.Difference}" Width="190">
                     <DataGridTemplateColumn.CellTemplate>
@@ -361,6 +497,21 @@
                     </DataGridTemplateColumn.CellTemplate>
                   </DataGridTemplateColumn>
                   <DataGridTextColumn Header="{l:T Workflow.Field.Remarks}" Binding="{Binding Remarks}" Width="*" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </StackPanel>
+          </Border>
+
+          <!-- W7 Discrepancy cases raised on completion -->
+          <Border Style="{StaticResource Panel.Flush}" Margin="0,16,0,0" Visibility="{Binding HasRaisedCases, Converter={StaticResource BoolToVisible}}">
+            <StackPanel>
+              <TextBlock Text="{l:T StockCount.W7Cases}" Style="{StaticResource Text.Subtitle}" Margin="20,14,20,10" />
+              <DataGrid ItemsSource="{Binding RaisedCases}" AutomationProperties.Name="{l:T StockCount.W7Cases}">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding DiscrepancyNumber}" Width="180" />
+                  <DataGridTextColumn Header="{l:T Column.Type}" Binding="{Binding DiscrepancyTypeCode}" Width="180" />
+                  <DataGridTextColumn Header="{l:T Column.Difference}" Binding="{Binding QuantityDifference}" Width="100" />
+                  <DataGridTextColumn Header="{l:T Column.Status}" Binding="{Binding StatusCode}" Width="160" />
                 </DataGrid.Columns>
               </DataGrid>
             </StackPanel>

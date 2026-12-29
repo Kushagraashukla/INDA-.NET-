@@ -24,14 +24,15 @@ public static class ReturnRequestRules
     {
         // The brief's step order. CANCELLED from REQUESTED only is a CONSERVATIVE PLACEHOLDER, not approved policy: when cancellation
         // after presentation is allowed is an open question for the authority. Refusing is the fail-closed default; revisit on approval.
-        [ReturnRequestStatuses.Requested] = [ReturnRequestStatuses.Presented, ReturnRequestStatuses.Cancelled],
-        [ReturnRequestStatuses.Presented] = [ReturnRequestStatuses.Received],
+        [ReturnRequestStatuses.Requested] = [ReturnRequestStatuses.Presented, ReturnRequestStatuses.Cancelled, ReturnRequestStatuses.Unreturned],
+        [ReturnRequestStatuses.Presented] = [ReturnRequestStatuses.Received, ReturnRequestStatuses.Unreturned],
         [ReturnRequestStatuses.Received] = [ReturnRequestStatuses.Verified],
         [ReturnRequestStatuses.Verified] = [ReturnRequestStatuses.Acknowledged],
         [ReturnRequestStatuses.Acknowledged] = [ReturnRequestStatuses.Accounted],
         [ReturnRequestStatuses.Accounted] = [ReturnRequestStatuses.Closed],
         [ReturnRequestStatuses.Closed] = [],
         [ReturnRequestStatuses.Cancelled] = [],
+        [ReturnRequestStatuses.Unreturned] = [],
     };
 
     private static readonly Dictionary<string, string[]> LineTransitions = new()
