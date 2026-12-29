@@ -255,9 +255,8 @@
                 <TextBox Text="{Binding AuthorityReference, UpdateSourceTrigger=PropertyChanged}" MaxLength="100" AutomationProperties.Name="{l:T Receive.Field.Authority}" />
               </c:FormField>
             </Grid>
-            <!-- Custody is a separate fact from ownership and location: asked for only when the store has no custodian -->
-            <c:FormField Label="{l:T Receive.Field.Custodian}" Hint="{l:T Receive.Field.Custodian.Hint}" Margin="0,16,0,0" Width="420" HorizontalAlignment="Left"
-                         Visibility="{Binding NeedsCustodian, Converter={StaticResource BoolToVisible}}">
+            <!-- Custody is a separate fact from ownership and location: the receiving authority who acknowledges is always asked for -->
+            <c:FormField Label="{l:T Receive.Field.Custodian}" Hint="{l:T Receive.Field.Custodian.Hint}" Margin="0,16,0,0" Width="420" HorizontalAlignment="Left" IsRequired="True">
               <ComboBox ItemsSource="{Binding People}" SelectedItem="{Binding Custodian}" DisplayMemberPath="FullName" Tag="{l:T Form.Choose}"
                         AutomationProperties.Name="{l:T Receive.Field.Custodian}" />
             </c:FormField>

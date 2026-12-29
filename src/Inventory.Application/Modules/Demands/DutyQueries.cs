@@ -107,17 +107,24 @@ public sealed class DutyQueries(
         var unitName = lines.FirstOrDefault()?.UnitName ?? string.Empty;
         return kind switch
         {
-            DutyDocumentKinds.DailySheet => DutyDocuments.DailySheet(
-                await BattalionNameAsync(unit, cancellationToken).ConfigureAwait(false), (await organization.FindUnitAsync(unit, cancellationToken).ConfigureAwait(false))?.Name ?? unitName, day,
-                lines.Where(l => On(l.IssuedAt) || On(l.ReturnedAt) || (l.IssuedAt is null && On(l.PreparedAt) && l.StatusCode is not (DutyIssueStatuses.Rejected or DutyIssueStatuses.Cancelled)))
-                    .OrderBy(l => l.IssuedAt ?? l.PreparedAt).ToList(),
-                (await data.ListDayClosesAsync(unit, cancellationToken).ConfigureAwait(false)).FirstOrDefault(c => c.DutyDate == day)),
+            DutyDocumentKinds.DailySheet => await DailySheetAsync(unit, day, unitName, lines, On, cancellationToken).ConfigureAwait(false),
             DutyDocumentKinds.IssueRegister => DutyDocuments.IssueRegister(unitName, day, lines.Where(l => On(l.IssuedAt) || (l.IssuedAt is null && On(l.PreparedAt))).OrderBy(l => l.PreparedAt).ToList()),
             DutyDocumentKinds.ReturnRegister => DutyDocuments.ReturnRegister(unitName, day, lines.Where(l => On(l.ReturnedAt) || On(l.ReturnVerifiedAt)).OrderBy(l => l.ReturnedAt).ToList()),
             DutyDocumentKinds.Outstanding => DutyDocuments.Outstanding(unitName, lines.Where(l => DutyIssueStatuses.IsOut(l.StatusCode)).OrderBy(l => l.IssuedAt).ToList()),
             DutyDocumentKinds.DamageSummary => DutyDocuments.DamageSummary(unitName, lines.Where(l => l.ReturnConditionCode == "DEFECT_REPORTED" || l.MismatchCount > 0 || l.DiscrepancyNumber is not null).ToList()),
             _ => throw new BusinessRuleException("duty.document.kind", "Unknown document."),
         };
+    }
+
+    /// <summary>The day's sheet: the day's own transactions plus any earlier line that this day's approval took over, so nothing approved is missing from the print.</summary>
+    private async Task<string> DailySheetAsync(Guid unit, DateOnly day, string unitName, IReadOnlyList<DutyIssueLineView> lines, Func<DateTime?, bool> on, CancellationToken cancellationToken)
+    {
+        var approval = (await data.ListDayClosesAsync(unit, cancellationToken).ConfigureAwait(false)).FirstOrDefault(c => c.DutyDate == day);
+        var taken = approval is null ? [] : await data.ListDayCloseLinesAsync(approval.Id, cancellationToken).ConfigureAwait(false);
+        var shown = lines.Where(l => on(l.IssuedAt) || on(l.ReturnedAt) || (l.IssuedAt is null && on(l.PreparedAt) && l.StatusCode is not (DutyIssueStatuses.Rejected or DutyIssueStatuses.Cancelled)))
+            .Concat(taken).GroupBy(l => l.Id).Select(g => g.First()).OrderBy(l => l.IssuedAt ?? l.PreparedAt).ToList();
+        return DutyDocuments.DailySheet(
+            await BattalionNameAsync(unit, cancellationToken).ConfigureAwait(false), (await organization.FindUnitAsync(unit, cancellationToken).ConfigureAwait(false))?.Name ?? unitName, day, shown, approval);
     }
 
     /// <summary>The name of the topmost unit above the company, for the heading of the sheet.</summary>

@@ -882,7 +882,7 @@ public sealed partial class DutyDeskViewModel(PageContext context) : PageViewMod
         var selected = SelectedIndent?.Item.Id;
         var indents = (await Api.DutyIndentsAsync(UnitId, ct)).Where(i => !i.IsDirect).ToList();
         Approved.Clear();
-        var lines = (await Api.DutyIssueLinesAsync(UnitId, "PREPARED,VERIFIED,ISSUED,HANDED_OVER,RETURN_PREPARED,RETURNED", ct)).Where(l => !l.IsDirect).ToList();
+        var lines = (await Api.DutyIssueLinesAsync(UnitId, "PREPARED,VERIFIED,ISSUED,HANDED_OVER,RETURN_PREPARED,RETURNED", ct)).ToList();
         foreach (var i in indents.Where(i => i.StatusCode == "APPROVED"))
         {
             var mine = lines.Where(l => l.IndentId == i.Id).Select(l => l.StatusCode).ToList();
@@ -895,6 +895,12 @@ public sealed partial class DutyDeskViewModel(PageContext context) : PageViewMod
         Damaged.Clear();
         foreach (var l in lines.Select(l => new DutyIssueRow(l)))
         {
+            // A Company NCO's direct issue is not worked at this desk, except that a damaged return still has to be reported to maintenance here.
+            if (l.Line.IsDirect && l.Line is not { ReturnConditionCode: "DEFECT_REPORTED", DefectId: null })
+            {
+                continue;
+            }
+
             if (l.Line.StatusCode is "PREPARED" or "VERIFIED" or "RETURN_PREPARED")
             {
                 Waiting.Add(l);
