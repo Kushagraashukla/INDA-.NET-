@@ -8,15 +8,25 @@
   <!-- ============================== Weapon register ============================== -->
   <DataTemplate DataType="{x:Type p:WeaponRegisterViewModel}">
     <DockPanel>
-      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12" LastChildFill="False">
-        <Button DockPanel.Dock="Right" Style="{StaticResource Button.Secondary}" Command="{Binding SearchNowCommand}" Content="{l:T Weapons.Search.Go}" Margin="10,0,0,0" />
-        <ComboBox DockPanel.Dock="Left" Margin="0,0,10,0" Width="240" ItemsSource="{Binding Models}" SelectedItem="{Binding Model}" DisplayMemberPath="Nomenclature"
-                  Tag="{l:T Weapons.AllModels}" AutomationProperties.Name="{l:T Weapons.AllModels}" />
-        <TextBox DockPanel.Dock="Left" MinWidth="220" MaxWidth="320" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Tag="{l:T Weapons.Search}"
+      <!-- Search and filters: category, then sub-category, then model (the one catalogue), and where the weapon is now -->
+      <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+        <TextBox Width="280" Margin="0,0,10,8" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Tag="{l:T Weapons.Search}"
                  AutomationProperties.Name="{l:T Weapons.Search}" ToolTip="{l:T Weapons.Search.Tip}">
           <TextBox.InputBindings><KeyBinding Key="Enter" Command="{Binding SearchNowCommand}" /></TextBox.InputBindings>
         </TextBox>
-      </DockPanel>
+        <Button Style="{StaticResource Button.Secondary}" Command="{Binding SearchNowCommand}" Content="{l:T Weapons.Search.Go}" Margin="0,0,16,8" />
+        <ComboBox Width="190" Margin="0,0,10,8" ItemsSource="{Binding Catalogue.Categories}" SelectedItem="{Binding Catalogue.Category}" DisplayMemberPath="Label"
+                  Tag="{l:T Weapons.Filter.Category}" AutomationProperties.Name="{l:T Weapons.Filter.Category}" />
+        <ComboBox Width="210" Margin="0,0,10,8" ItemsSource="{Binding Catalogue.Subcategories}" SelectedItem="{Binding Catalogue.Subcategory}" DisplayMemberPath="Label"
+                  Tag="{l:T Weapons.Filter.Subcategory}" AutomationProperties.Name="{l:T Weapons.Filter.Subcategory}"
+                  Visibility="{Binding Catalogue.HasSubcategories, Converter={StaticResource BoolToVisible}}" />
+        <ComboBox Width="210" Margin="0,0,10,8" ItemsSource="{Binding Catalogue.Models}" SelectedItem="{Binding Catalogue.Model}" DisplayMemberPath="Nomenclature"
+                  Tag="{l:T Weapons.AllModels}" AutomationProperties.Name="{l:T Weapons.AllModels}" />
+        <ComboBox Width="170" Margin="0,0,10,8" ItemsSource="{Binding Places}" SelectedItem="{Binding Place}" DisplayMemberPath="Label"
+                  Tag="{l:T Weapons.Filter.Place}" AutomationProperties.Name="{l:T Weapons.Filter.Place}" />
+        <Button Style="{StaticResource Button.Subtle}" Margin="0,0,0,8" Content="{l:T Weapons.Filter.Clear}" Command="{Binding ClearFiltersCommand}"
+                Visibility="{Binding HasFilters, Converter={StaticResource BoolToVisible}}" />
+      </WrapPanel>
       <TextBlock DockPanel.Dock="Top" Text="{Binding Count}" Style="{StaticResource Text.Secondary}" Margin="0,0,0,10" />
       <Grid>
         <Grid.ColumnDefinitions>

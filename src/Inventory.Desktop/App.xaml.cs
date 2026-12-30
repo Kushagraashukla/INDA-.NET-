@@ -188,6 +188,7 @@ public static class DesktopServiceCollectionExtensions
 
         services.AddSingleton<PreferenceStore>();
         services.AddSingleton<PhoneScanReceiver>();
+        services.AddSingleton<UsbScanReceiver>();
         services.AddSingleton(provider => new ScanSessionService(TimeProvider.System, provider.GetRequiredService<UserSession>()));
         services.AddSingleton<ThemeService>();
         services.AddSingleton<UserSession>();

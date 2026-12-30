@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -52,7 +53,18 @@ public sealed partial class ScannerPanelViewModel : ObservableObject
         _evaluate = evaluate;
         _confirm = confirm;
         _timer.Tick += (_, _) => Tick();
+        // Weak, so a closed page is not kept alive by the long-lived scan service.
+        WeakEventManager<ScanSessionService, EventArgs>.AddHandler(context.Scans, nameof(ScanSessionService.CableChanged), (_, _) => OnPropertyChanged(nameof(CableText)));
     }
+
+    /// <summary>What to tell the user about the USB cable right now (nothing until somebody is signed in).</summary>
+    public string? CableText => _context.Scans.Cable switch
+    {
+        CableState.Ready => L.Format("Scan.Cable.Ready", UsbScanReceiver.Port.ToString(CultureInfo.InvariantCulture)),
+        CableState.NoPhone => L["Scan.Cable.NoPhone"],
+        CableState.NoAdb => L["Scan.Cable.NoAdb"],
+        _ => null,
+    };
 
     private static Loc L => Loc.Instance;
 

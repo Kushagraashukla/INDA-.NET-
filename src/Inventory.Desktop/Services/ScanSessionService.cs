@@ -63,6 +63,23 @@ public sealed class ScanSessionService(TimeProvider clock, UserSession user)
     /// <summary>Raised after a new session has started (so it can be announced to the connected phone).</summary>
     public event EventHandler<ScanSession>? Opened;
 
+    /// <summary>Raised when <see cref="Cable"/> changes (always on the UI thread).</summary>
+    public event EventHandler? CableChanged;
+
+    /// <summary>Whether a phone is plugged in by USB cable (shown beside the scan buttons).</summary>
+    public CableState Cable
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                CableChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+    }
+
     public ScanSession? Current
     {
         get

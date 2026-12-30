@@ -21,6 +21,8 @@
     <!-- WithCulture=false: "Strings.hi.json" must stay in the main assembly, not become a "hi" satellite. -->
     <EmbeddedResource Include="Localization\Strings.*.json" WithCulture="false" LogicalName="Inventory.Desktop.Localization.%(Filename)%(Extension)" />
     <Content Include="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The phone scanner page, served to a phone on the USB cable (copy of the INDA-SCANNER site). -->
+    <Content Include="ScannerWeb\**" CopyToOutputDirectory="PreserveNewest" />
     <Resource Include="Assets\AppIcon.ico" />
     <Resource Include="Assets\IndianArmyLogo.png" />
   </ItemGroup>

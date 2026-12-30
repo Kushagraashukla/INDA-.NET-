@@ -21,16 +21,25 @@ public sealed partial class WeaponRegisterViewModel(PageContext context) : PageV
 
     public override string? SubtitleKey => "Weapons.Subtitle";
 
+    private IReadOnlyList<WeaponRow> _loaded = [];
+
+    private CatalogueFilter? _catalogue;
+
     public ObservableCollection<WeaponRow> Rows { get; } = [];
 
-    public IReadOnlyList<ItemTypeListItem> Models => Reference.ItemTypes.Where(i => i.IsActive && i.TrackingModeCode == "SERIALIZED")
-        .OrderBy(i => i.Nomenclature, StringComparer.CurrentCultureIgnoreCase).ToList();
+    /// <summary>Category → Subcategory → Model, from the one item catalogue (same choice as everywhere else).</summary>
+    public CatalogueFilter Catalogue => _catalogue ??= new CatalogueFilter(Reference, i => i.TrackingModeCode == "SERIALIZED", () => _ = LoadSafelyAsync(CancellationToken.None));
+
+    /// <summary>Where the weapon is now (only the places that occur in the register).</summary>
+    public ObservableCollection<DutyOption> Places { get; } = [];
+
+    [ObservableProperty]
+    public partial DutyOption? Place { get; set; }
 
     [ObservableProperty]
     public partial string? Search { get; set; }
 
-    [ObservableProperty]
-    public partial ItemTypeListItem? Model { get; set; }
+    public bool HasFilters => Catalogue.IsActive || Place is not null || !string.IsNullOrWhiteSpace(Search);
 
     [ObservableProperty]
     public partial WeaponRow? Selected { get; set; }
@@ -45,18 +54,51 @@ public sealed partial class WeaponRegisterViewModel(PageContext context) : PageV
 
     protected override async Task<bool> LoadAsync(CancellationToken ct)
     {
-        var rows = await Api.WeaponsAsync(UnitId, Search, Model?.Id, ct);
+        Catalogue.Rebuild();
+        _loaded = await Api.WeaponsAsync(UnitId, Search, Catalogue.Model?.Id, ct);
+
+        // The places offered are those that actually occur, so no choice can return an empty list by construction.
+        var chosen = Place?.Code;
+        Places.Clear();
+        foreach (var code in _loaded.Select(r => r.PresenceCode).Distinct().OrderBy(c => c, StringComparer.Ordinal))
+        {
+            Places.Add(DutyOption.Of("Presence.", code));
+        }
+
+        Place = chosen is null ? null : Places.FirstOrDefault(p => p.Code == chosen);
+
+        var allowed = Catalogue.AllowedItemTypeIds;
+        var rows = _loaded.Where(r => (!Catalogue.IsActive || allowed.Contains(r.ItemTypeId)) && (Place is null || r.PresenceCode == Place.Code)).ToList();
         Rows.Clear();
         foreach (var row in rows)
         {
             Rows.Add(row);
         }
 
-        Count = L.Format("Weapons.Count", rows.Count);
+        Count = Catalogue.IsActive || Place is not null ? L.Format("Weapons.Count.Filtered", rows.Count, _loaded.Count) : L.Format("Weapons.Count", rows.Count);
+        OnPropertyChanged(nameof(HasFilters));
         return rows.Count > 0;
     }
 
-    partial void OnModelChanged(ItemTypeListItem? value) => _ = LoadSafelyAsync(CancellationToken.None);
+    private bool _clearing;
+
+    partial void OnPlaceChanged(DutyOption? value)
+    {
+        if (!_clearing)
+        {
+            _ = LoadSafelyAsync(CancellationToken.None);
+        }
+    }
+
+    [RelayCommand]
+    private void ClearFilters()
+    {
+        _clearing = true;
+        Search = null;
+        Place = null;
+        _clearing = false;
+        Catalogue.Clear();
+    }
 
     partial void OnSelectedChanged(WeaponRow? value) => _ = ShowQuickAsync(value);
 

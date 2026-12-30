@@ -112,6 +112,7 @@ public sealed partial class ShellViewModel : ObservableObject
 {
     private readonly InventoryApi _api;
     private readonly PhoneScanReceiver _phoneScanner;
+    private readonly UsbScanReceiver _cableScanner;
     private readonly ScanSessionService _scans;
     private readonly ApiSession _apiSession;
     private readonly CapabilityProbe _probe;
@@ -131,9 +132,11 @@ public sealed partial class ShellViewModel : ObservableObject
         SetupViewModel setup,
         ChangePasswordViewModel changePassword,
         PhoneScanReceiver phoneScanner,
+        UsbScanReceiver cableScanner,
         ScanSessionService scans)
     {
         _phoneScanner = phoneScanner;
+        _cableScanner = cableScanner;
         _scans = scans;
         _api = api;
         _apiSession = apiSession;
@@ -481,19 +484,37 @@ public sealed partial class ShellViewModel : ObservableObject
     /// </summary>
     private void StartPhoneScanListener()
     {
+        // The phone reaches the computer either over Bluetooth or over a USB cable; both end in the same handler.
         _phoneScanner.Handler = OnPhonePayload;
+        _cableScanner.Handler = OnPhonePayload;
+        _cableScanner.CableChanged -= OnCableChanged;
+        _cableScanner.CableChanged += OnCableChanged;
         _scans.Opened -= OnScanSessionOpened;
         _scans.Opened += OnScanSessionOpened;
         _ = _phoneScanner.StartAsync();
+        _cableScanner.Start();
+        _scans.Cable = _cableScanner.Cable;
     }
 
-    private void OnScanSessionOpened(object? sender, ScanSession session) => _ = _phoneScanner.PushAsync(_scans.PairingCode(session));
+    private void OnScanSessionOpened(object? sender, ScanSession session)
+    {
+        var code = _scans.PairingCode(session);
+        _ = _phoneScanner.PushAsync(code);
+        _cableScanner.Push(code);
+    }
+
+    private void OnCableChanged(object? sender, CableState state) =>
+        System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => _scans.Cable = state);
 
     private void StopPhoneScanListener()
     {
         _phoneScanner.Handler = null;
+        _cableScanner.Handler = null;
         _scans.Opened -= OnScanSessionOpened;
+        _cableScanner.CableChanged -= OnCableChanged;
         _phoneScanner.Stop();
+        _cableScanner.Stop();
+        _scans.Cable = CableState.Off;
         _scans.Cancel();
     }
 

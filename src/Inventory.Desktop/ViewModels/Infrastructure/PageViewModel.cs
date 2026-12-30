@@ -82,6 +82,23 @@ public abstract partial class PageViewModel(PageContext context) : ObservableObj
 
     public string? Subtitle => SubtitleKey is null ? null : L[SubtitleKey];
 
+    /// <summary>
+    /// Subtitles that carry a rule the person must see before acting (an irreversible step, a restriction, a hand-over condition) stay on the page.
+    /// Every other subtitle is only explanation, so it is offered as a tooltip next to the title instead of using permanent screen space.
+    /// </summary>
+    private static readonly HashSet<string> s_subtitlesKeptVisible =
+    [
+        "Backups.Subtitle", "Loss.Subtitle", "Incoming.Subtitle", "Periods.Subtitle", "PrivateArm.Subtitle", "WReg.Subtitle", "WReg.Register.Subtitle",
+    ];
+
+    private bool SubtitleStaysVisible => SubtitleKey is not null && s_subtitlesKeptVisible.Contains(SubtitleKey);
+
+    /// <summary>The subtitle shown as a line under the title (only for subtitles that must stay visible).</summary>
+    public string? VisibleSubtitle => SubtitleStaysVisible ? Subtitle : null;
+
+    /// <summary>The subtitle offered as a tooltip beside the title.</summary>
+    public string? InfoSubtitle => SubtitleKey is null || SubtitleStaysVisible ? null : Subtitle;
+
     [ObservableProperty]
     public partial ViewState State { get; set; } = ViewState.Loading;
 
@@ -187,5 +204,7 @@ public abstract partial class PageViewModel(PageContext context) : ObservableObj
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(GroupTitle));
         OnPropertyChanged(nameof(Subtitle));
+        OnPropertyChanged(nameof(VisibleSubtitle));
+        OnPropertyChanged(nameof(InfoSubtitle));
     }
 }

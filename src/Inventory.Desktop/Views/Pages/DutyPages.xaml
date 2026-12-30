@@ -649,14 +649,18 @@
       <StackPanel>
         <!-- Ready -->
         <StackPanel Visibility="{Binding IsIdle, Converter={StaticResource BoolToVisible}}">
-          <TextBlock Text="{l:T Scan.Hint}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,0,0,10" />
+          <TextBlock Text="{l:T Scan.Hint}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,0,0,4" />
+          <TextBlock Text="{Binding CableText}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,0,0,10"
+                     Visibility="{Binding CableText, Converter={StaticResource NullToVisible}}" />
           <Button Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left" Content="{Binding StartText}" Command="{Binding StartCommand}" />
         </StackPanel>
 
         <!-- Waiting for the phone -->
         <StackPanel Visibility="{Binding IsWaiting, Converter={StaticResource BoolToVisible}}">
           <TextBlock Text="{Binding Headline}" Style="{StaticResource Text.Subtitle}" TextWrapping="Wrap" Margin="0,0,0,8" />
-          <TextBlock Text="{Binding Message}" Style="{StaticResource Text.Secondary}" Margin="0,8,0,0" />
+          <TextBlock Text="{Binding Message}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,8,0,0" />
+          <TextBlock Text="{Binding CableText}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,4,0,0"
+                     Visibility="{Binding CableText, Converter={StaticResource NullToVisible}}" />
           <TextBlock Text="{Binding Countdown}" Style="{StaticResource Text.Secondary}" Margin="0,2,0,8" />
           <Button Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left" Content="{l:T Common.Cancel}" Command="{Binding CancelCommand}" />
         </StackPanel>

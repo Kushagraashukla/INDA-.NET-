@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b2b22">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+<title>EkBharat Armoury Scanner</title>
+</head>
+<body>
+<header><h1>EkBharat Armoury Scanner</h1><span id="state" class="pill">Not connected</span></header>
+
+<nav>
+  <button data-tab="scan" class="on">Scan</button>
+  <button data-tab="make">Generate</button>
+  <button data-tab="link">Connection</button>
+</nav>
+
+<main>
+  <section id="scan">
+    <video id="cam" playsinline muted></video>
+    <p id="scanMsg" class="msg">Connect to the INDA computer first, then scan a weapon barcode.</p>
+    <button id="connectBtn" class="primary">Connect to INDA computer</button>
+    <button id="camBtn" class="primary">Start camera</button>
+    <form id="manual"><input id="manualId" placeholder="or type Asset ID" autocapitalize="characters" autocomplete="off"><button>Send</button></form>
+  </section>
+
+  <section id="make" hidden>
+    <label>Asset IDs, one per line</label>
+    <textarea id="ids" rows="4" placeholder="OPT/OPB/000005"></textarea>
+    <div class="row"><button id="makeBtn" class="primary">Generate</button><button id="printBtn">Print labels</button></div>
+    <div id="labels"></div>
+  </section>
+
+  <section id="link" hidden>
+    <p class="msg" id="linkMsg">Not connected to the INDA computer.</p>
+    <div id="cableBox" hidden><p>This phone is linked to the INDA computer by <b>USB cable</b>. It connects by itself. If it says not connected, check the cable and reload this page.</p></div>
+    <div class="row"><button id="pair" class="primary">Connect to INDA computer</button><button id="unpair">Disconnect</button></div>
+    <details id="usbBox"><summary>Use a USB cable instead</summary>
+      <ol>
+        <li>On the phone: Settings &rarr; Developer options &rarr; turn on <b>USB debugging</b>.</li>
+        <li>Plug the phone into the INDA computer with a data cable and tap <b>Allow</b> on the phone.</li>
+        <li>On the computer, sign in to INDA. It shows <i>USB cable: phone connected</i>.</li>
+        <li>Open <a id="usbLink" href="http://localhost:5081/">http://localhost:5081</a> in Chrome on the phone and scan as usual.</li>
+      </ol>
+    </details>
+    <details id="btBox" open><summary>How to connect (Bluetooth)</summary>
+      <ol>
+        <li>On the INDA computer, sign in to INDA and keep Bluetooth turned on.</li>
+        <li>On the phone, turn on Bluetooth and open this page in Chrome.</li>
+        <li>Press <b>Connect to INDA computer</b>, choose the computer, and accept the pairing request on both devices (first time only).</li>
+        <li>Scan a barcode. The weapon opens on the INDA screen.</li>
+      </ol>
+    </details>
+  </section>
+</main>
+
+<script src="vendor/JsBarcode.code128.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

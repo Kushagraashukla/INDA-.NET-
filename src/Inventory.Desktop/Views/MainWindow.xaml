@@ -297,7 +297,7 @@
       <!-- Product mark (top of the rail) -->
       <Border Background="{DynamicResource Brush.Rail}" BorderBrush="{DynamicResource Brush.RailDivider}" BorderThickness="0,0,0,1">
         <StackPanel Orientation="Horizontal" Margin="{Binding DataContext.RailMarkMargin, ElementName=Root}" VerticalAlignment="Center">
-          <Image Source="/Assets/AppIcon.ico" Width="26" Height="26" RenderOptions.BitmapScalingMode="HighQuality" />
+          <Image Source="/Assets/IndianArmyLogo.png" Height="40" MaxWidth="44" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Indian Army" />
           <StackPanel Margin="12,0,0,0" VerticalAlignment="Center" Visibility="{Binding ShowRailLabels, Converter={StaticResource BoolToVisible}}">
             <TextBlock Text="{l:T App.Name}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.RailText}" />
             <TextBlock Text="{l:T App.Tagline.Short}" FontSize="11" Foreground="{DynamicResource Brush.RailTextMuted}" />
@@ -529,9 +529,16 @@
             </StackPanel>
           </StackPanel>
           <StackPanel Margin="0,10,0,0">
-            <TextBlock Text="{Binding Title}" Style="{StaticResource Text.PageTitle}" AutomationProperties.HeadingLevel="Level1" />
-            <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Text.Secondary}" Margin="0,4,0,0" MaxWidth="900" HorizontalAlignment="Left"
-                       Visibility="{Binding Subtitle, Converter={StaticResource NullToVisible}}" />
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="{Binding Title}" Style="{StaticResource Text.PageTitle}" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level1" />
+              <!-- What the page is for: a tooltip on hover or keyboard focus instead of a permanent sentence -->
+              <Button Style="{StaticResource Button.Icon}" Content="&#xE946;" Margin="8,4,0,0" Width="30" Height="30" VerticalAlignment="Center"
+                      ToolTip="{Binding InfoSubtitle}" ToolTipService.ShowsToolTipOnKeyboardFocus="True" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="30000"
+                      AutomationProperties.Name="{l:T Shell.PageInfo}" AutomationProperties.HelpText="{Binding InfoSubtitle}"
+                      Visibility="{Binding InfoSubtitle, Converter={StaticResource NullToVisible}}" />
+            </StackPanel>
+            <TextBlock Text="{Binding VisibleSubtitle}" Style="{StaticResource Text.Secondary}" Margin="0,4,0,0" MaxWidth="900" HorizontalAlignment="Left"
+                       Visibility="{Binding VisibleSubtitle, Converter={StaticResource NullToVisible}}" />
           </StackPanel>
         </StackPanel>
 
