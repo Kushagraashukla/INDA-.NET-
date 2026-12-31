@@ -518,8 +518,18 @@ public sealed partial class ShellViewModel : ObservableObject
         _scans.Cancel();
     }
 
+    /// <summary>What the scanner page sends after the phone's own fingerprint sensor matched. It carries no fingerprint data and no identity.</summary>
+    internal const string FingerprintOkPayload = "INDA-FP:OK";
+
     private bool OnPhonePayload(string payload)
     {
+        if (payload == FingerprintOkPayload)
+        {
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
+                Feed.Show(new UserMessage(Loc.Instance["Shell.FingerprintOk"], null, null, MessageSeverity.Success)));
+            return true;
+        }
+
         var result = _scans.Submit(payload);
         if (result != ScanSubmitResult.NoSession)
         {

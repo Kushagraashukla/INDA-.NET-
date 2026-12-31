@@ -91,6 +91,41 @@ async function send(code) {
 }
 $('manual').onsubmit = e => { e.preventDefault(); send($('manualId').value); $('manualId').value = ''; };
 
+// ---- fingerprint: the phone's own sensor is read by the browser (WebAuthn). Nothing about the finger leaves the phone;
+// only the fixed text INDA-FP:OK is sent to the computer, which then shows "Fingerprint detected successfully".
+// It proves that a fingerprint enrolled on THIS phone matched. It does not say which soldier it was.
+const FP_KEY = 'inda.fp.credential', FP_OK = 'INDA-FP:OK';
+const b64enc = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const b64dec = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function fingerprint() {
+  const msg = $('fpMsg');
+  if (!window.PublicKeyCredential || !window.isSecureContext) return say(msg, 'This page cannot use the fingerprint sensor here. Open it over https in Chrome on Android.', 'bad');
+  try {
+    if (!(await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())) return say(msg, 'No fingerprint or screen lock is set up on this phone.', 'bad');
+    if (device && !channel) await open(); // quietly reconnect after a drop
+    if (!channel) return say(msg, 'Connect to the INDA computer first (press Connect).', 'bad');
+    say(msg, 'Touch the fingerprint sensor…');
+    const challenge = crypto.getRandomValues(new Uint8Array(32)), saved = localStorage.getItem(FP_KEY);
+    if (!saved) { // first time on this phone: registering also asks for the finger once
+      const cred = await navigator.credentials.create({ publicKey: {
+        challenge, rp: { name: 'EkBharat Armoury Scanner' },
+        user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'scanner', displayName: 'Scanner' },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+        authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' }, timeout: 60000 } });
+      localStorage.setItem(FP_KEY, b64enc(cred.rawId));
+    } else {
+      await navigator.credentials.get({ publicKey: { challenge, allowCredentials: [{ type: 'public-key', id: b64dec(saved) }], userVerification: 'required', timeout: 60000 } });
+    }
+    await channel.writeValueWithResponse(new TextEncoder().encode(FP_OK));
+    navigator.vibrate?.(60);
+    say(msg, 'Fingerprint detected successfully. The computer has been told.', 'ok');
+  } catch (e) {
+    if (e.name !== 'NotAllowedError') localStorage.removeItem(FP_KEY); // a stale registration is created again next time
+    say(msg, e.name === 'NotAllowedError' ? 'Fingerprint not read (cancelled or timed out). Try again.' : 'Fingerprint failed: ' + e.message, 'bad');
+  }
+}
+$('fpBtn').onclick = fingerprint;
+
 function stopCam() { clearInterval(timer); stream?.getTracks().forEach(t => t.stop()); stream = null; $('camBtn').textContent = 'Start camera'; }
 $('camBtn').onclick = async () => {
   if (stream) return stopCam();
