@@ -20,7 +20,7 @@ public enum WorkflowStep
 }
 
 /// <summary>A labelled line of the review summary.</summary>
-public sealed record ReviewFact(string Label, string Value);
+public sealed record ReviewFact(string Label, string Value, string? Tone = null);
 
 /// <summary>
 /// Shared behaviour of the stock workflows: enter → review → done; the effective date and time

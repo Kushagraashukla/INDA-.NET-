@@ -155,7 +155,7 @@
               <KeyBinding Key="Enter" Command="{Binding ApplyFiltersCommand}" />
             </TextBox.InputBindings>
           </TextBox>
-          <ComboBox Style="{StaticResource FilterBox}" Margin="0,4,10,4" ItemsSource="{Binding Kinds}" SelectedValue="{Binding List.Kind}" AutomationProperties.Name="{l:T Filter.Kind}" />
+          <ComboBox Style="{StaticResource FilterBox}" Margin="0,4,10,4" ItemsSource="{Binding Workflows}" SelectedValue="{Binding List.Kind}" AutomationProperties.Name="{l:T Column.Workflow}" />
           <ComboBox Style="{StaticResource FilterBox}" Margin="0,4,10,4" ItemsSource="{Binding Statuses}" SelectedValue="{Binding List.Status}" AutomationProperties.Name="{l:T Filter.Status}" />
           <DatePicker Width="150" Margin="0,4,6,4" SelectedDate="{Binding FromDate}" ToolTip="{l:T Filter.From}" AutomationProperties.Name="{l:T Filter.From}" />
           <TextBlock Text="–" VerticalAlignment="Center" Margin="0,0,6,0" />
@@ -183,12 +183,11 @@
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-                <DataGridTextColumn Header="{l:T Column.Kind}" Binding="{Binding Kind, Converter={StaticResource KindText}}" Width="110" />
+                <DataGridTextColumn Header="{l:T Column.Workflow}" Binding="{Binding Workflow}" Width="2*" />
+                <DataGridTextColumn Header="{l:T Demand.Field.Purpose}" Binding="{Binding Summary}" Width="*" />
                 <DataGridTemplateColumn Header="{l:T Column.Status}" Width="170" CellTemplate="{StaticResource StatusCell}" />
-                <DataGridTextColumn Header="{l:T Column.When}" Binding="{Binding EffectiveAt, Converter={StaticResource LocalTime}}" Width="140" />
-                <DataGridTextColumn Header="{l:T Column.From}" Binding="{Binding From}" Width="*" />
-                <DataGridTextColumn Header="{l:T Column.To}" Binding="{Binding To}" Width="*" />
-                <DataGridTextColumn Header="{l:T Column.Maker}" Binding="{Binding Maker}" Width="110" />
+                <DataGridTextColumn Header="{l:T Column.When}" Binding="{Binding When, Converter={StaticResource LocalTime}}" Width="140" />
+                <DataGridTextColumn Header="{l:T Column.MyPart}" Binding="{Binding MyPart}" Width="150" />
               </DataGrid.Columns>
             </DataGrid>
           </c:StatePanel>

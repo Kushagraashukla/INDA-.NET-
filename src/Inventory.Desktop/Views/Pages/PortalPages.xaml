@@ -155,6 +155,7 @@
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
+              <DataGridTextColumn Header="{l:T Column.Workflow}" Binding="{Binding Workflow}" Width="*" />
               <DataGridTextColumn Header="{l:T Demand.Field.Purpose}" Binding="{Binding Demand.Purpose}" Width="2*" />
               <DataGridTextColumn Header="{l:T Demand.Column.Unit}" Binding="{Binding Unit}" Width="*" />
               <DataGridTextColumn Header="{l:T Demand.RaisedBy}" Binding="{Binding Maker}" Width="*" />
@@ -163,7 +164,10 @@
               <DataGridTemplateColumn Header="{l:T Column.Status}" Width="170">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
-                    <c:StatusBadge Status="{Binding Demand.StatusCode}" />
+                    <StackPanel Orientation="Horizontal">
+                      <c:StatusBadge Status="{Binding Demand.StatusCode}" />
+                      <c:StatusBadge Status="URGENT" Margin="6,0,0,0" Visibility="{Binding IsUrgent, Converter={StaticResource BoolToVisible}}" />
+                    </StackPanel>
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
@@ -260,7 +264,9 @@
                   <DataTemplate>
                     <StackPanel Margin="0,0,24,10" MinWidth="260" MaxWidth="560" ToolTip="{Binding Value}">
                       <TextBlock Text="{Binding Label}" Style="{StaticResource Text.Label}" />
-                      <TextBlock Text="{Binding Value}" TextWrapping="Wrap" />
+                      <Border Style="{StaticResource Border.FactTone}" HorizontalAlignment="Left">
+                        <TextBlock Style="{StaticResource Text.FactTone}" Text="{Binding Value}" TextWrapping="Wrap" />
+                      </Border>
                     </StackPanel>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>

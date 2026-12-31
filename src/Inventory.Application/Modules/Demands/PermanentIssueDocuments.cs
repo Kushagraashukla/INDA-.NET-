@@ -1,6 +1,6 @@
 using System.Globalization;
-using System.Net;
 using System.Text;
+using static Inventory.Application.Common.Documents.OfficialDocument;
 
 namespace Inventory.Application.Modules.Demands;
 
@@ -40,7 +40,7 @@ public static class PermanentIssueDocuments
 
     private static string DemandForm(PermanentIssueDetail d)
     {
-        var b = Page($"Demand form {d.Item.DemandNumber}");
+        var b = Open($"Demand form {d.Item.DemandNumber}", d.Item.UnitName);
         Heading(b, "Permanent issue demand form", d.Item.DemandNumber);
         Rows(b,
             ("Unit", d.Item.UnitName), ("Soldier", $"{d.Item.PersonName} ({d.Item.PersonnelNumber})"), ("Item", $"{d.Item.ItemName} ({d.Item.ItemCode})"),
@@ -49,7 +49,7 @@ public static class PermanentIssueDocuments
             ("Raised by", d.Item.MakerName), ("Raised on", d.Item.CreatedAt.ToString("dd MMM yyyy HH:mm 'UTC'", CultureInfo.InvariantCulture)), ("Remarks", d.Remarks));
         Approvals(b, d);
         Signatures(b, "Raised by (HAV)", "Company Commander");
-        return End(b);
+        return Close(b);
     }
 
     private static string IssueOrder(PermanentIssueDetail d)
@@ -59,7 +59,7 @@ public static class PermanentIssueDocuments
             throw new Common.Errors.BusinessRuleException("dmd.document.no_order", "The Issue Order is printed after the Commanding Officer has approved the demand.");
         }
 
-        var b = Page($"Issue Order {order.OrderNumber}");
+        var b = Open($"Issue Order {order.OrderNumber}", d.Item.UnitName);
         Heading(b, "Issue Order", order.OrderNumber!);
         Rows(b,
             ("Demand", d.Item.DemandNumber), ("Unit", d.Item.UnitName), ("Soldier", $"{d.Item.PersonName} ({d.Item.PersonnelNumber})"), ("Item", $"{d.Item.ItemName} ({d.Item.ItemCode})"),
@@ -68,7 +68,7 @@ public static class PermanentIssueDocuments
             ("Valid until", order.ValidUntil is { } v ? v.ToString("dd MMM yyyy HH:mm 'UTC'", CultureInfo.InvariantCulture) : "Validity not set by the unit"),
             ("Status", order.StatusCode));
         Signatures(b, "Commanding Officer");
-        return End(b);
+        return Close(b);
     }
 
     private static string IssueVoucher(PermanentIssueDetail d)
@@ -78,11 +78,16 @@ public static class PermanentIssueDocuments
             throw new Common.Errors.BusinessRuleException("dmd.document.no_voucher", "There is no issue voucher for this demand yet.");
         }
 
-        var b = new StringBuilder();
-        b.Append(Head($"Issue voucher {h.VoucherNumber}"));
-        foreach (var copy in VoucherCopies)
+        var b = Open($"Issue voucher {h.VoucherNumber}", d.Item.UnitName);
+        for (var i = 0; i < VoucherCopies.Length; i++)
         {
-            b.Append("<section class=\"copy\">");
+            var copy = VoucherCopies[i];
+            if (i > 0)
+            {
+                EndPage(b);
+                BeginPage(b, d.Item.UnitName, newSheet: true);
+            }
+
             Heading(b, $"Issue voucher — {copy}", h.VoucherNumber);
             Rows(b,
                 ("Issue Order", d.Order?.OrderNumber), ("Demand", d.Item.DemandNumber), ("Unit", d.Item.UnitName), ("Soldier", $"{d.Item.PersonName} ({d.Item.PersonnelNumber})"),
@@ -91,10 +96,9 @@ public static class PermanentIssueDocuments
                 ("Acknowledged by soldier", h.AcknowledgedPersonName), ("Witnessed by (HAV)", h.WitnessName),
                 ("Issued at", h.IssuedAt?.ToString("dd MMM yyyy HH:mm 'UTC'", CultureInfo.InvariantCulture)));
             Signatures(b, "Kote NCO", "Armourer", "Kote JCO", "Soldier", "HAV (witness)");
-            b.Append("</section>");
         }
 
-        return End(b);
+        return Close(b);
     }
 
     private static string ChargeSheet(PermanentIssueDetail d)
@@ -104,7 +108,7 @@ public static class PermanentIssueDocuments
             throw new Common.Errors.BusinessRuleException("dmd.document.not_issued", "The charge sheet is printed once the item has been issued.");
         }
 
-        var b = Page($"Soldier charge sheet {d.Item.PersonnelNumber}");
+        var b = Open($"Soldier charge sheet {d.Item.PersonnelNumber}", d.Item.UnitName);
         Heading(b, "Soldier charge sheet", d.Item.PersonnelNumber);
         Rows(b,
             ("Soldier", d.Item.PersonName), ("Unit", d.Item.UnitName), ("Item", $"{d.Item.ItemName} ({d.Item.ItemCode})"), ("Serial number", h.SerialNumber),
@@ -112,30 +116,7 @@ public static class PermanentIssueDocuments
             ("Primary account entry", h.AccountedAt is null ? "Not yet entered" : $"{h.AccountedByName}, {h.AccountedAt:dd MMM yyyy HH:mm} UTC"),
             ("Outstanding until", "Returned through a recorded return (W3)"), ("Current stage", d.Item.StageCode));
         Signatures(b, "Soldier", "Company Commander");
-        return End(b);
-    }
-
-    private static StringBuilder Page(string title) => new StringBuilder().Append(Head(title));
-
-    private static string Head(string title) =>
-        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>" + WebUtility.HtmlEncode(title) + "</title><style>" +
-        "body{font-family:Segoe UI,Arial,sans-serif;margin:24px;color:#000}h1{font-size:20px;margin:0 0 4px}.ref{font-family:Consolas,monospace;margin-bottom:12px}" +
-        "table{border-collapse:collapse;width:100%;margin-bottom:16px}td,th{border:1px solid #444;padding:6px 8px;text-align:left;font-size:13px}th{width:34%;background:#eee}" +
-        ".sig{display:inline-block;width:30%;margin:28px 1.5% 0 0;border-top:1px solid #000;font-size:12px}.copy{page-break-after:always}" +
-        "</style></head><body>";
-
-    private static void Heading(StringBuilder b, string title, string reference) =>
-        b.Append("<h1>").Append(WebUtility.HtmlEncode(title)).Append("</h1><div class=\"ref\">").Append(WebUtility.HtmlEncode(reference)).Append("</div>");
-
-    private static void Rows(StringBuilder b, params (string Label, string? Value)[] rows)
-    {
-        b.Append("<table>");
-        foreach (var (label, value) in rows)
-        {
-            b.Append("<tr><th>").Append(WebUtility.HtmlEncode(label)).Append("</th><td>").Append(WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(value) ? "—" : value)).Append("</td></tr>");
-        }
-
-        b.Append("</table>");
+        return Close(b);
     }
 
     private static void Approvals(StringBuilder b, PermanentIssueDetail d)
@@ -145,23 +126,7 @@ public static class PermanentIssueDocuments
             return;
         }
 
-        b.Append("<table><tr><th>Step</th><th>Role</th><th>Decision</th><th>By</th></tr>");
-        foreach (var s in d.Stages)
-        {
-            b.Append("<tr><td>").Append(s.StepNo).Append("</td><td>").Append(WebUtility.HtmlEncode(s.RequiredRoleCode ?? "—")).Append("</td><td>")
-                .Append(WebUtility.HtmlEncode(s.DecisionCode ?? "waiting")).Append("</td><td>").Append(WebUtility.HtmlEncode(s.DecidedByName ?? "—")).Append("</td></tr>");
-        }
-
-        b.Append("</table>");
+        Table(b, ["Step", "Role", "Decision", "By"],
+            d.Stages.Select(s => new[] { s.StepNo.ToString(CultureInfo.InvariantCulture), s.RequiredRoleCode ?? "—", s.DecisionCode ?? "waiting", s.DecidedByName ?? "—" }));
     }
-
-    private static void Signatures(StringBuilder b, params string[] roles)
-    {
-        foreach (var role in roles)
-        {
-            b.Append("<div class=\"sig\">").Append(WebUtility.HtmlEncode(role)).Append("</div>");
-        }
-    }
-
-    private static string End(StringBuilder b) => b.Append("</body></html>").ToString();
 }

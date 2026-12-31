@@ -875,11 +875,21 @@ public sealed partial class DutyDeskViewModel(PageContext context) : PageViewMod
         }
     }
 
+    private Guid? _focusId;
+
+    /// <summary>Opened from "Your pending work" with the record id: that record is selected so the person lands on the work, not on a list.</summary>
+    public override Task OnNavigatedToAsync(object? parameter, CancellationToken ct)
+    {
+        _focusId = parameter as Guid?;
+        return base.OnNavigatedToAsync(parameter, ct);
+    }
+
     protected override async Task<bool> LoadAsync(CancellationToken ct)
     {
         SelectedCondition ??= Conditions[0];
         await LoadStoresAsync(ct);
-        var selected = SelectedIndent?.Item.Id;
+        var selected = _focusId ?? SelectedIndent?.Item.Id;
+        _focusId = null;
         var indents = (await Api.DutyIndentsAsync(UnitId, ct)).Where(i => !i.IsDirect).ToList();
         Approved.Clear();
         var lines = (await Api.DutyIssueLinesAsync(UnitId, "PREPARED,VERIFIED,ISSUED,HANDED_OVER,RETURN_PREPARED,RETURNED", ct)).ToList();

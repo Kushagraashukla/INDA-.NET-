@@ -307,7 +307,7 @@ internal sealed class PermanentIssueData(InventoryDbContext db, IClock clock, IA
         var rows = await (from p in db.PermanentIssues.AsNoTracking()
                           join d in db.Demands.AsNoTracking() on p.DemandId equals d.Id
                           where unitIds.Contains(d.UnitId) && !closed.Contains(p.StageCode)
-                          orderby d.CreatedAt
+                          orderby d.CreatedAt descending
                           select new { p, d }).ToListAsync(cancellationToken).ConfigureAwait(false);
         return await ProjectAsync(rows.Select(x => (x.p, x.d)).ToList(), cancellationToken).ConfigureAwait(false);
     }
@@ -350,7 +350,7 @@ internal sealed class PermanentIssueData(InventoryDbContext db, IClock clock, IA
                           where unitIds.Contains(d.UnitId) && open.Contains(d.StatusCode)
                                 && db.DocumentLines.Any(l => l.DocumentId == d.Id
                                     && db.ItemTypes.Any(t => t.Id == l.ItemTypeId && t.IsLotTracked && t.IsConsumable && t.TrackingModeCode != TrackingModes.Serialized))
-                          orderby d.CreatedAt
+                          orderby d.CreatedAt descending
                           select new { d.DocumentKindCode, d.DocumentNumber, d.StatusCode, d.CreatedAt }).ToListAsync(cancellationToken).ConfigureAwait(false);
         return rows.Select(r => new AmmunitionPending(r.DocumentKindCode, r.DocumentNumber, r.StatusCode, r.CreatedAt)).ToList();
     }

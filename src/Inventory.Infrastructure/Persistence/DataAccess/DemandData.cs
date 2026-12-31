@@ -103,7 +103,8 @@ internal sealed class DemandData(InventoryDbContext db) : IDemandData
         d => new DemandListItem(
             d.Id, d.DemandNumber, d.UnitId, d.StatusCode, d.Purpose, d.RequiredBy, d.CreatedAt, d.MakerUserId,
             db.Users.Where(u => u.Id == d.MakerUserId).Select(u => u.DisplayName).FirstOrDefault(),
-            d.SubmittedAt, d.ApprovalRequestId, db.DemandLines.Count(l => l.DemandId == d.Id));
+            d.SubmittedAt, d.ApprovalRequestId, db.DemandLines.Count(l => l.DemandId == d.Id),
+            db.PermanentIssues.Any(p => (p.DemandId == d.Id || p.Id == d.Id) && p.IsUrgent && p.StageCode != Inventory.Domain.Modules.Demands.PermanentIssueStages.Closed && p.StageCode != Inventory.Domain.Modules.Demands.PermanentIssueStages.Cancelled && p.StageCode != Inventory.Domain.Modules.Demands.PermanentIssueStages.Expired));
 }
 
 internal sealed class AcceptanceData(InventoryDbContext db) : IAcceptanceData

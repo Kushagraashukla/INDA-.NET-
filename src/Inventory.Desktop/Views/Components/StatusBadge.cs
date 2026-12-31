@@ -55,8 +55,9 @@ public sealed class StatusBadge : Control
     public static Tone ToneOf(string? status) => status switch
     {
         "POSTED" or "APPROVED" or "ACTIVE" or "CLOSED_SERVICEABLE" or "RECTIFIED" or "RESOLVED" or "COMPLETED" or "SATISFACTORY" or "SERVICEABLE" or "Healthy" or "IN_STORE" or "RECEIVED" => Tone.Success,
+        "PERMANENTLY_ISSUED" => Tone.Info,
         "SUBMITTED" or "PENDING" or "AWAITING_APPROVAL" or "PENDING_APPROVAL" or "IN_PROGRESS" or "IN_MAINTENANCE" or "UNDER_INVESTIGATION" or "UNDER_MAINTENANCE" or "OUT_ON_DUTY" or "AWAY_FOR_MAINTENANCE" or "OPEN" or "RETURNED" or "IN_TRANSIT" or "DISPATCHED" => Tone.Warning,
-        "REJECTED" or "DEFECTIVE" or "UNSERVICEABLE" or "NOT_RECTIFIABLE" or "CLOSED_NOT_RECTIFIABLE" or "DISABLED" or "Unhealthy" => Tone.Danger,
+        "REJECTED" or "URGENT" or "DEFECTIVE" or "UNSERVICEABLE" or "NOT_RECTIFIABLE" or "CLOSED_NOT_RECTIFIABLE" or "DISABLED" or "Unhealthy" => Tone.Danger,
         "DRAFT" => Tone.Info,
         _ => Tone.Neutral,
     };
@@ -79,7 +80,7 @@ public sealed class StatusBadge : Control
         var status = Status;
         var tone = ToneOf(status);
         SetValue(ToneKey, tone);
-        SetValue(GlyphKey, tone switch
+        SetValue(GlyphKey, status == "URGENT" ? "\uE7C1" : tone switch
         {
             Tone.Success => "",  // check mark
             Tone.Warning => "",  // clock (waiting)

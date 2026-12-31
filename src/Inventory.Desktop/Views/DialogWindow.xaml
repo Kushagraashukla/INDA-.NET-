@@ -45,8 +45,10 @@
                   <ColumnDefinition Width="170" />
                   <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource Text.Secondary}" Text="{Binding Key}" />
-                <TextBlock Grid.Column="1" Style="{StaticResource Text.Strong}" Text="{Binding Value}" />
+                <TextBlock Style="{StaticResource Text.Secondary}" Text="{Binding Key}" VerticalAlignment="Center" />
+                <Border Grid.Column="1" Style="{StaticResource Border.FactTone}" HorizontalAlignment="Left">
+                  <TextBlock Style="{StaticResource Text.FactTone}" Text="{Binding Value}" TextWrapping="Wrap" />
+                </Border>
               </Grid>
             </DataTemplate>
           </ItemsControl.ItemTemplate>

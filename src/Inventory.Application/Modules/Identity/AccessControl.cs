@@ -39,6 +39,15 @@ public sealed class AccessControl(
         throw new AccessDeniedException(permissionCode);
     }
 
+    public async Task DemandAnywhereAsync(string permissionCode, CancellationToken cancellationToken)
+    {
+        var scopes = await GetScopesAsync(permissionCode, cancellationToken).ConfigureAwait(false);
+        if (scopes.Count == 0)
+        {
+            throw new AccessDeniedException(permissionCode);
+        }
+    }
+
     public async Task DemandInstallationWideAsync(string permissionCode, CancellationToken cancellationToken)
     {
         var scopes = await GetScopesAsync(permissionCode, cancellationToken).ConfigureAwait(false);

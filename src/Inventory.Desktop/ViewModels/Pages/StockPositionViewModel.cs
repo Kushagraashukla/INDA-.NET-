@@ -112,8 +112,15 @@ public sealed partial class StockPositionViewModel(PageContext context) : PageVi
     {
         if (Stores.Count == 0)
         {
-            // The working unit's own stores first, then those of the units below it.
-            foreach (var store in Reference.Stores.Where(s => s.IsActive).OrderBy(s => s.UnitId == UnitId ? 0 : 1).ThenBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase))
+            // Stock is readable across the whole organization: every store under the top unit(s), the working unit's own first.
+            var stores = new List<StoreListItem>();
+            foreach (var root in Session.Units.Where(u => u.IsActive && u.ParentUnitId is null))
+            {
+                var page = await Api.StoresAsync(new ListQuery(Take: 200, UnitId: root.Id, Sort: "storeCode"), ct);
+                stores.AddRange(page.Items);
+            }
+
+            foreach (var store in stores.Where(s => s.IsActive).OrderBy(s => s.UnitId == UnitId ? 0 : 1).ThenBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase))
             {
                 Stores.Add(store);
             }
@@ -143,9 +150,9 @@ public sealed partial class StockPositionViewModel(PageContext context) : PageVi
             _holdings = [];
         }
 
-        var assigned = _holdings.Where(h => h.AssignedPersonId is not null || h.AssignedTeamId is not null).GroupBy(h => h.ItemTypeId).ToDictionary(g => g.Key, g => g.Sum(h => h.Quantity));
-        _all = lines.Select(l => new PositionRow(l.ItemTypeId, l.Nomenclature, l.ItemCode, l.TrackingModeCode, l.InStore, l.OutOnDuty, l.AwayForMaintenance, l.Total,
-            View == StockLens.ByStore ? assigned.GetValueOrDefault(l.ItemTypeId) : null)).ToList();
+        // Current stock lists only what is available in the store: items that are all issued (to a person, or out on duty) are not shown.
+        _all = lines.Where(l => l.InStore > 0).Select(l => new PositionRow(l.ItemTypeId, l.Nomenclature, l.ItemCode, l.TrackingModeCode, l.InStore, l.OutOnDuty, l.AwayForMaintenance, l.Total,
+            l.IssuedToPeople)).ToList();
         Totals = L.Format("Stock.Totals", _all.Count, _all.Sum(r => r.InStore), _all.Sum(r => r.OutOnDuty), _all.Sum(r => r.Away))
             + (View == StockLens.ByStore ? " · " + L.Format("Stock.Totals.WithPeople", _all.Sum(r => r.WithPeople ?? 0)) : string.Empty);
         ApplyFilter();
@@ -176,7 +183,7 @@ public sealed partial class StockPositionViewModel(PageContext context) : PageVi
             return;
         }
 
-        foreach (var h in _holdings.Where(h => h.ItemTypeId == value.ItemTypeId).OrderBy(h => h.SerialNumber ?? h.LotNumber, StringComparer.OrdinalIgnoreCase))
+        foreach (var h in _holdings.Where(h => h.ItemTypeId == value.ItemTypeId && h.PresenceCode == "IN_STORE" && h.AssignedPersonId is null && h.AssignedTeamId is null).OrderBy(h => h.SerialNumber ?? h.LotNumber, StringComparer.OrdinalIgnoreCase))
         {
             Holdings.Add(new HoldingRow(
                 h.SerialNumber is null ? h.LotNumber ?? L["Stock.Bulk"] : h.AssetId is null ? h.SerialNumber : $"{h.AssetId} · {h.SerialNumber}",

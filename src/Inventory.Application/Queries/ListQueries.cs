@@ -63,7 +63,7 @@ public sealed record AssignmentListItem(Guid Id, string AssignmentNumber, string
 public sealed record PeriodListItem(Guid Id, Guid UnitId, DateOnly StartDate, DateOnly EndDate, string StatusCode, DateTime? ClosedAt);
 
 /// <summary><see cref="MakerName"/> is the requester's display name, visible only to approvers of the request's unit.</summary>
-public sealed record ApprovalRequestListItem(Guid Id, string ActionCode, string SubjectType, Guid SubjectId, string SubjectReference, Guid ScopeUnitId, Guid MakerUserId, string StatusCode, DateTime SubmittedAt, DateTime? CompletedAt, string? MakerName = null);
+public sealed record ApprovalRequestListItem(Guid Id, string ActionCode, string SubjectType, Guid SubjectId, string SubjectReference, Guid ScopeUnitId, Guid MakerUserId, string StatusCode, DateTime SubmittedAt, DateTime? CompletedAt, string? MakerName = null, bool IsUrgent = false);
 
 public sealed record InspectionListItem(Guid Id, string InspectionNumber, Guid InspectionTypeId, Guid UnitId, Guid? StoreId, DateTime InspectedAt, string StatusCode);
 
@@ -210,7 +210,16 @@ public sealed class ListQueries(IListQueryData data, IAccessControl access)
 
     public async Task<Page<StoreListItem>> StoresAsync(ListFilter filter, PageRequest page, CancellationToken cancellationToken)
     {
-        await DemandUnitAsync(filter, cancellationToken, PermissionCatalog.StockView, PermissionCatalog.OrganizationManage).ConfigureAwait(false);
+        Guard.Rule(filter.UnitId is not null, "list.unit", "Select a unit.");
+        try
+        {
+            // Stores are visible organization-wide to anyone who may view stock (read-only).
+            await access.DemandAnywhereAsync(PermissionCatalog.StockView, cancellationToken).ConfigureAwait(false);
+        }
+        catch (AccessDeniedException)
+        {
+            await DemandUnitAsync(filter, cancellationToken, PermissionCatalog.OrganizationManage).ConfigureAwait(false);
+        }
         return await data.StoresAsync(filter, Validate(page), cancellationToken).ConfigureAwait(false);
     }
 

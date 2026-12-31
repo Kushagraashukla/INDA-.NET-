@@ -116,7 +116,7 @@ public sealed class WeaponIdentityTests
     }
 
     [Fact]
-    public async Task A_weapon_record_is_readable_only_within_the_scope_of_the_unit_that_owns_it()
+    public async Task A_weapon_record_is_readable_by_any_stock_viewer_but_not_without_the_permission()
     {
         using var host = await ServiceTestHost.CreateAsync();
         var w = host.World;
@@ -136,12 +136,15 @@ public sealed class WeaponIdentityTests
         Assert.Single(record.Current);
         Assert.Empty(record.HolderPeriods);
 
+        // Another company's stock viewer reads it too (stock is visible across units); a user with no stock-view permission does not.
         host.CurrentUser.UserId = await host.CreateUserWithGrantAsync("bravo_viewer", w.BravoCompany.Id, true, [PermissionCatalog.StockView]);
+        Assert.Equal("R-1", (await host.RunAsync<WeaponQueries, WeaponRecord>(q => q.GetAsync(id, null, Ct))).Identity.SerialNumber);
+        host.CurrentUser.UserId = await host.CreateUserWithGrantAsync("no_stock_view", w.BravoCompany.Id, true, [PermissionCatalog.CatalogueManage]);
         await Assert.ThrowsAsync<AccessDeniedException>(() => host.RunAsync<WeaponQueries, WeaponRecord>(q => q.GetAsync(id, null, Ct)));
     }
 
     [Fact]
-    public async Task A_company_reads_the_record_of_a_weapon_its_battalion_holds_only_through_its_own_unit()
+    public async Task A_company_reads_the_record_and_barcode_of_a_weapon_its_battalion_holds()
     {
         using var host = await ServiceTestHost.CreateAsync();
         var w = host.World;
@@ -155,15 +158,12 @@ public sealed class WeaponIdentityTests
 
         host.CurrentUser.UserId = await host.CreateUserWithGrantAsync("alpha_reader", w.AlphaCompany.Id, true, [PermissionCatalog.StockView]);
 
-        // Without naming the unit it is read from, the battalion's weapon stays closed to a company.
-        await Assert.ThrowsAsync<AccessDeniedException>(() => host.RunAsync<WeaponQueries, WeaponRecord>(q => q.GetAsync(id, null, Ct)));
-        // Read from its own unit (the battalion store is above it), the company opens the record and its barcode.
+        // The company opens the battalion's weapon record and barcode, with or without naming its own unit.
+        Assert.Equal("R-2", (await host.RunAsync<WeaponQueries, WeaponRecord>(q => q.GetAsync(id, null, Ct))).Identity.SerialNumber);
         var record = await host.RunAsync<WeaponQueries, WeaponRecord>(q => q.GetAsync(id, w.AlphaCompany.Id, Ct));
         Assert.Equal("R-2", record.Identity.SerialNumber);
         var barcode = await host.RunAsync<WeaponQueries, Code128Barcode>(q => q.GetBarcodeAsync(id, w.AlphaCompany.Id, Ct));
         Assert.Equal(record.Identity.AssetId, barcode.Payload);
-        // Naming a unit the user has no stock-view grant for does not help.
-        await Assert.ThrowsAsync<AccessDeniedException>(() => host.RunAsync<WeaponQueries, WeaponRecord>(q => q.GetAsync(id, w.BravoCompany.Id, Ct)));
     }
 
     [Fact]

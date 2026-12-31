@@ -15,3 +15,7 @@ This snapshot was taken before the W4 repair migrations (up to 20261211083058); 
 Fictitious data only. Fully migrated (includes the weapon Asset IDs: 109 weapons such as `RFL/WPR/000001`, `OPT/OPB/000001`) and has the W1-W8/W11 test users.
 Passwords: **Test@1234** (the `w8.*` accounts: `Test@5678`); `coy.nco` / `coy.jco` for the Daily weapon issue and phone scanner.
 Use it as above: copy it, set `Database__Path` to the copy, start the API, then print barcodes from Current stock -> Print barcodes and scan with the EkBharat scanner (`scanner/README.md`).
+
+## Single battalion / single company (`inventory-demo-aniket.db`)
+The demo now has exactly one brigade, one battalion (`DEMO-BN`) and one company (`DEMO-A`, Alpha Company); no other companies or platoons exist in the data
+(the organisation feature itself is unchanged, so more units can be created later). Postings, approvals and roles that pointed at the removed units were moved to `DEMO-A`.

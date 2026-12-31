@@ -14,7 +14,8 @@ public sealed class WeaponQueries(IWeaponData data, IAccessControl access, Asset
 
     public async Task<IReadOnlyList<WeaponRow>> ListAsync(Guid ownerUnitId, string? text, Guid? itemTypeId, CancellationToken cancellationToken)
     {
-        await access.DemandAsync(PermissionCatalog.StockView, ownerUnitId, cancellationToken).ConfigureAwait(false);
+        // The register is readable across the whole organization (same rule as current stock); the unit only says which organization.
+        await access.DemandAnywhereAsync(PermissionCatalog.StockView, cancellationToken).ConfigureAwait(false);
         return await data.ListAsync(ownerUnitId, string.IsNullOrWhiteSpace(text) ? null : text.Trim(), itemTypeId, cancellationToken).ConfigureAwait(false);
     }
 
@@ -49,28 +50,16 @@ public sealed class WeaponQueries(IWeaponData data, IAccessControl access, Asset
     }
 
     /// <summary>
-    /// Read access to one item: stock view on the owning unit, or - for a user working in a unit whose store the item sits in or whose parent unit's store holds it
-    /// (a company and its battalion) - stock view on that working unit. Nothing else widens.
+    /// Read access to one item: stock view (any unit, as for current stock) once the item has entered stock; items that never did need the catalogue permission.
     /// </summary>
     private async Task DemandReadAsync(Guid serializedItemId, Guid? viewingUnitId, CancellationToken cancellationToken)
     {
-        if (await data.ScopeUnitAsync(serializedItemId, cancellationToken).ConfigureAwait(false) is not { } unitId)
+        if (await data.ScopeUnitAsync(serializedItemId, cancellationToken).ConfigureAwait(false) is null)
         {
             await access.DemandInstallationWideAsync(PermissionCatalog.CatalogueManage, cancellationToken).ConfigureAwait(false);
             return;
         }
 
-        try
-        {
-            await access.DemandAsync(PermissionCatalog.StockView, unitId, cancellationToken).ConfigureAwait(false);
-        }
-        catch (AccessDeniedException) when (viewingUnitId is { } viewing)
-        {
-            await access.DemandAsync(PermissionCatalog.StockView, viewing, cancellationToken).ConfigureAwait(false);
-            if (!await data.HeldWithinScopeOfAsync(serializedItemId, viewing, cancellationToken).ConfigureAwait(false))
-            {
-                throw;
-            }
-        }
+        await access.DemandAnywhereAsync(PermissionCatalog.StockView, cancellationToken).ConfigureAwait(false);
     }
 }

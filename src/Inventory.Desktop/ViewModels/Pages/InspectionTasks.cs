@@ -80,7 +80,7 @@ public sealed partial class InspectionTaskList(Func<InspectionTaskRow, Task> ope
     public void Fill(IEnumerable<WorkTask> tasks)
     {
         Rows.Clear();
-        foreach (var task in tasks.Where(InspectionTaskRow.IsInspection).OrderByDescending(t => t.CanActNow).ThenBy(t => t.DueDate ?? DateOnly.MaxValue).ThenBy(t => t.Since))
+        foreach (var task in tasks.Where(InspectionTaskRow.IsInspection).OrderByDescending(t => t.CanActNow).ThenBy(t => t.DueDate ?? DateOnly.MaxValue).ThenByDescending(t => t.Since))
         {
             Rows.Add(new InspectionTaskRow(task));
         }

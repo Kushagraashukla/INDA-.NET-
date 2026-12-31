@@ -32,6 +32,9 @@ public interface IWorkflowQueryData
 {
     Task<IReadOnlyList<PendingStep>> PendingStepsAsync(Guid? requestId, CancellationToken cancellationToken);
 
+    /// <summary>Of these demand / permanent-issue ids, the ones whose W1 demand is marked urgent and still open.</summary>
+    Task<IReadOnlySet<Guid>> UrgentIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
     /// <summary>The unit and all units below it.</summary>
     Task<IReadOnlyList<Guid>> SubtreeAsync(Guid unitId, CancellationToken cancellationToken);
 
@@ -105,7 +108,7 @@ public sealed record UnreportedDamage(Guid ReturnId, string ReturnNumber, Guid U
 public sealed record WorkTask(
     string Kind, string SubjectType, Guid SubjectId, string Reference, string ActionCode, string? StepActionCode, string? PortalCode,
     string? RequiredRoleCode, Guid ScopeUnitId, bool CanActNow, DateTime Since,
-    string? Title = null, string? StageCode = null, DateOnly? DueDate = null, string? Detail = null);
+    string? Title = null, string? StageCode = null, DateOnly? DueDate = null, string? Detail = null, bool IsUrgent = false, string? WorkflowCode = null);
 
 /// <summary>
 /// Demand reads and the workflow guidance/task engine. Read rules: a demand is visible to holders of
@@ -607,7 +610,20 @@ public sealed class WorkflowQueries(
 
         tasks.AddRange(await weaponRegistrations.WorkTasksAsync(cancellationToken).ConfigureAwait(false));
 
-        return [.. tasks.OrderByDescending(t => t.CanActNow).ThenBy(t => t.Since)];
+        // The W1 urgent flag travels with the record: every task about an urgent demand carries it.
+        var urgent = await data.UrgentIdsAsync([.. tasks.Where(t => t.SubjectType is ApprovalSubjects.Demand or ApprovalSubjects.PermanentIssue).Select(t => t.SubjectId).Distinct()], cancellationToken).ConfigureAwait(false);
+        if (urgent.Count > 0)
+        {
+            for (var i = 0; i < tasks.Count; i++)
+            {
+                if (tasks[i].SubjectType is ApprovalSubjects.Demand or ApprovalSubjects.PermanentIssue && urgent.Contains(tasks[i].SubjectId))
+                {
+                    tasks[i] = tasks[i] with { IsUrgent = true };
+                }
+            }
+        }
+
+        return [.. tasks.OrderByDescending(t => t.CanActNow).ThenByDescending(t => t.Since)];
     }
 
     private static string? IssuePortal(string action) => action switch
@@ -620,7 +636,7 @@ public sealed class WorkflowQueries(
 
     private static WorkTask StepTask(PendingStep step) =>
         new("APPROVAL", step.SubjectType, step.SubjectId, step.SubjectReference, "DECIDE", step.StepActionCode, step.PortalCode, step.RequiredRoleCode,
-            step.ScopeUnitId, true, step.SubmittedAt);
+            step.ScopeUnitId, true, step.SubmittedAt, WorkflowCode: step.ActionCode);
 
     private async Task<WorkflowGuidance> DemandGuidanceAsync(Guid demandId, Guid user, CancellationToken cancellationToken)
     {

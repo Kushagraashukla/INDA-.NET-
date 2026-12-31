@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using Inventory.Application.Queries;
+using static Inventory.Application.Common.Documents.OfficialDocument;
 
 namespace Inventory.Application.Modules.Reconciliation;
 
@@ -35,35 +36,21 @@ public static class VerificationDocuments
         ArgumentNullException.ThrowIfNull(memberNames);
 
         var v = detail.Verification;
-        var b = new StringBuilder(4096);
-        b.Append("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>")
-            .Append(H($"Count Sheet {v.VerificationNumber}")).Append("</title><style>")
-            .Append("body{font-family:Segoe UI,Arial,sans-serif;font-size:12px;color:#111;margin:24px}")
-            .Append("h1{font-size:18px;margin:0 0 4px}h2{font-size:13px;margin:16px 0 6px;border-bottom:1px solid #333;padding-bottom:2px}")
-            .Append(".meta{font-size:11px;color:#444;margin-bottom:12px}")
-            .Append(".note{padding:6px 10px;border:1px solid #888;background:#f7f7f7;margin:8px 0 12px;font-size:11px}")
-            .Append("table{width:100%;border-collapse:collapse;margin:8px 0 12px}")
-            .Append("th,td{border:1px solid #555;padding:5px 7px;text-align:left;vertical-align:top}")
-            .Append("th{background:#eee;font-weight:600}.num{text-align:right;width:85px}")
-            .Append(".sigs{display:flex;gap:32px;margin-top:42px}.sig{flex:1;border-top:1px solid #111;padding-top:4px;font-size:11px}")
-            .Append("@media print{body{margin:12mm}}</style></head><body>");
+        var b = Open($"Count Sheet {v.VerificationNumber}", unitName, extraCss: ".num{text-align:right;width:85px}.note{padding:6px 10px;border:1px solid #888;background:#f7f7f7;margin:8px 0 12px;font-size:11px}");
 
         var title = detail.IsAnnual
             ? (blind ? "Annual Stock Verification — Blind Count Sheet" : "Annual Stock Verification — Count Sheet")
             : (blind ? "Stock Verification — Blind Count Sheet" : "Stock Verification — Count Sheet");
-        b.Append("<h1>").Append(H(title)).Append("</h1>");
-        b.Append("<div class=\"meta\">Controlled document — not an authorised Army order · Verification: <strong>")
-            .Append(H(v.VerificationNumber)).Append("</strong></div>");
-
-        b.Append("<table><tbody>");
-        Pair(b, "Unit", unitName);
-        Pair(b, "Store", storeName ?? "All stores in unit");
-        Pair(b, "Started", v.StartedAt.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture));
-        Pair(b, "Status", v.StatusCode);
-        Pair(b, "Order / reference", detail.SourceReference ?? "—");
-        Pair(b, "Mode", blind ? "BLIND COUNT (book figures hidden)" : "Standard count (book figures shown)");
-        Pair(b, "Board members", memberNames.Count > 0 ? string.Join(", ", memberNames) : "—");
-        b.Append("</tbody></table>");
+        Heading(b, title, "Verification: " + v.VerificationNumber);
+        b.Append("<div class=\"small\">Controlled document — not an authorised Army order.</div>");
+        Rows(b,
+            ("Unit", unitName),
+            ("Store", storeName ?? "All stores in unit"),
+            ("Started", v.StartedAt.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture)),
+            ("Status", v.StatusCode),
+            ("Order / reference", detail.SourceReference ?? "—"),
+            ("Mode", blind ? "BLIND COUNT (book figures hidden)" : "Standard count (book figures shown)"),
+            ("Board members", memberNames.Count > 0 ? string.Join(", ", memberNames) : "—"));
 
         if (blind)
         {
@@ -72,7 +59,8 @@ public static class VerificationDocuments
                 .Append("Any difference becomes a W7 discrepancy case.</div>");
         }
 
-        b.Append("<h2>Count lines</h2><table><thead><tr><th>#</th><th>Item</th><th>Serial / Lot</th><th>Presence</th>");
+        Section(b, 1, "Count lines");
+        b.Append("<table><thead><tr><th>#</th><th>Item</th><th>Serial / Lot</th><th>Presence</th>");
         if (!blind)
         {
             b.Append("<th class=\"num\">Book qty</th>");
@@ -121,7 +109,8 @@ public static class VerificationDocuments
 
         if (!blind && detail.Discrepancies is { Count: > 0 } discrepancies)
         {
-            b.Append("<h2>W7 Discrepancy cases raised</h2><table><thead><tr><th>Case no.</th><th>Type</th><th class=\"num\">Diff</th><th>Status</th></tr></thead><tbody>");
+            Section(b, 2, "W7 Discrepancy cases raised");
+            b.Append("<table><thead><tr><th>Case no.</th><th>Type</th><th class=\"num\">Diff</th><th>Status</th></tr></thead><tbody>");
             foreach (var d in discrepancies)
             {
                 b.Append("<tr><td>").Append(H(d.DiscrepancyNumber)).Append("</td><td>")
@@ -133,13 +122,9 @@ public static class VerificationDocuments
             b.Append("</tbody></table>");
         }
 
-        b.Append("<div class=\"sigs\"><div class=\"sig\">Verifying Officer / Board President</div><div class=\"sig\">Counter / Member</div><div class=\"sig\">Quartermaster</div></div>");
-        b.Append("</body></html>");
-        return b.ToString();
+        Signatures(b, "Verifying Officer / Board President", "Counter / Member", "Quartermaster");
+        return Close(b);
     }
-
-    private static void Pair(StringBuilder b, string label, string value) =>
-        b.Append("<tr><th style=\"width:200px\">").Append(H(label)).Append("</th><td>").Append(H(value)).Append("</td></tr>");
 
     private static string H(string value) => WebUtility.HtmlEncode(value);
 }

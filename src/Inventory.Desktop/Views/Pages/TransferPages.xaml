@@ -25,6 +25,7 @@
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
                 <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Number}" Width="*" />
+                <DataGridTextColumn Header="{l:T Column.Workflow}" Binding="{Binding Workflow}" Width="*" />
                 <DataGridTextColumn Header="{l:T TransferDesk.Col.Route}" Binding="{Binding Route}" Width="3*" />
                 <DataGridTextColumn Header="{l:T Column.Status}" Binding="{Binding Status}" Width="*" />
                 <DataGridTextColumn Header="{l:T TransferDesk.Col.Kind}" Binding="{Binding Kind}" Width="*" />

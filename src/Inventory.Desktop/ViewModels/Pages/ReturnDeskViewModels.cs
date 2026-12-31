@@ -20,6 +20,8 @@ public sealed partial class ReturnRequestRow(ReturnRequestSummary summary) : Obs
 
     public string Number => Summary.ReturnNumber;
 
+    public string Workflow => WorkflowNames.ForCode("RETURN");
+
     public string Soldier => Summary.PersonName ?? ReferenceData.Short(Summary.PersonId);
 
     public string Status => Loc.Instance["ReturnStatus." + Summary.StatusCode];
@@ -236,9 +238,28 @@ public sealed partial class ReturnDeskViewModel(PageContext context) : PageViewM
     [ObservableProperty]
     public partial bool HasClearance { get; set; }
 
+    private Guid? _focusId;
+
+    /// <summary>Opened from "Your pending work" with the request id: that request is opened and ticked, together with the other requests waiting at the same step for this role.</summary>
+    public override Task OnNavigatedToAsync(object? parameter, CancellationToken ct)
+    {
+        _focusId = parameter as Guid?;
+        return base.OnNavigatedToAsync(parameter, ct);
+    }
+
+    private bool IsMyStep(string status) => status switch
+    {
+        "REQUESTED" => CanReceive,
+        "PRESENTED" => CanReceive,
+        "RECEIVED" => CanCondition || Session.Can(Capability.ReturnVerify),
+        "VERIFIED" => Session.Can(Capability.ReturnAcknowledge),
+        "ACKNOWLEDGED" => Session.Can(Capability.ReturnAccount),
+        _ => false,
+    };
+
     protected override async Task<bool> LoadAsync(CancellationToken ct)
     {
-        var selected = SelectedRequest?.Summary.Id;
+        var selected = _focusId ?? SelectedRequest?.Summary.Id;
         Requests.Clear();
         foreach (var row in (await Api.ReturnRequestsAsync(UnitId, ct)).Select(s => new ReturnRequestRow(s)))
         {
@@ -258,6 +279,16 @@ public sealed partial class ReturnDeskViewModel(PageContext context) : PageViewM
         }
 
         SelectedRequest = selected is { } id ? Requests.FirstOrDefault(r => r.Summary.Id == id) : null;
+        if (_focusId is not null && SelectedRequest is { } target)
+        {
+            _focusId = null;
+            target.Marked = true;
+            foreach (var other in Requests.Where(r => r != target && r.Summary.StatusCode == target.Summary.StatusCode && IsMyStep(r.Summary.StatusCode)))
+            {
+                other.Marked = true;
+            }
+        }
+
         if (SelectedRequest is null)
         {
             ShowDetail(null);

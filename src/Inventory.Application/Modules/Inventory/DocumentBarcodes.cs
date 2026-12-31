@@ -50,7 +50,9 @@ public static class BarcodeSvg
 /// </summary>
 public sealed partial class DocumentBarcodes(IInventoryData inventory, AssetIdentityService identity)
 {
-    public const string Style = "<style>svg.bc{display:block;max-width:100%}.bcid{font:10px Consolas,monospace;margin-top:1px}</style>";
+    public const string StyleRules = "svg.bc{display:block;max-width:100%}.bcid{font:10px Consolas,monospace;margin-top:1px}";
+
+    public const string Style = "<style>" + StyleRules + "</style>";
 
     [GeneratedRegex("<table[^>]*>.*?</table>", RegexOptions.Singleline)]
     private static partial Regex TableRegex();

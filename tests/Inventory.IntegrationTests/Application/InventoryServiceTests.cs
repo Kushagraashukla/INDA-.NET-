@@ -156,15 +156,15 @@ public sealed class InventoryServiceTests
     }
 
     [Fact]
-    public async Task Stock_position_is_visible_only_within_the_viewers_scope()
+    public async Task Stock_position_is_readable_across_units_but_changes_stay_in_scope()
     {
         using var host = await ServiceTestHost.CreateAsync();
         var w = host.World;
         host.CurrentUser.UserId = await host.CreateUserWithGrantAsync("bravo_viewer", w.BravoCompany.Id, true, [PermissionCatalog.StockView]);
 
         await host.RunAsync<StockPositionQueries, IReadOnlyList<StockPositionLine>>(q => q.GetOwnedStockPositionAsync(w.BravoCompany.Id, Ct));
-        await Assert.ThrowsAsync<AccessDeniedException>(() =>
-            host.RunAsync<StockPositionQueries, IReadOnlyList<StockPositionLine>>(q => q.GetStoreStockPositionAsync(w.Store.Id, Ct)));
+        await host.RunAsync<StockPositionQueries, IReadOnlyList<StockPositionLine>>(q => q.GetOwnedStockPositionAsync(w.AlphaCompany.Id, Ct));
+        await host.RunAsync<StockPositionQueries, IReadOnlyList<StockPositionLine>>(q => q.GetStoreStockPositionAsync(w.Store.Id, Ct));
         await Assert.ThrowsAsync<AccessDeniedException>(() =>
             host.RunAsync<CatalogueService, Guid>(s => s.RegisterSerializedItemAsync(w.Rifle.Id, "R-9", null, Ct)));
     }

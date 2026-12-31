@@ -63,7 +63,9 @@ public sealed record StockPositionLine(
     string TrackingModeCode,
     int InStore,
     int OutOnDuty,
-    int AwayForMaintenance)
+    int AwayForMaintenance,
+    int IssuedToPeople = 0)
 {
-    public int Total => InStore + OutOnDuty + AwayForMaintenance;
+    /// <summary><see cref="InStore"/> counts only what is available: not given to a person or team, not out, not away.</summary>
+    public int Total => InStore + OutOnDuty + AwayForMaintenance + IssuedToPeople;
 }

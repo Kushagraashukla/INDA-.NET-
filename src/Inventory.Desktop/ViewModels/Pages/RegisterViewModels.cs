@@ -52,14 +52,30 @@ public abstract partial class ListPageViewModel<TItem, TRow> : PageViewModel
 
 // ---------------------------------------------------------------- Transactions register
 
-public sealed record DocumentRow(Guid Id, string Number, string Kind, string Status, DateTime EffectiveAt, string Maker, string From, string To, bool IsReversal);
+/// <summary>One line of "All records": the record number with the workflow it belongs to and the part the signed-in person played.</summary>
+public sealed record MyRecordRow(MyRecord Record)
+{
+    public string Number => Record.Number;
 
-/// <summary>Every recorded transaction of the working unit: search by number, filter by kind, status and dates.</summary>
+    public string Workflow => WorkflowNames.ForCode(Record.WorkflowCode);
+
+    public string Summary => Record.Summary ?? string.Empty;
+
+    public string Status => Record.StatusCode;
+
+    public DateTime When => Record.At;
+
+    public string MyPart => Localization.Loc.Instance["MyPart." + Record.MyRole];
+}
+
+/// <summary>
+/// Every record, from every workflow, that the signed-in person raised, approved or worked on: search by number, filter by workflow, status
+/// and dates. Opening a row goes to that record in its own page.
+/// </summary>
 public sealed partial class TransactionsViewModel(PageContext context)
-    : ListPageViewModel<DocumentListItem, DocumentRow>(context, new PagedList<DocumentListItem, DocumentRow>(
-        (q, ct) => context.Api.DocumentsAsync(q, ct),
-        d => new DocumentRow(d.Id, d.DocumentNumber, d.DocumentKindCode, d.StatusCode, d.EffectiveAt, context.Reference.UserLabel(d.MakerUserId, d.MakerName),
-            context.Reference.StoreName(d.FromStoreId), context.Reference.StoreName(d.ToStoreId), d.ReversesDocumentId is not null),
+    : ListPageViewModel<MyRecord, MyRecordRow>(context, new PagedList<MyRecord, MyRecordRow>(
+        (q, ct) => context.Api.MyRecordsAsync(q, ct),
+        r => new MyRecordRow(r),
         sort: "createdAt", descending: true))
 {
     public override string TitleKey => "Nav.Transactions";
@@ -68,11 +84,17 @@ public sealed partial class TransactionsViewModel(PageContext context)
 
     public override string? SubtitleKey => "Transactions.Subtitle";
 
-    public IReadOnlyList<CodeOption> Statuses { get; } = CodeOption.For("Status", "Filter.AllStatuses", "DRAFT", "SUBMITTED", "APPROVED", "REJECTED", "POSTED", "CANCELLED");
+    protected override bool UnitScoped => false;
 
-    public IReadOnlyList<CodeOption> Kinds { get; } = CodeOption.For("Kind", "Filter.AllKinds",
-        "RECEIPT", "ISSUE", "RETURN", "TRANSFER", "OWNERSHIP_TRANSFER", "CUSTODY_CHANGE", "DUTY_OUT", "DUTY_IN", "MAINTENANCE_OUT", "MAINTENANCE_IN",
-        "ADJUSTMENT_INCREASE", "ADJUSTMENT_DECREASE", "WRITE_OFF", "REVERSAL", "OPENING_BALANCE", "IDENTIFIER_CORRECTION");
+    public IReadOnlyList<CodeOption> Statuses { get; } = CodeOption.For("Status", "Filter.AllStatuses",
+        "DRAFT", "SUBMITTED", "PENDING", "APPROVED", "REJECTED", "RETURNED", "POSTED", "CANCELLED");
+
+    public IReadOnlyList<CodeOption> Workflows { get; } =
+    [
+        new(null, Localization.Loc.Instance["Filter.AllWorkflows"]),
+        .. new[] { "DMD.PERMANENT_ISSUE", "DMD.DUTY_INDENT", "DMD.DEMAND", "RETURN", "TRANSFER", "FAULTY", "RECEIPT", "WEAPON_REGISTRATION", "AMMUNITION", "INSPECTION", "DOC" }
+            .Select(c => new CodeOption(c, c == "DOC" ? Localization.Loc.Instance["Wf.DOC"] : WorkflowNames.ForCode(c))),
+    ];
 
     [ObservableProperty]
     public partial DateTime? FromDate { get; set; }
@@ -81,7 +103,7 @@ public sealed partial class TransactionsViewModel(PageContext context)
     public partial DateTime? ToDate { get; set; }
 
     [ObservableProperty]
-    public partial DocumentRow? Selected { get; set; }
+    public partial MyRecordRow? Selected { get; set; }
 
     public override Task OnNavigatedToAsync(object? parameter, CancellationToken ct)
     {
@@ -101,7 +123,28 @@ public sealed partial class TransactionsViewModel(PageContext context)
     }
 
     [RelayCommand]
-    private Task OpenAsync(DocumentRow? row) => (row ?? Selected) is { } r ? NavigateAsync(PageKey.DocumentDetail, r.Id) : Task.CompletedTask;
+    private Task OpenAsync(MyRecordRow? row)
+    {
+        if ((row ?? Selected)?.Record is not { } r)
+        {
+            return Task.CompletedTask;
+        }
+
+        return r.SubjectType switch
+        {
+            "trx_document" => NavigateAsync(PageKey.DocumentDetail, r.SubjectId),
+            "dmd_demand" or "dmd_permanent_issue" => NavigateAsync(PageKey.Demand, r.SubjectId),
+            "dmd_return_request" => NavigateAsync(PageKey.ReturnDesk, r.SubjectId),
+            "dmd_transfer_request" => NavigateAsync(PageKey.TransferDesk, r.SubjectId),
+            "dmd_duty_indent" => NavigateAsync(PageKey.DutyIndents),
+            "mnt_repair_flow" => NavigateAsync(PageKey.FaultyDesk, r.SubjectId),
+            "mnt_inspection" => NavigateAsync(PageKey.Inspection, r.SubjectId),
+            "rcp_expected_receipt" => NavigateAsync(PageKey.Receipt, r.SubjectId),
+            "rcp_weapon_registration" => NavigateAsync(PageKey.WeaponRegistrations, r.SubjectId),
+            "amm_requirement" => NavigateAsync(PageKey.AmmunitionAccounts, new AmmunitionTarget(r.SubjectType, r.SubjectId)),
+            _ => NavigateAsync(PageKey.Approvals, r.SubjectId),
+        };
+    }
 
     [RelayCommand]
     private Task ApplyFiltersAsync(CancellationToken ct)

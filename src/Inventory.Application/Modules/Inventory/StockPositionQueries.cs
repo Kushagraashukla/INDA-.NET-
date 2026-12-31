@@ -26,7 +26,7 @@ public sealed class StockPositionQueries(IInventoryData data, IOrganizationData 
 
     public async Task<IReadOnlyList<StockPositionLine>> GetOwnedStockPositionAsync(Guid ownerUnitId, CancellationToken cancellationToken)
     {
-        await access.DemandAsync(PermissionCatalog.StockView, ownerUnitId, cancellationToken).ConfigureAwait(false);
+        await access.DemandAnywhereAsync(PermissionCatalog.StockView, cancellationToken).ConfigureAwait(false);
         return Summarize(await data.GetHoldingsAsync(new HoldingFilter(OwnerUnitId: ownerUnitId), cancellationToken).ConfigureAwait(false));
     }
 
@@ -39,15 +39,16 @@ public sealed class StockPositionQueries(IInventoryData data, IOrganizationData 
                 g.Key.ItemCode,
                 g.Key.Nomenclature,
                 g.Key.TrackingModeCode,
-                g.Where(h => h.PresenceCode == HoldingPresences.InStore).Sum(h => h.Quantity),
+                g.Where(h => h.PresenceCode == HoldingPresences.InStore && h.AssignedPersonId is null && h.AssignedTeamId is null).Sum(h => h.Quantity),
                 g.Where(h => h.PresenceCode == HoldingPresences.OutOnDuty).Sum(h => h.Quantity),
-                g.Where(h => h.PresenceCode == HoldingPresences.AwayForMaintenance).Sum(h => h.Quantity)))
+                g.Where(h => h.PresenceCode == HoldingPresences.AwayForMaintenance).Sum(h => h.Quantity),
+                g.Where(h => h.PresenceCode == HoldingPresences.InStore && (h.AssignedPersonId is not null || h.AssignedTeamId is not null)).Sum(h => h.Quantity)))
             .OrderBy(l => l.ItemCode, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
     private async Task DemandForStoreAsync(Guid storeId, CancellationToken cancellationToken)
     {
-        var store = Guard.Found(await organization.FindStoreAsync(storeId, cancellationToken).ConfigureAwait(false), "Store", storeId);
-        await access.DemandAsync(PermissionCatalog.StockView, store.UnitId, cancellationToken).ConfigureAwait(false);
+        _ = Guard.Found(await organization.FindStoreAsync(storeId, cancellationToken).ConfigureAwait(false), "Store", storeId);
+        await access.DemandAnywhereAsync(PermissionCatalog.StockView, cancellationToken).ConfigureAwait(false);
     }
 }

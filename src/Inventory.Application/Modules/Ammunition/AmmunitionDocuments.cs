@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text;
+using static Inventory.Application.Common.Documents.OfficialDocument;
 
 namespace Inventory.Application.Modules.Ammunition;
 
@@ -29,8 +30,9 @@ public static class AmmunitionDocuments
     public static string RenderVoucher(AmmunitionVoucherData d, AmmunitionDocumentTemplate t)
     {
         var r = d.Requirement.Item;
-        var b = Page(t.VoucherTitle);
-        Heading(b, t.VoucherTitle, d.Issue.EntryNumber, t.FormatNote, r.StatusCode);
+        var b = Open(t.VoucherTitle, d.UnitName);
+        Heading(b, t.VoucherTitle, d.Issue.EntryNumber, r.StatusCode);
+        FormatNote(b, t);
         Rows(b,
             ("Voucher number", d.Issue.EntryNumber), ("Requirement", r.Number), ("Unit", d.UnitName), ("Ammunition", r.ItemName),
             ("Account", $"{r.AccountNumber}"), ("Expenditure authority", r.AuthorityReference), ("Activity", $"{r.Purpose} ({r.ActivityDate:dd MMM yyyy})"),
@@ -46,7 +48,7 @@ public static class AmmunitionDocuments
             ("Recorded by / at", d.Return is null ? null : $"{d.Return.RecordedByName}, {d.Return.RecordedAt:dd MMM yyyy HH:mm} UTC"));
         Documents(b, d.Requirement.Documents);
         Signatures(b, "Ammunition Custodian", "Receiving Authority", "Company Commander");
-        return End(b);
+        return Close(b);
     }
 
     public static string RenderExpenditure(AmmunitionVoucherData d, AmmunitionDocumentTemplate t)
@@ -54,8 +56,9 @@ public static class AmmunitionDocuments
         var r = d.Requirement.Item;
         var expended = d.Expenditure?.Quantity ?? 0;
         var returned = d.Return?.Quantity ?? 0;
-        var b = Page(t.ExpenditureTitle);
-        Heading(b, t.ExpenditureTitle, $"{r.Number}/ESS", t.FormatNote, r.StatusCode);
+        var b = Open(t.ExpenditureTitle, d.UnitName);
+        Heading(b, t.ExpenditureTitle, $"{r.Number}/ESS", r.StatusCode);
+        FormatNote(b, t);
         Rows(b, ("Requirement", r.Number), ("Unit", d.UnitName), ("Ammunition", r.ItemName), ("Account", r.AccountNumber), ("Expenditure authority", r.AuthorityReference),
             ("Activity", $"{r.Purpose} ({r.ActivityDate:dd MMM yyyy})"), ("Issue voucher", d.Issue.EntryNumber));
         b.Append("<table><tr><th>Accounting</th><th>Rounds</th><th>Entry</th><th>Recorded by</th></tr>")
@@ -68,14 +71,15 @@ public static class AmmunitionDocuments
             ("W7 discrepancy", d.Requirement.Discrepancy is { } w ? $"{w.Number} ({w.StatusCode})" : "None"));
         Documents(b, d.Requirement.Documents);
         Signatures(b, "Ammunition Custodian", "Receiving Authority", "Quartermaster");
-        return End(b);
+        return Close(b);
     }
 
     public static string RenderBalance(AmmunitionBalanceData d, AmmunitionDocumentTemplate t, DateTime asOn)
     {
         var a = d.Account.Account;
-        var b = Page(t.BalanceTitle);
-        Heading(b, t.BalanceTitle, $"ABS/{a.AccountNumber}/{asOn:yyyyMMdd}", t.FormatNote, "AS ON " + asOn.ToString("dd MMM yyyy", CultureInfo.InvariantCulture).ToUpperInvariant());
+        var b = Open(t.BalanceTitle, a.UnitName);
+        Heading(b, t.BalanceTitle, $"ABS/{a.AccountNumber}/{asOn:yyyyMMdd}", "AS ON " + asOn.ToString("dd MMM yyyy", CultureInfo.InvariantCulture).ToUpperInvariant());
+        FormatNote(b, t);
         Rows(b, ("Account", a.AccountNumber), ("Unit", a.UnitName), ("Ammunition", a.ItemName), ("Lot reference", a.LotReference),
             ("Balance in account", a.Balance.ToString(CultureInfo.InvariantCulture)), ("Issued, not yet accounted for by the activity", d.OutstandingWithActivity.ToString(CultureInfo.InvariantCulture)));
         b.Append("<h2>Entries</h2><table><tr><th>Entry</th><th>Date</th><th>Kind</th><th>Rounds</th><th>Authority</th><th>Requirement</th><th>Balance</th></tr>");
@@ -106,8 +110,11 @@ public static class AmmunitionDocuments
         }
 
         Signatures(b, "Ammunition Custodian", "Quartermaster", "Independent check");
-        return End(b);
+        return Close(b);
     }
+
+    private static void FormatNote(StringBuilder b, AmmunitionDocumentTemplate t) =>
+        b.Append("<div class=\"small\">").Append(WebUtility.HtmlEncode(t.FormatNote)).Append("</div>");
 
     private static string Line(string label, int rounds, string? entry, string? by) =>
         $"<tr><td>{Enc(label)}</td><td>{rounds}</td><td>{Enc(entry ?? "—")}</td><td>{Enc(by ?? "—")}</td></tr>";
@@ -115,29 +122,6 @@ public static class AmmunitionDocuments
     private static string Remark(string? text) => string.IsNullOrWhiteSpace(text) ? string.Empty : $" — {text}";
 
     private static string Enc(string? value) => WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(value) ? "—" : value);
-
-    private static StringBuilder Page(string title) => new StringBuilder().Append(
-        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>" + WebUtility.HtmlEncode(title) + "</title><style>" +
-        "body{font-family:Segoe UI,Arial,sans-serif;margin:28px;color:#111}h1{font-size:20px;margin:0 0 2px;border-bottom:3px solid #5b6b3a;padding-bottom:6px}h2{font-size:14px;margin:18px 0 6px;color:#3d4a26}" +
-        ".ref{font-family:Consolas,monospace;margin:6px 0 2px}.status{display:inline-block;font-size:11px;border:1px solid #5b6b3a;color:#3d4a26;padding:1px 8px;margin-bottom:6px}.note{font-size:11px;color:#555;margin-bottom:12px}" +
-        "table{border-collapse:collapse;width:100%;margin-bottom:12px;page-break-inside:auto}tr{page-break-inside:avoid}td,th{border:1px solid #666;padding:5px 8px;text-align:left;font-size:12.5px}th{background:#eef0e6}" +
-        ".sig{display:inline-block;width:30%;margin:36px 1.5% 0 0;border-top:1px solid #000;font-size:12px}@media print{body{margin:12mm}}" +
-        "</style></head><body>");
-
-    private static void Heading(StringBuilder b, string title, string reference, string note, string status) =>
-        b.Append("<h1>").Append(WebUtility.HtmlEncode(title)).Append("</h1><div class=\"ref\">").Append(WebUtility.HtmlEncode(reference)).Append("</div><span class=\"status\">")
-            .Append(WebUtility.HtmlEncode(status)).Append("</span><div class=\"note\">").Append(WebUtility.HtmlEncode(note)).Append("</div>");
-
-    private static void Rows(StringBuilder b, params (string Label, string? Value)[] rows)
-    {
-        b.Append("<table>");
-        foreach (var (label, value) in rows)
-        {
-            b.Append("<tr><th style=\"width:32%\">").Append(WebUtility.HtmlEncode(label)).Append("</th><td>").Append(Enc(value)).Append("</td></tr>");
-        }
-
-        b.Append("</table>");
-    }
 
     private static void Documents(StringBuilder b, IReadOnlyList<AmmDocumentItem> documents)
     {
@@ -158,13 +142,4 @@ public static class AmmunitionDocuments
         b.Append("</table>");
     }
 
-    private static void Signatures(StringBuilder b, params string[] roles)
-    {
-        foreach (var role in roles)
-        {
-            b.Append("<div class=\"sig\">").Append(WebUtility.HtmlEncode(role)).Append("</div>");
-        }
-    }
-
-    private static string End(StringBuilder b) => b.Append("</body></html>").ToString();
 }

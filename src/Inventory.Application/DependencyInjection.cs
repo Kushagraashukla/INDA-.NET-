@@ -86,6 +86,7 @@ public static class DependencyInjection
         services.AddScoped<Modules.Ammunition.AmmunitionService>();
         services.AddScoped<Modules.Ammunition.AmmunitionQueries>();
         services.AddScoped<WorkflowQueries>();
+        services.AddScoped<RecordQueries>();
 
         // Events up the module stack: approval outcomes and document postings (ADR-02).
         services.AddScoped<IApprovalOutcomeHandler, DocumentApprovalHandler>();

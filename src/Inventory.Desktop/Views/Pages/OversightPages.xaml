@@ -40,9 +40,11 @@
                     <StackPanel>
                       <DockPanel>
                         <c:StatusBadge DockPanel.Dock="Right" Status="{Binding Status}" />
+                        <c:StatusBadge DockPanel.Dock="Right" Status="URGENT" Margin="0,0,8,0" Visibility="{Binding IsUrgent, Converter={StaticResource BoolToVisible}}" />
                         <TextBlock Text="{Binding Action}" FontWeight="SemiBold" />
                       </DockPanel>
-                      <TextBlock Text="{Binding Reference}" Style="{StaticResource Text.Reference}" Margin="0,4,0,2" />
+                      <TextBlock Text="{Binding Reference}" Style="{StaticResource Text.Reference}" Margin="0,4,0,0" />
+                      <TextBlock Text="{Binding Workflow}" Style="{StaticResource Text.Caption}" Margin="0,0,0,2" />
                       <TextBlock Text="{Binding Summary}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,2"
                                  Visibility="{Binding HasSummary, Converter={StaticResource BoolToVisible}}" />
                       <TextBlock Style="{StaticResource Text.Caption}">
@@ -102,7 +104,7 @@
                   </ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="{x:Type p:ReviewFact}">
-                      <c:Fact Label="{Binding Label}"><TextBlock Text="{Binding Value}" TextWrapping="Wrap" /></c:Fact>
+                      <c:Fact Label="{Binding Label}"><Border Style="{StaticResource Border.FactTone}" HorizontalAlignment="Left"><TextBlock Style="{StaticResource Text.FactTone}" Text="{Binding Value}" TextWrapping="Wrap" /></Border></c:Fact>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>

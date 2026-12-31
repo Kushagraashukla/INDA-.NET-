@@ -6,6 +6,9 @@ using Inventory.Desktop.ViewModels.Infrastructure;
 
 namespace Inventory.Desktop.Views;
 
+/// <summary>One line of a confirmation: label, value and an optional tone (Good = green, Bad = red).</summary>
+public sealed record DialogFact(string Key, string Value, string? Tone = null);
+
 /// <summary>State of a confirmation or prompt dialog (view-layer model; built by <see cref="DialogService"/>).</summary>
 public sealed partial class DialogModel : ObservableObject
 {
@@ -19,7 +22,7 @@ public sealed partial class DialogModel : ObservableObject
 
     public string? Consequence { get; init; }
 
-    public IReadOnlyList<KeyValuePair<string, string>> Facts { get; init; } = [];
+    public IReadOnlyList<DialogFact> Facts { get; init; } = [];
 
     public bool HasFacts => Facts.Count > 0;
 
@@ -117,7 +120,7 @@ public sealed class DialogService : IDialogService
         ArgumentNullException.ThrowIfNull(request);
         var model = new DialogModel
         {
-            Title = request.Title, Message = request.Message, ConfirmText = request.ConfirmText, Facts = request.Facts ?? [],
+            Title = request.Title, Message = request.Message, ConfirmText = request.ConfirmText, Facts = [.. (request.Facts ?? []).Select(f => new DialogFact(f.Key, f.Value, request.FactTones?.GetValueOrDefault(f.Key)))],
             Consequence = request.Consequence, IsDestructive = request.IsDestructive,
         };
         return Task.FromResult(Show(model));

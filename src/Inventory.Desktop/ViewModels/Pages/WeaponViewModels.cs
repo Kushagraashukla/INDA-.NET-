@@ -55,7 +55,11 @@ public sealed partial class WeaponRegisterViewModel(PageContext context) : PageV
     protected override async Task<bool> LoadAsync(CancellationToken ct)
     {
         Catalogue.Rebuild();
-        _loaded = await Api.WeaponsAsync(UnitId, Search, Catalogue.Model?.Id, ct);
+        // The register lists only weapons that are issued: given to a person (permanently issued) or out on duty. Weapons sitting in the store are not listed.
+        _loaded = (await Api.WeaponsAsync(UnitId, Search, Catalogue.Model?.Id, ct))
+            .Select(r => r.PresenceCode == "IN_STORE" && r.HolderName is not null ? r with { PresenceCode = "PERMANENTLY_ISSUED" } : r)
+            .Where(r => r.PresenceCode is "PERMANENTLY_ISSUED" or "OUT_ON_DUTY")
+            .ToList();
 
         // The places offered are those that actually occur, so no choice can return an empty list by construction.
         var chosen = Place?.Code;

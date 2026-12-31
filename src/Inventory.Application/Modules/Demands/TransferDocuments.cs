@@ -1,8 +1,8 @@
 using System.Globalization;
-using System.Net;
 using System.Text;
 using Inventory.Application.Common.Errors;
 using Inventory.Domain.Modules.Demands;
+using static Inventory.Application.Common.Documents.OfficialDocument;
 
 namespace Inventory.Application.Modules.Demands;
 
@@ -44,7 +44,7 @@ public static class TransferDocuments
     {
         ArgumentNullException.ThrowIfNull(r);
         ArgumentNullException.ThrowIfNull(people);
-        var b = Page($"Dispatch voucher {r.TransferNumber}");
+        var b = Open($"Dispatch voucher {r.TransferNumber}");
         Heading(b, "Transfer / dispatch voucher", $"{r.TransferNumber} - {r.DispatchNumber ?? "voucher not yet drafted"}");
         Rows(
             b,
@@ -60,7 +60,7 @@ public static class TransferDocuments
             b, ["No", "Item", "Serial", "Lot", "Quantity"],
             r.Lines.Select(l => new[] { l.LineNo.ToString(CultureInfo.InvariantCulture), l.ItemName ?? "—", l.SerialNumber ?? "—", l.LotNumber ?? "—", l.Quantity.ToString(CultureInfo.InvariantCulture) }));
         Signatures(b, "Kote NCO", "Kote JCO", "Carrier", "Consignee");
-        return End(b);
+        return Close(b);
     }
 
     public static string TemporaryRecord(TransferRequestView r, TransferPeople people, TimeSpan utcOffset = default)
@@ -68,7 +68,7 @@ public static class TransferDocuments
         ArgumentNullException.ThrowIfNull(r);
         ArgumentNullException.ThrowIfNull(people);
         Guard.Rule(r.IsTemporary, "trf.document.not_temporary", "The temporary transfer record is for a temporary transfer.");
-        var b = Page($"Temporary transfer record {r.TransferNumber}");
+        var b = Open($"Temporary transfer record {r.TransferNumber}");
         Heading(b, "Temporary transfer record", r.TransferNumber);
         Rows(
             b,
@@ -78,13 +78,13 @@ public static class TransferDocuments
             ("Received by consignee", r.ConsigneeName), ("Received", Time(r.ReceivedAt, utcOffset)), ("Account entry by", people.AccountedBy));
         Table(b, ["No", "Item", "Serial", "Lot", "Quantity"], r.Lines.Select(l => new[] { l.LineNo.ToString(CultureInfo.InvariantCulture), l.ItemName ?? "—", l.SerialNumber ?? "—", l.LotNumber ?? "—", l.Quantity.ToString(CultureInfo.InvariantCulture) }));
         Signatures(b, "Quartermaster", "Consignee");
-        return End(b);
+        return Close(b);
     }
 
     public static string PendingList(IReadOnlyList<TransferRequestSummary> pending, DateTime generatedAt, TimeSpan utcOffset = default)
     {
         ArgumentNullException.ThrowIfNull(pending);
-        var b = Page("Transfer pending list");
+        var b = Open("Transfer pending list");
         Heading(b, "Transfer pending list", $"As at {Time(generatedAt, utcOffset)}");
         Table(
             b, ["Number", "Status", "From", "To", "Carrier", "Temporary until", "Flag"],
@@ -99,7 +99,7 @@ public static class TransferDocuments
             b.Append("<p>No transfer is pending.</p>");
         }
 
-        return End(b);
+        return Close(b);
     }
 
     private static string Time(DateTime? at, TimeSpan offset) =>
@@ -107,56 +107,4 @@ public static class TransferDocuments
             ? value.Add(offset).ToString(Stamp, CultureInfo.InvariantCulture) + (offset == TimeSpan.Zero ? " UTC" : " UTC" + (offset < TimeSpan.Zero ? "-" : "+") + offset.Duration().ToString("hh\\:mm", CultureInfo.InvariantCulture))
             : "—";
 
-    private static StringBuilder Page(string title) => new StringBuilder(
-        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>" + WebUtility.HtmlEncode(title) + "</title><style>" +
-        "body{font-family:Segoe UI,Arial,sans-serif;margin:24px;color:#000}h1{font-size:20px;margin:0 0 4px}.ref{font-family:Consolas,monospace;margin-bottom:12px}" +
-        "table{border-collapse:collapse;width:100%;margin:8px 0}td,th{border:1px solid #333;padding:4px 8px;text-align:left;vertical-align:top}th{background:#eee}" +
-        ".sig{display:inline-block;width:23%;margin-top:36px;border-top:1px solid #000;padding-top:4px}</style></head><body>");
-
-    private static void Heading(StringBuilder b, string title, string reference) =>
-        b.Append("<h1>").Append(WebUtility.HtmlEncode(title)).Append("</h1><div class=\"ref\">").Append(WebUtility.HtmlEncode(reference)).Append("</div>");
-
-    private static void Rows(StringBuilder b, params (string Label, string? Value)[] rows)
-    {
-        b.Append("<table>");
-        foreach (var (label, value) in rows)
-        {
-            b.Append("<tr><th>").Append(WebUtility.HtmlEncode(label)).Append("</th><td>").Append(WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(value) ? "—" : value)).Append("</td></tr>");
-        }
-
-        b.Append("</table>");
-    }
-
-    private static void Table(StringBuilder b, string[] headings, IEnumerable<string[]> rows)
-    {
-        b.Append("<table><tr>");
-        foreach (var heading in headings)
-        {
-            b.Append("<th>").Append(WebUtility.HtmlEncode(heading)).Append("</th>");
-        }
-
-        b.Append("</tr>");
-        foreach (var row in rows)
-        {
-            b.Append("<tr>");
-            foreach (var cell in row)
-            {
-                b.Append("<td>").Append(WebUtility.HtmlEncode(cell)).Append("</td>");
-            }
-
-            b.Append("</tr>");
-        }
-
-        b.Append("</table>");
-    }
-
-    private static void Signatures(StringBuilder b, params string[] roles)
-    {
-        foreach (var role in roles)
-        {
-            b.Append("<div class=\"sig\">").Append(WebUtility.HtmlEncode(role)).Append("</div> ");
-        }
-    }
-
-    private static string End(StringBuilder b) => b.Append("</body></html>").ToString();
 }

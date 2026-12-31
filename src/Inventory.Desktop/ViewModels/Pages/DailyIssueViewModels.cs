@@ -30,7 +30,7 @@ public static class DailyFlow
     /// <summary>The lines that belong to the sheet of <paramref name="day"/>: issued, returned or prepared on that day.</summary>
     public static List<DutyIssueRow> ForDay(IEnumerable<DutyIssueLineView> lines, DateOnly day) => lines
         .Where(l => On(l.IssuedAt, day) || On(l.ReturnedAt, day) || (l.IssuedAt is null && On(l.PreparedAt, day) && l.StatusCode is not ("REJECTED" or "CANCELLED")))
-        .OrderBy(l => l.IssuedAt ?? l.PreparedAt).Select(l => new DutyIssueRow(l)).ToList();
+        .OrderByDescending(l => l.IssuedAt ?? l.PreparedAt).Select(l => new DutyIssueRow(l)).ToList();
 
     public static bool NeedsAttention(DutyIssueLineView l) =>
         l.IsOverdue || l.MismatchCount > 0 || l.ReturnConditionCode == "DEFECT_REPORTED" || l.DiscrepancyNumber is not null;

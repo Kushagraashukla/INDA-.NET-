@@ -1,9 +1,9 @@
 using System.Globalization;
-using System.Net;
 using System.Text;
 using Inventory.Application.Common.Abstractions;
 using Inventory.Application.Common.Errors;
 using Inventory.Application.Modules.Administration;
+using static Inventory.Application.Common.Documents.OfficialDocument;
 
 namespace Inventory.Application.Modules.Maintenance;
 
@@ -30,7 +30,7 @@ public sealed class FaultyItemQueries(FaultyItemService service, IAdministration
         if (kind == FaultyDocumentKinds.PendingRepairList)
         {
             var open = await service.OpenAsync(id, cancellationToken).ConfigureAwait(false);
-            var b = Page("Pending repair list");
+            var b = Open("Pending repair list");
             Heading(b, "Pending repair list", "As on " + Time(clock.UtcNow, offset));
             Table(b, ["Item", "Serial", "Stage", "Classification", "Demand", "Opened", "Days open", "Alert"],
                 open.Select(r => new[]
@@ -38,11 +38,11 @@ public sealed class FaultyItemQueries(FaultyItemService service, IAdministration
                     r.ItemName, r.SerialNumber, StageText(r.StageCode), r.Classification ?? "—", r.DemandNumber ?? "—", Time(r.OpenedAt, offset), r.AgeDays.ToString(CultureInfo.InvariantCulture),
                     r.Escalated ? "Escalated to 2IC" : r.Aged ? "Ageing: Quartermaster" : string.Empty,
                 }));
-            return End(b);
+            return Close(b);
         }
 
         var v = await service.GetAsync(id, cancellationToken).ConfigureAwait(false);
-        var page = Page(kind);
+        var page = Open(kind);
         switch (kind)
         {
             case FaultyDocumentKinds.DefectReport:
@@ -67,7 +67,7 @@ public sealed class FaultyItemQueries(FaultyItemService service, IAdministration
 
         Table(page, ["No", "From", "To", "When", "By", "Note"],
             v.History.Select(h => new[] { h.Seq.ToString(CultureInfo.InvariantCulture), h.FromStage is null ? "—" : StageText(h.FromStage), StageText(h.ToStage), Time(h.At, offset), h.ByName ?? "—", h.Note ?? string.Empty }));
-        return End(page);
+        return Close(page);
     }
 
     public static string StageText(string code) => code switch
@@ -87,56 +87,4 @@ public sealed class FaultyItemQueries(FaultyItemService service, IAdministration
 
     private static string Time(DateTime? at, TimeSpan offset) => at is { } value ? value.Add(offset).ToString(Stamp, CultureInfo.InvariantCulture) : "—";
 
-    private static StringBuilder Page(string title) => new StringBuilder(
-        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>" + WebUtility.HtmlEncode(title) + "</title><style>" +
-        "body{font-family:Segoe UI,Arial,sans-serif;margin:24px;color:#000}h1{font-size:20px;margin:0 0 4px}.ref{font-family:Consolas,monospace;margin-bottom:12px}" +
-        "table{border-collapse:collapse;width:100%;margin:8px 0}td,th{border:1px solid #333;padding:4px 8px;text-align:left;vertical-align:top}th{background:#eee}" +
-        ".sig{display:inline-block;width:23%;margin-top:36px;border-top:1px solid #000;padding-top:4px}</style></head><body>");
-
-    private static void Heading(StringBuilder b, string title, string reference) =>
-        b.Append("<h1>").Append(WebUtility.HtmlEncode(title)).Append("</h1><div class=\"ref\">").Append(WebUtility.HtmlEncode(reference)).Append("</div>");
-
-    private static void Rows(StringBuilder b, params (string Label, string? Value)[] rows)
-    {
-        b.Append("<table>");
-        foreach (var (label, value) in rows)
-        {
-            b.Append("<tr><th>").Append(WebUtility.HtmlEncode(label)).Append("</th><td>").Append(WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(value) ? "—" : value)).Append("</td></tr>");
-        }
-
-        b.Append("</table>");
-    }
-
-    private static void Table(StringBuilder b, string[] headings, IEnumerable<string[]> rows)
-    {
-        b.Append("<table><tr>");
-        foreach (var heading in headings)
-        {
-            b.Append("<th>").Append(WebUtility.HtmlEncode(heading)).Append("</th>");
-        }
-
-        b.Append("</tr>");
-        foreach (var row in rows)
-        {
-            b.Append("<tr>");
-            foreach (var cell in row)
-            {
-                b.Append("<td>").Append(WebUtility.HtmlEncode(cell)).Append("</td>");
-            }
-
-            b.Append("</tr>");
-        }
-
-        b.Append("</table>");
-    }
-
-    private static void Signatures(StringBuilder b, params string[] roles)
-    {
-        foreach (var role in roles)
-        {
-            b.Append("<div class=\"sig\">").Append(WebUtility.HtmlEncode(role)).Append("</div> ");
-        }
-    }
-
-    private static string End(StringBuilder b) => b.Append("</body></html>").ToString();
 }

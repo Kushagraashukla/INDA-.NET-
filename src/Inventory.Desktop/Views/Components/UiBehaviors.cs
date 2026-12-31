@@ -20,6 +20,7 @@ public static class UiBehaviors
 
     public static void Register()
     {
+        RowTick.Register();
         EventManager.RegisterClassHandler(typeof(DataGrid), UIElement.PreviewMouseWheelEvent, new MouseWheelEventHandler(ForwardWheel));
         EventManager.RegisterClassHandler(typeof(ListBox), UIElement.PreviewMouseWheelEvent, new MouseWheelEventHandler(ForwardWheel));
         EventManager.RegisterClassHandler(typeof(DataGridRow), UIElement.PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler(KeepSelection));

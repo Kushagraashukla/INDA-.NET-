@@ -109,6 +109,8 @@ public sealed class InventoryApi(ApiClient client)
     // ---- Transaction documents ----
     public Task<Page<DocumentListItem>> DocumentsAsync(ListQuery q, CancellationToken ct) => client.GetAsync<Page<DocumentListItem>>(ApiClient.WithQuery("api/documents", q), ct);
 
+    public Task<Page<MyRecord>> MyRecordsAsync(ListQuery q, CancellationToken ct) => client.GetAsync<Page<MyRecord>>(ApiClient.WithQuery("api/workflow/my-records", q), ct);
+
     public Task<DocumentDetail> DocumentAsync(Guid id, CancellationToken ct) => client.GetAsync<DocumentDetail>($"api/documents/{Id(id)}", ct);
 
     public Task<DocumentCreated> CreateDocumentAsync(CreateDocument command, CancellationToken ct, string? idempotencyKey = null) =>
@@ -501,6 +503,8 @@ public sealed class InventoryApi(ApiClient client)
     public Task ReserveSerialAsync(Guid demandId, Guid serialId, CancellationToken ct) => client.PostAsync($"api/permanent-issues/{Id(demandId)}/reserve", new ReserveSerialRequest(serialId), ct);
 
     public Task MarkUrgentAsync(Guid demandId, string? remarks, CancellationToken ct) => client.PostAsync($"api/permanent-issues/{Id(demandId)}/urgent", new HandoverStepRequest(remarks), ct);
+
+    public Task ClearUrgentAsync(Guid demandId, string? remarks, CancellationToken ct) => client.PostAsync($"api/permanent-issues/{Id(demandId)}/urgent/clear", new HandoverStepRequest(remarks), ct);
 
     public Task<DownloadedFile> PermanentIssueDocumentAsync(Guid demandId, string kind, CancellationToken ct) => client.DownloadAsync($"api/permanent-issues/{Id(demandId)}/documents/{kind}", ct);
 

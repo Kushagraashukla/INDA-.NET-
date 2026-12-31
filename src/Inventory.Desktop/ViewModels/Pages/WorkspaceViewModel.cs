@@ -53,6 +53,10 @@ public sealed record RecentDocumentRow(Guid Id, string Number, string Kind, stri
 /// <summary>A task from the API's task list, worded for the user; <see cref="CanActNow"/> is decided by the API for the active profile.</summary>
 public sealed record WorkRow(WorkTask Task)
 {
+    public bool IsUrgent => Task.IsUrgent;
+
+    public string Workflow => WorkflowNames.ForTask(Task);
+
     private static Localization.Loc L => Localization.Loc.Instance;
 
     public string What => Task.Kind switch
@@ -173,20 +177,20 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     private Task OpenWorkAsync(WorkRow? row) => row?.Task switch
     {
         null => Task.CompletedTask,
-        { Kind: "ISSUE" } => NavigateAsync(PageKey.IssueDesk),
+        { Kind: "ISSUE" } t => NavigateAsync(PageKey.IssueDesk, t.SubjectId),
         { Kind: "RECEIPT" } t => NavigateAsync(PageKey.Receipt, t.SubjectId),
-        { Kind: "DUTY", ActionCode: "PREPARE_ISSUE" } => NavigateAsync(PageKey.DutyDesk),
+        { Kind: "DUTY", ActionCode: "PREPARE_ISSUE" } t => NavigateAsync(PageKey.DutyDesk, t.SubjectId),
         { Kind: "DUTY", ActionCode: "CLOSE_DAY" } => NavigateAsync(PageKey.DutyDayClose),
         { Kind: "DUTY" } => NavigateAsync(PageKey.DutyVerification),
         { SubjectType: "dmd_demand" } t => NavigateAsync(PageKey.Demand, t.SubjectId),
         { Kind: "AMMUNITION" } t => NavigateAsync(PageKey.AmmunitionAccounts, new AmmunitionTarget(t.SubjectType, t.SubjectId)),
         { SubjectType: "rcp_weapon_registration" } t => NavigateAsync(PageKey.WeaponRegistrations, t.SubjectId),
-        { Kind: "DISPATCH" } => NavigateAsync(PageKey.IncomingDispatches),
+        { Kind: "DISPATCH" } t => NavigateAsync(PageKey.IncomingDispatches, t.SubjectId),
         { Kind: "ACCEPTANCE" } => NavigateAsync(PageKey.Inspections),
         { Kind: "SOP_REVIEW" } => NavigateAsync(PageKey.Settings),
-        { Kind: "TRANSFER" } => NavigateAsync(PageKey.TransferDesk),
-        { Kind: "RETURN" } => NavigateAsync(PageKey.ReturnDesk),
-        { Kind: "FAULTY" } => NavigateAsync(PageKey.FaultyDesk),
+        { Kind: "TRANSFER" } t => NavigateAsync(PageKey.TransferDesk, t.SubjectId),
+        { Kind: "RETURN" } t => NavigateAsync(PageKey.ReturnDesk, t.SubjectId),
+        { Kind: "FAULTY" } t => NavigateAsync(PageKey.FaultyDesk, t.SubjectId),
         { Kind: "OBSERVATION" } => NavigateAsync(PageKey.Observations),
         { } t when InspectionTaskRow.IsInspection(t) => OpenInspectionTaskAsync(t),
         { SubjectType: "trx_document", Kind: not "APPROVAL" } t => NavigateAsync(PageKey.DocumentDetail, t.SubjectId),

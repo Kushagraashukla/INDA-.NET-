@@ -78,7 +78,7 @@ public sealed class KoteTrainingTests
         Assert.Contains("Training Firing Record", record);
         Assert.Contains("Cleaning of the arms before issue", record);
         Assert.Contains("Cleaning of the arms after firing", record);
-        Assert.Equal(5, record.Split("<h1>", StringSplitOptions.None).Length - 1); // the cover and the four step records
+        Assert.Equal(5, record.Split("class=\"title\"", StringSplitOptions.None).Length - 1); // the cover and the four step records
         Assert.DoesNotContain("Pending", record);
 
         await using var context = w.Host.NewContext();

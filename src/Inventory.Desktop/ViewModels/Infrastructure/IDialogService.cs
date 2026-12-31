@@ -7,7 +7,8 @@ public sealed record ConfirmRequest(
     string ConfirmText,
     IReadOnlyList<KeyValuePair<string, string>>? Facts = null,
     bool IsDestructive = false,
-    string? Consequence = null);
+    string? Consequence = null,
+    IReadOnlyDictionary<string, string>? FactTones = null);
 
 /// <summary>A text answer (reason, remarks); <see cref="TypeToConfirm"/> requires the user to retype a value exactly.</summary>
 public sealed record PromptRequest(

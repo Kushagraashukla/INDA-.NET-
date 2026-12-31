@@ -69,8 +69,9 @@
                 Command="{Binding DataContext.OpenWorkCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
         <StackPanel>
           <TextBlock Text="{Binding What}" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <c:StatusBadge Status="URGENT" Margin="0,4,0,0" Visibility="{Binding IsUrgent, Converter={StaticResource BoolToVisible}}" />
           <TextBlock Style="{StaticResource Text.Caption}" Margin="0,3,0,0" TextWrapping="Wrap">
-            <Run Text="{Binding Where, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding Status, Mode=OneWay}" />
+            <Run Text="{Binding Workflow, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  ·  " /><Run Text="{Binding Where, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding Status, Mode=OneWay}" />
           </TextBlock>
         </StackPanel>
       </DockPanel>

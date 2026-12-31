@@ -12,6 +12,8 @@ public sealed record PermanentIssueRow(PermanentIssueListItem Item)
 {
     public string Stage => Localization.Loc.Instance["IssueStage." + Item.StageCode];
 
+    public string Workflow => WorkflowNames.ForCode("DMD.PERMANENT_ISSUE");
+
     public string Reason => Item.LastReason ?? string.Empty;
 
     /// <summary>The role whose step the issue is waiting on; blank once it is closed, cancelled or expired.</summary>
@@ -26,7 +28,29 @@ public sealed record PermanentIssueRow(PermanentIssueListItem Item)
 }
 
 /// <summary>One label/value pair of the permanent-issue summary.</summary>
-public sealed record IssueFact(string Label, string Value);
+public sealed record IssueFact(string Label, string Value, string? Tone = null);
+
+/// <summary>
+/// What the soldier already holds of the demanded item type, worded and toned for the approvers: red when something of the type is
+/// already on charge (or the very same item is held), green when nothing is held and the issue can go ahead.
+/// </summary>
+public static class HeldOfTypeView
+{
+    public const string Good = "Good";
+
+    public const string Bad = "Bad";
+
+    public static (string Text, string Tone) Of(PermanentIssueDetail d)
+    {
+        var l = Localization.Loc.Instance;
+        if (d.HeldOfSameType > 0 || d.Item.IdenticalItemHeld)
+        {
+            return (l.Format("Hav.HeldOfType", d.HeldOfSameType) + (d.Item.IdenticalItemHeld ? " — " + l["Issue.Flag.Duplicate"] : string.Empty), Bad);
+        }
+
+        return (l["Hav.HoldsNone"], Good);
+    }
+}
 
 public sealed record IssueStageRow(IssueStageView Stage)
 {
@@ -411,7 +435,11 @@ public sealed record IssueDeskRow(IssueDeskItem Entry)
 {
     public PermanentIssueListItem Item => Entry.Item;
 
+    public bool IsUrgent => Entry.Item.IsUrgent && Entry.Item.StageCode is not ("CLOSED" or "CANCELLED" or "EXPIRED");
+
     public string Action => Localization.Loc.Instance["IssueAction." + Entry.ActionCode];
+
+    public string Workflow => WorkflowNames.ForCode("DMD.PERMANENT_ISSUE");
 
     public string Stage => Localization.Loc.Instance["IssueStage." + Entry.Item.StageCode];
 }
@@ -436,8 +464,12 @@ public sealed partial class IssueDeskViewModel(PageContext context) : PageViewMo
     public ObservableCollection<ReservableSerial> Serials { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(NeedsSerial), nameof(NeedsDefect))]
+    [NotifyPropertyChangedFor(nameof(NeedsSerial), nameof(NeedsDefect), nameof(IsMarkUrgentRow), nameof(IsDecideRow), nameof(NeedsRemarks), nameof(PerformText))]
     public partial IssueDeskRow? Selected { get; set; }
+
+    /// <summary>The "Urgent" switch of the Mark-urgent step; the step applies it (on = mark, off = take the flag off).</summary>
+    [ObservableProperty]
+    public partial bool UrgentOn { get; set; }
 
     [ObservableProperty]
     public partial ReservableSerial? SelectedSerial { get; set; }
@@ -471,6 +503,15 @@ public sealed partial class IssueDeskViewModel(PageContext context) : PageViewMo
         }
     }
 
+    public bool IsMarkUrgentRow => Selected?.Entry.ActionCode == "MARK_URGENT";
+
+    public bool IsDecideRow => Selected?.Entry.ActionCode == "DECIDE";
+
+    public bool NeedsRemarks => !IsDecideRow;
+
+    /// <summary>The Decide row only opens the Approvals page, so its button says so instead of "Do this step".</summary>
+    public string PerformText => L[IsDecideRow ? "Desk.Perform.Decide" : "Desk.Perform"];
+
     public bool NeedsSerial => Selected?.Entry.ActionCode == "RESERVE";
 
     public bool NeedsDefect => Selected?.Entry.ActionCode == "CONFIRM_SERVICEABILITY";
@@ -478,17 +519,35 @@ public sealed partial class IssueDeskViewModel(PageContext context) : PageViewMo
     partial void OnSelectedChanged(IssueDeskRow? value)
     {
         OnPropertyChanged(nameof(HasSelection));
+        UrgentOn = value?.Item.IsUrgent ?? false;
         _ = LoadSerialsAsync(value, CancellationToken.None);
+    }
+
+    private Guid? _focusId;
+
+    /// <summary>Opened from "Your pending work" with the demand id: that demand is selected on the desk.</summary>
+    public override Task OnNavigatedToAsync(object? parameter, CancellationToken ct)
+    {
+        _focusId = parameter as Guid?;
+        return base.OnNavigatedToAsync(parameter, ct);
     }
 
     protected override async Task<bool> LoadAsync(CancellationToken ct)
     {
         var desk = await Api.IssueDeskAsync(UnitId, ct);
+        var keep = _focusId ?? Selected?.Item.DemandId;
         Rows.Clear();
         foreach (var item in desk.Items)
         {
             Rows.Add(new IssueDeskRow(item));
         }
+
+        if (keep is { } wanted && Rows.FirstOrDefault(r => r.Item.DemandId == wanted) is { } found)
+        {
+            Selected = found;
+        }
+
+        _focusId = null;
 
         NoDelegate.Clear();
         foreach (var item in desk.NoDelegateFlagged)
@@ -541,8 +600,13 @@ public sealed partial class IssueDeskViewModel(PageContext context) : PageViewMo
         var item = row.Item;
         if (row.Entry.ActionCode == "DECIDE")
         {
-            await NavigateAsync(PageKey.Approvals);
+            await NavigateAsync(PageKey.Approvals, row.Item.DemandId);
             return;
+        }
+
+        if (row.Entry.ActionCode == "MARK_URGENT" && UrgentOn == row.Item.IsUrgent)
+        {
+            return; // the switch already matches the record: nothing to change
         }
 
         Func<Task>? call = row.Entry.ActionCode switch
@@ -554,14 +618,24 @@ public sealed partial class IssueDeskViewModel(PageContext context) : PageViewMo
             "ACKNOWLEDGE" when item.HandoverId is { } h => () => Api.HandoverStepAsync(h, "acknowledge", Remarks, ct),
             "WITNESS" when item.HandoverId is { } h => () => Api.HandoverStepAsync(h, "witness", Remarks, ct),
             "ACCOUNT" when item.HandoverId is { } h => () => Api.HandoverStepAsync(h, "account", Remarks, ct),
-            "MARK_URGENT" => () => Api.MarkUrgentAsync(item.DemandId, Remarks, ct),
+            "MARK_URGENT" => () => UrgentOn ? Api.MarkUrgentAsync(item.DemandId, Remarks, ct) : Api.ClearUrgentAsync(item.DemandId, Remarks, ct),
             _ => null,
         };
         if (call is not null && await RunActionAsync(call))
         {
             Announce(UserMessage.Success(row.Action, item.DemandNumber), row.Action, item.DemandNumber);
             Remarks = Defect = null;
+            var printVoucher = row.Entry.ActionCode == "PREPARE_VOUCHER";
             await LoadSafelyAsync(ct);
+            if (printVoucher && await Dialogs.ConfirmAsync(new ConfirmRequest(L["Print.IssueVoucher"], L.Format("Desk.PrintVoucherNow", item.DemandNumber), L["Print.Now"])))
+            {
+                // The prepared voucher leaves this desk (the next step is the Armourer's), so it is offered for printing right now.
+                string? path = null;
+                if (await RunActionAsync(async () => path = await IssueDetailText.DownloadAsync(Api, item.DemandId, "issue-voucher", item.DemandNumber, CancellationToken.None)))
+                {
+                    Dialogs.OpenFile(path!);
+                }
+            }
         }
     }
 }

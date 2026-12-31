@@ -351,7 +351,7 @@ public sealed class PermanentIssueWorkflowTests
         Assert.Contains(number, await Doc("demand-form"), StringComparison.Ordinal);
         Assert.Contains(detail.GetProperty("order").GetProperty("orderNumber").GetString()!, await Doc("issue-order"), StringComparison.Ordinal);
         var voucher = await Doc("issue-voucher");
-        Assert.Equal(3, voucher.Split("class=\"copy\"").Length - 1);
+        Assert.Equal(3, voucher.Split("class=\"title\"").Length - 1);
         Assert.Contains("R-100", voucher, StringComparison.Ordinal);
         Assert.Contains("Soldier copy", voucher, StringComparison.Ordinal);
         Assert.Contains("R-100", await Doc("charge-sheet"), StringComparison.Ordinal);

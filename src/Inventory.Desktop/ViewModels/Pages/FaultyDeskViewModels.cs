@@ -163,9 +163,18 @@ public sealed partial class FaultyDeskViewModel(PageContext context) : PageViewM
     [ObservableProperty]
     public partial string? Reason { get; set; }
 
+    private Guid? _focusId;
+
+    /// <summary>Opened from "Your pending work" with the record id: that record is opened and ticked, together with the others waiting at the same stage.</summary>
+    public override Task OnNavigatedToAsync(object? parameter, CancellationToken ct)
+    {
+        _focusId = parameter as Guid?;
+        return base.OnNavigatedToAsync(parameter, ct);
+    }
+
     protected override async Task<bool> LoadAsync(CancellationToken ct)
     {
-        var selected = SelectedCase?.Flow.FlowId;
+        var selected = _focusId ?? SelectedCase?.Flow.FlowId;
         Reported.Clear();
         foreach (var row in (await Api.FaultyReportedAsync(UnitId, ct)).Select(r => new FaultReportedRow(r)))
         {
@@ -182,7 +191,27 @@ public sealed partial class FaultyDeskViewModel(PageContext context) : PageViewM
 
         SelectedReported = null;
         SelectedCase = selected is { } id ? Cases.FirstOrDefault(c => c.Flow.FlowId == id) : null;
-        if (SelectedCase is null)
+        if (_focusId is { } focus)
+        {
+            _focusId = null;
+            if (SelectedCase is { } target)
+            {
+                foreach (var same in Cases.Where(c => c.Flow.StageCode == target.Flow.StageCode))
+                {
+                    same.Marked = true;
+                }
+            }
+            else if (Reported.FirstOrDefault(r => r.Item.SerializedItemId == focus) is { } reported)
+            {
+                SelectedReported = reported;
+                foreach (var same in Reported.Where(r => !r.Item.IsIssued))
+                {
+                    same.Marked = true;
+                }
+            }
+        }
+
+        if (SelectedCase is null && SelectedReported is null)
         {
             ShowDetail(null);
         }

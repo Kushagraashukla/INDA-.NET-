@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using static Inventory.Application.Common.Documents.OfficialDocument;
 using Inventory.Application.Common.Abstractions;
 using Inventory.Application.Common.Errors;
 using Inventory.Application.Common.Security;
@@ -21,7 +22,7 @@ public sealed class WeaponLabels(IWeaponData weapons, IInventoryData inventory, 
     public async Task<string> RenderAsync(WeaponLabelRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        await access.DemandAsync(PermissionCatalog.StockView, request.UnitId, cancellationToken).ConfigureAwait(false);
+        await access.DemandAnywhereAsync(PermissionCatalog.StockView, cancellationToken).ConfigureAwait(false);
 
         var rows = new List<WeaponRow>();
         if (request.ItemTypeIds.Count == 0)
@@ -87,13 +88,13 @@ public sealed class WeaponLabels(IWeaponData weapons, IInventoryData inventory, 
 
     private static void Cell(StringBuilder sb, string? value) => sb.Append("<td>").Append(E(value)).Append("</td>");
 
-    private string Page(string scope, int count, string rows) =>
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Barcode list</title>" + DocumentBarcodes.Style
-        + "<style>@page{size:A4 landscape;margin:8mm}body{font:11px Segoe UI,Arial,sans-serif;margin:12px;color:#111}h1{font-size:16px;margin:0 0 2px}.sub{color:#555;margin-bottom:8px}"
-        + "table.list{border-collapse:collapse;width:100%}table.list th,table.list td{border:1px solid #444;padding:3px 5px;text-align:left;vertical-align:middle}"
-        + "table.list th{background:#eee;font-weight:600}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}"
-        + "td.n{text-align:right;width:28px}td.bcell{text-align:center;padding:2px 6px;white-space:nowrap}td.bcell svg{display:block;margin:0 auto}</style></head><body>"
-        + $"<h1>Barcode list</h1><div class=\"sub\">{E(scope)} · {count} item{(count == 1 ? string.Empty : "s")} · {clock.UtcNow.ToLocalTime():dd MMM yyyy HH:mm}</div>"
-        + "<table class=\"list\"><thead><tr><th>#</th><th>Category</th><th>Model</th><th>Item code</th><th>Serial no.</th><th>CHC no.</th><th>Asset ID</th><th>Store</th><th>Status</th><th>Held by</th><th>Barcode</th></tr></thead>"
-        + "<tbody>" + rows + "</tbody></table></body></html>";
+    private string Page(string scope, int count, string rows)
+    {
+        var b = Open("Barcode list", landscape: true, extraCss: DocumentBarcodes.StyleRules
+            + "td.n{text-align:right;width:28px}td.bcell{text-align:center;padding:2px 6px;white-space:nowrap}td.bcell svg{display:block;margin:0 auto}table.list td,table.list th{font-size:10.5px;vertical-align:middle}");
+        Heading(b, "Barcode list", $"{scope} · {count} item{(count == 1 ? string.Empty : "s")} · {clock.UtcNow.ToLocalTime():dd MMM yyyy HH:mm}");
+        b.Append("<table class=\"list\"><thead><tr><th>#</th><th>Category</th><th>Model</th><th>Item code</th><th>Serial no.</th><th>CHC no.</th><th>Asset ID</th><th>Store</th><th>Status</th><th>Held by</th><th>Barcode</th></tr></thead>")
+            .Append("<tbody>").Append(rows).Append("</tbody></table>");
+        return Close(b);
+    }
 }

@@ -47,7 +47,7 @@ public sealed record DemandSubmitted(string StatusCode, Guid ApprovalRequestId);
 
 public sealed record DemandListItem(
     Guid Id, string DemandNumber, Guid UnitId, string StatusCode, string Purpose, DateOnly? RequiredBy, DateTime CreatedAt, Guid MakerUserId,
-    string? MakerName, DateTime? SubmittedAt, Guid? ApprovalRequestId, int LineCount);
+    string? MakerName, DateTime? SubmittedAt, Guid? ApprovalRequestId, int LineCount, bool IsUrgent = false);
 
 public sealed record DemandLineView(Guid Id, int LineNo, Guid ItemTypeId, string ItemCode, string ItemName, int Quantity, string? Remarks);
 

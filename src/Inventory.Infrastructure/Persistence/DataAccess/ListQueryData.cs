@@ -251,7 +251,8 @@ internal sealed class ListQueryData(InventoryDbContext db) : IListQueryData
 
         return await PageAsync(query, page, new() { ["submittedAt"] = r => r.SubmittedAt },
             r => new ApprovalRequestListItem(r.Id, r.ActionCode, r.SubjectType, r.SubjectId, r.SubjectReference, r.ScopeUnitId, r.MakerUserId, r.StatusCode, r.SubmittedAt, r.CompletedAt,
-                db.Users.Where(u => u.Id == r.MakerUserId).Select(u => u.DisplayName).FirstOrDefault()),
+                db.Users.Where(u => u.Id == r.MakerUserId).Select(u => u.DisplayName).FirstOrDefault(),
+                db.PermanentIssues.Any(p => (p.DemandId == r.SubjectId || p.Id == r.SubjectId) && p.IsUrgent && p.StageCode != Inventory.Domain.Modules.Demands.PermanentIssueStages.Closed && p.StageCode != Inventory.Domain.Modules.Demands.PermanentIssueStages.Cancelled && p.StageCode != Inventory.Domain.Modules.Demands.PermanentIssueStages.Expired)),
             cancellationToken).ConfigureAwait(false);
     }
 

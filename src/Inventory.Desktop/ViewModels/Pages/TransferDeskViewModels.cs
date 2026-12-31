@@ -12,6 +12,8 @@ namespace Inventory.Desktop.ViewModels.Pages;
 /// <summary>A row of the transfer list.</summary>
 public sealed partial class TransferRow(TransferSummary summary) : ObservableObject
 {
+    public string Workflow => WorkflowNames.ForCode("TRANSFER");
+
     public TransferSummary Summary { get; } = summary;
 
     /// <summary>Ticked so one step can be done for several transfers together.</summary>
@@ -181,9 +183,18 @@ public sealed partial class TransferDeskViewModel(PageContext context) : PageVie
     [ObservableProperty]
     public partial string? RaiseProblem { get; set; }
 
+    private Guid? _focusId;
+
+    /// <summary>Opened from "Your pending work" with the record id: that record is opened and ticked, together with the others waiting at the same stage.</summary>
+    public override Task OnNavigatedToAsync(object? parameter, CancellationToken ct)
+    {
+        _focusId = parameter as Guid?;
+        return base.OnNavigatedToAsync(parameter, ct);
+    }
+
     protected override async Task<bool> LoadAsync(CancellationToken ct)
     {
-        var selected = SelectedRequest?.Summary.Id;
+        var selected = _focusId ?? SelectedRequest?.Summary.Id;
         Requests.Clear();
         foreach (var row in (await Api.TransfersAsync(UnitId, ct)).Select(s => new TransferRow(s)))
         {
@@ -204,6 +215,15 @@ public sealed partial class TransferDeskViewModel(PageContext context) : PageVie
         }
 
         SelectedRequest = selected is { } id ? Requests.FirstOrDefault(r => r.Summary.Id == id) : null;
+        if (_focusId is not null && SelectedRequest is { } target)
+        {
+            _focusId = null;
+            foreach (var same in Requests.Where(r => r.Summary.StatusCode == target.Summary.StatusCode))
+            {
+                same.Marked = true;
+            }
+        }
+
         if (SelectedRequest is null)
         {
             ShowDetail(null);

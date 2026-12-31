@@ -1,3 +1,5 @@
+using Inventory.Domain.Modules.Inventory;
+using Inventory.Domain.Modules.Demands;
 using Inventory.Application.Modules.Inventory;
 using Microsoft.EntityFrameworkCore;
 
@@ -55,10 +57,29 @@ internal sealed class WeaponData(InventoryDbContext db) : IWeaponData
             join u in db.Units on h.OwnerUnitId equals u.Id
             join st in db.Stores on h.StoreId equals st.Id
             from cu in db.Persons.Where(p => p.Id == h.CustodianPersonId).DefaultIfEmpty()
+            from ca in db.Appointments.Where(a => a.Id == h.CustodianAppointmentId).DefaultIfEmpty()
             from ap in db.Persons.Where(p => p.Id == h.AssignedPersonId).DefaultIfEmpty()
             from at in db.Teams.Where(t => t.Id == h.AssignedTeamId).DefaultIfEmpty()
-            select new WeaponPosition(u.Name, st.Name, h.PresenceCode, cu.FullName, ap.FullName, ap.PersonnelNumber, at.Name))
+            // Custody is held by an appointment (e.g. the store custodian) or by a person.
+            select new WeaponPosition(u.Name, st.Name, h.PresenceCode, cu.FullName ?? ca.Title, ap.FullName, ap.PersonnelNumber, at.Name))
             .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+        // A weapon out on duty is not assigned in the holdings; the person it was issued to is on the open duty issue line.
+        if (current.Any(c => c.AssignedPersonName is null && c.AssignedTeamName is null))
+        {
+            string[] outStatuses = [DutyIssueStatuses.Issued, DutyIssueStatuses.HandedOver, DutyIssueStatuses.ReturnPrepared];
+            var holder = await (
+                from d in db.DutyIssueLines.AsNoTracking()
+                where d.SerializedItemId == serializedItemId && outStatuses.Contains(d.StatusCode)
+                orderby d.IssuedAt descending
+                join p in db.Persons on d.PersonId equals p.Id
+                select new { p.FullName, p.PersonnelNumber }).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+            if (holder is not null)
+            {
+                current = current.Select(c => c.AssignedPersonName is null && c.AssignedTeamName is null
+                    ? c with { AssignedPersonName = holder.FullName, AssignedPersonNumber = holder.PersonnelNumber } : c).ToList();
+            }
+        }
 
         var movements = await (
             from e in db.LedgerEntries.AsNoTracking()
@@ -104,9 +125,24 @@ internal sealed class WeaponData(InventoryDbContext db) : IWeaponData
 
     public async Task<IReadOnlyList<WeaponRow>> ListAsync(Guid ownerUnitId, string? text, Guid? itemTypeId, CancellationToken cancellationToken)
     {
+        // Every unit of the organization the working unit belongs to (the whole tree from its top unit down).
+        var parents = (await db.Units.AsNoTracking().Select(u => new { u.Id, u.ParentUnitId }).ToListAsync(cancellationToken).ConfigureAwait(false))
+            .ToDictionary(u => u.Id, u => u.ParentUnitId);
+        var root = ownerUnitId;
+        while (parents.TryGetValue(root, out var parent) && parent is { } up)
+        {
+            root = up;
+        }
+
+        var tree = new List<Guid> { root };
+        for (var i = 0; i < tree.Count; i++)
+        {
+            tree.AddRange(parents.Where(p => p.Value == tree[i]).Select(p => p.Key));
+        }
+
         var query =
             from h in db.Holdings.AsNoTracking()
-            where h.OwnerUnitId == ownerUnitId && h.SerializedItemId != null && h.Quantity > 0
+            where tree.Contains(h.OwnerUnitId) && h.SerializedItemId != null && h.Quantity > 0
             join s in db.SerializedItems on h.SerializedItemId equals s.Id
             join t in db.ItemTypes on s.ItemTypeId equals t.Id
             join st in db.Stores on h.StoreId equals st.Id
@@ -124,9 +160,26 @@ internal sealed class WeaponData(InventoryDbContext db) : IWeaponData
                 || EF.Functions.Like(r.s.ChcNumber, like, "\\") || EF.Functions.Like(r.t.Nomenclature, like, "\\") || EF.Functions.Like(r.ap.FullName, like, "\\"));
         }
 
-        return await query.OrderBy(r => r.t.ItemCode).ThenBy(r => r.s.SerialNumber).Take(WeaponQueries.MaxRows)
+        var rows = await query.OrderBy(r => r.t.ItemCode).ThenBy(r => r.s.SerialNumber).Take(WeaponQueries.MaxRows)
             .Select(r => new WeaponRow(r.s.Id, r.s.AssetId, r.t.Id, r.t.ItemCode, r.t.Nomenclature, r.s.SerialNumber, r.s.ChcNumber,
                 r.s.ChargeStatusCode, r.s.ServiceabilityCode, r.st.Name, r.h.PresenceCode, r.ap.FullName, r.ap.PersonnelNumber))
             .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+        // A weapon out on duty has no assignee in the holdings; its holder is the person on the open duty issue line.
+        var onDuty = rows.Where(r => r.PresenceCode == HoldingPresences.OutOnDuty && r.HolderName is null).Select(r => r.Id).ToList();
+        if (onDuty.Count > 0)
+        {
+            string[] outStatuses = [DutyIssueStatuses.Issued, DutyIssueStatuses.HandedOver, DutyIssueStatuses.ReturnPrepared];
+            var holders = (await (
+                from d in db.DutyIssueLines.AsNoTracking()
+                where d.SerializedItemId != null && onDuty.Contains(d.SerializedItemId.Value) && outStatuses.Contains(d.StatusCode)
+                join p in db.Persons on d.PersonId equals p.Id
+                orderby d.IssuedAt
+                select new { Item = d.SerializedItemId!.Value, p.FullName, p.PersonnelNumber }).ToListAsync(cancellationToken).ConfigureAwait(false))
+                .GroupBy(x => x.Item).ToDictionary(g => g.Key, g => g.Last());
+            rows = rows.Select(r => holders.TryGetValue(r.Id, out var h) ? r with { HolderName = h.FullName, HolderNumber = h.PersonnelNumber } : r).ToList();
+        }
+
+        return rows;
     }
 }

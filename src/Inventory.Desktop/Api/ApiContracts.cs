@@ -121,7 +121,7 @@ public sealed record HoldingView(
     int Quantity,
     string? AssetId = null);
 
-public sealed record StockPositionLine(Guid ItemTypeId, string ItemCode, string Nomenclature, string TrackingModeCode, int InStore, int OutOnDuty, int AwayForMaintenance, int Total);
+public sealed record StockPositionLine(Guid ItemTypeId, string ItemCode, string Nomenclature, string TrackingModeCode, int InStore, int OutOnDuty, int AwayForMaintenance, int Total, int IssuedToPeople = 0);
 
 // Transactions
 public sealed record DocumentListItem(Guid Id, string DocumentKindCode, string DocumentNumber, Guid UnitId, string StatusCode, DateTime EffectiveAt, Guid MakerUserId, DateTime? PostedAt, Guid? FromStoreId, Guid? ToStoreId, Guid? ReversesDocumentId, string? MakerName = null);
@@ -200,7 +200,7 @@ public sealed record ReturnLineInput(Guid IssueLineId, int Quantity, Guid? Retur
 public sealed record ReturnRequest(DateTime EffectiveAt, IReadOnlyList<ReturnLineInput> Lines);
 
 // Approvals
-public sealed record ApprovalRequestListItem(Guid Id, string ActionCode, string SubjectType, Guid SubjectId, string SubjectReference, Guid ScopeUnitId, Guid MakerUserId, string StatusCode, DateTime SubmittedAt, DateTime? CompletedAt, string? MakerName = null);
+public sealed record ApprovalRequestListItem(Guid Id, string ActionCode, string SubjectType, Guid SubjectId, string SubjectReference, Guid ScopeUnitId, Guid MakerUserId, string StatusCode, DateTime SubmittedAt, DateTime? CompletedAt, string? MakerName = null, bool IsUrgent = false);
 
 public sealed record DecisionRequest(bool Approve, string? Remarks, string? Decision = null);
 
@@ -386,7 +386,7 @@ public sealed record DemandSubmitted(string StatusCode, Guid ApprovalRequestId);
 
 public sealed record DemandListItem(
     Guid Id, string DemandNumber, Guid UnitId, string StatusCode, string Purpose, DateOnly? RequiredBy, DateTime CreatedAt, Guid MakerUserId,
-    string? MakerName, DateTime? SubmittedAt, Guid? ApprovalRequestId, int LineCount);
+    string? MakerName, DateTime? SubmittedAt, Guid? ApprovalRequestId, int LineCount, bool IsUrgent = false);
 
 public sealed record DemandLineView(Guid Id, int LineNo, Guid ItemTypeId, string ItemCode, string ItemName, int Quantity, string? Remarks);
 
@@ -421,7 +421,10 @@ public sealed record GuidanceStep(int No, string Code, string State, string? Rol
 public sealed record WorkTask(
     string Kind, string SubjectType, Guid SubjectId, string Reference, string ActionCode, string? StepActionCode, string? PortalCode,
     string? RequiredRoleCode, Guid ScopeUnitId, bool CanActNow, DateTime Since,
-    string? Title = null, string? StageCode = null, DateOnly? DueDate = null, string? Detail = null);
+    string? Title = null, string? StageCode = null, DateOnly? DueDate = null, string? Detail = null, bool IsUrgent = false, string? WorkflowCode = null);
+
+/// <summary>One record that went through a workflow and that the signed-in person made, decided or worked on ("All records").</summary>
+public sealed record MyRecord(string WorkflowCode, string Number, string? Summary, string StatusCode, DateTime At, string SubjectType, Guid SubjectId, Guid UnitId, string MyRole);
 
 public sealed record StepEligibility(bool CanDecideNow, string? Reason);
 

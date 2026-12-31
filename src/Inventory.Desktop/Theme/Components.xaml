@@ -67,6 +67,37 @@
     </Style.Triggers>
   </Style>
 
+  <!-- ===== A fact value toned green (all clear) or red (needs attention); untoned facts look as before ===== -->
+  <Style x:Key="Border.FactTone" TargetType="Border">
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Padding" Value="0" />
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding Tone}" Value="Good">
+        <Setter Property="Background" Value="{DynamicResource Brush.SuccessTint}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.SuccessBorder}" />
+        <Setter Property="Padding" Value="8,3" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding Tone}" Value="Bad">
+        <Setter Property="Background" Value="{DynamicResource Brush.DangerTint}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.DangerBorder}" />
+        <Setter Property="Padding" Value="8,3" />
+      </DataTrigger>
+    </Style.Triggers>
+  </Style>
+  <Style x:Key="Text.FactTone" TargetType="TextBlock">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding Tone}" Value="Good">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Success}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding Tone}" Value="Bad">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+      </DataTrigger>
+    </Style.Triggers>
+  </Style>
+
   <!-- ===== Message bar ===== -->
   <Style TargetType="c:MessageBar">
     <Setter Property="Focusable" Value="False" />

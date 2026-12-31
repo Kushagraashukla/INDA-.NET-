@@ -113,6 +113,20 @@ internal sealed class WorkflowQueryData(InventoryDbContext db) : IWorkflowQueryD
         return (request.Id, request.StatusCode, last?.StepNo, last?.StepActionCode, last?.DecisionCode);
     }
 
+    public async Task<IReadOnlySet<Guid>> UrgentIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    {
+        if (ids.Count == 0)
+        {
+            return new HashSet<Guid>();
+        }
+
+        var open = await db.PermanentIssues.AsNoTracking()
+            .Where(p => p.IsUrgent && (ids.Contains(p.DemandId) || ids.Contains(p.Id)) && p.StageCode != Inventory.Domain.Modules.Demands.PermanentIssueStages.Closed
+                && p.StageCode != Inventory.Domain.Modules.Demands.PermanentIssueStages.Cancelled && p.StageCode != Inventory.Domain.Modules.Demands.PermanentIssueStages.Expired)
+            .Select(p => new { p.Id, p.DemandId }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return open.SelectMany(p => new[] { p.Id, p.DemandId }).ToHashSet();
+    }
+
     public async Task<IReadOnlyList<DemandListItem>> MakerOpenDemandsAsync(Guid userId, CancellationToken cancellationToken) =>
         await db.Demands.AsNoTracking()
             .Where(d => d.MakerUserId == userId && (d.StatusCode == DemandStatuses.Draft || d.StatusCode == DemandStatuses.Returned))

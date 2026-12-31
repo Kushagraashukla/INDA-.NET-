@@ -22,6 +22,10 @@ internal sealed class PdfReportRenderer : IReportRenderer
     private const double CellPadding = 3;
     private const double CharWidth = FontSize * 0.5; // average Helvetica glyph width, used for layout estimates
     private static readonly Encoding Latin1 = Encoding.Latin1;
+    private const string Classification = "CONFIDENTIAL";
+    private const int EmblemWidth = 288;
+    private const int EmblemHeight = 356;
+    private static readonly Lazy<byte[]> Emblem = new(LoadEmblem);
 
     public string FormatCode => ReportFormats.Pdf;
 
@@ -47,7 +51,8 @@ internal sealed class PdfReportRenderer : IReportRenderer
         {
             page = new StringBuilder();
             pages.Add(page);
-            y = PageHeight - Margin;
+            Centered(page, PageHeight - 24, Classification, bold: true, size: 9, underline: true);
+            y = PageHeight - Margin - 10;
         }
 
         void Text(double x, double atY, string text, bool bold, double size = FontSize) =>
@@ -56,7 +61,16 @@ internal sealed class PdfReportRenderer : IReportRenderer
         void Line(double atY) => page.Append(CultureInfo.InvariantCulture, $"{Margin:0.##} {atY:0.##} m {PageWidth - Margin:0.##} {atY:0.##} l S\n");
 
         NewPage();
-        Text(Margin, y - 14, document.Title, bold: true, size: 14);
+
+        // Letterhead: emblem, system name, then the title underlined, as on every printed document.
+        const double emblemHeight = 56;
+        var emblemWidth = emblemHeight * EmblemWidth / EmblemHeight;
+        page.Append(CultureInfo.InvariantCulture, $"q {emblemWidth:0.##} 0 0 {emblemHeight:0.##} {Margin:0.##} {y - emblemHeight:0.##} cm /Im1 Do Q\n");
+        Centered(page, y - 20, "EKBHARAT ARMOURY", bold: true, size: 18);
+        y -= emblemHeight + 6;
+        Line(y);
+        y -= 6;
+        Centered(page, y - 12, document.Title.ToUpperInvariant(), bold: true, size: 12, underline: true);
         y -= 24;
         foreach (var (label, value) in document.Header)
         {
@@ -64,8 +78,10 @@ internal sealed class PdfReportRenderer : IReportRenderer
             y -= LineHeight + 1;
         }
 
+        var sectionNumber = 0;
         foreach (var section in document.Sections)
         {
+            sectionNumber++;
             var widths = ColumnWidths(section);
             var headerLines = section.Columns.Select((c, i) => Wrap(c.Label, widths[i])).ToList();
             var headerHeight = headerLines.Max(l => l.Count) * LineHeight + CellPadding;
@@ -122,7 +138,7 @@ internal sealed class PdfReportRenderer : IReportRenderer
             }
 
             y -= 10;
-            Text(Margin, y - 10, section.Heading, bold: true, size: 10);
+            Text(Margin, y - 10, $"{sectionNumber}. {section.Heading}", bold: true, size: 10);
             y -= 16;
             ColumnHeader();
             if (section.Rows.Count == 0)
@@ -145,10 +161,31 @@ internal sealed class PdfReportRenderer : IReportRenderer
         for (var i = 0; i < pages.Count; i++)
         {
             page = pages[i];
-            Text(Margin, Margin - 14, $"{document.Title}  -  page {i + 1} of {pages.Count}", bold: false, size: 7);
+            Centered(page, Margin - 6, Classification, bold: true, size: 9, underline: true);
+            Text(Margin, Margin - 18, $"{document.Title}  -  page {i + 1} of {pages.Count}", bold: false, size: 7);
         }
 
         return pages;
+    }
+
+    /// <summary>Text centred on the page (estimated glyph widths), optionally underlined.</summary>
+    private static void Centered(StringBuilder page, double atY, string text, bool bold, double size, bool underline = false)
+    {
+        var width = text.Length * size * (bold ? 0.58 : 0.5);
+        var x = (PageWidth - width) / 2;
+        page.Append(CultureInfo.InvariantCulture, $"BT /{(bold ? "F2" : "F1")} {size:0.##} Tf {x:0.##} {atY:0.##} Td ({Escape(text)}) Tj ET\n");
+        if (underline)
+        {
+            page.Append(CultureInfo.InvariantCulture, $"{x:0.##} {atY - 1.5:0.##} m {x + width:0.##} {atY - 1.5:0.##} l S\n");
+        }
+    }
+
+    private static byte[] LoadEmblem()
+    {
+        using var stream = typeof(PdfReportRenderer).Assembly.GetManifestResourceStream("Inventory.Infrastructure.Emblem.rgb.z");
+        using var memory = new MemoryStream();
+        stream?.CopyTo(memory);
+        return memory.ToArray();
     }
 
     /// <summary>Column widths proportional to the longest content (capped), scaled to the printable width.</summary>
@@ -241,18 +278,28 @@ internal sealed class PdfReportRenderer : IReportRenderer
         }
 
         Write("%PDF-1.4\n%âãÏÓ\n");
-        var kids = string.Join(' ', Enumerable.Range(0, pages.Count).Select(i => string.Create(CultureInfo.InvariantCulture, $"{6 + (2 * i)} 0 R")));
+        var kids = string.Join(' ', Enumerable.Range(0, pages.Count).Select(i => string.Create(CultureInfo.InvariantCulture, $"{7 + (2 * i)} 0 R")));
         Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
         Object(2, string.Create(CultureInfo.InvariantCulture, $"<< /Type /Pages /Kids [{kids}] /Count {pages.Count} >>"));
         Object(3, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
         Object(4, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
         Object(5, $"<< /Title ({Escape(title)}) /Producer (InventorySystem) >>");
+        var emblem = Emblem.Value;
+        while (offsets.Count < 6)
+        {
+            offsets.Add(0);
+        }
+
+        offsets[5] = output.Position;
+        Write(string.Create(CultureInfo.InvariantCulture, $"6 0 obj\n<< /Type /XObject /Subtype /Image /Width {EmblemWidth} /Height {EmblemHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length {emblem.Length} >>\nstream\n"));
+        output.Write(emblem);
+        Write("\nendstream\nendobj\n");
         for (var i = 0; i < pages.Count; i++)
         {
-            var pageId = 6 + (2 * i);
+            var pageId = 7 + (2 * i);
             var content = "0.4 w\n" + pages[i];
             Object(pageId, string.Create(CultureInfo.InvariantCulture,
-                $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {PageWidth} {PageHeight}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents {pageId + 1} 0 R >>"));
+                $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {PageWidth} {PageHeight}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /Im1 6 0 R >> >> /Contents {pageId + 1} 0 R >>"));
             Object(pageId + 1, string.Create(CultureInfo.InvariantCulture, $"<< /Length {Latin1.GetByteCount(content)} >>\nstream\n{content}\nendstream"));
         }
 

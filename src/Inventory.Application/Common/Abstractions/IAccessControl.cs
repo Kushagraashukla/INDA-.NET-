@@ -11,6 +11,12 @@ public interface IAccessControl
     Task DemandAsync(string permissionCode, Guid unitId, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Permission must be granted at least once, for any unit (read-only visibility across the whole organization).
+    /// Never use for changes: those stay tied to the unit via <see cref="DemandAsync"/>.
+    /// </summary>
+    Task DemandAnywhereAsync(string permissionCode, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Permission must be granted installation-wide, i.e. at a top-level unit including sub-units.
     /// Used for configuration that is not tied to one unit (catalogue, roles, hierarchy levels).
     /// </summary>

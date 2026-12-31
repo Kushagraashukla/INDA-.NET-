@@ -10,6 +10,10 @@ namespace Inventory.Desktop.ViewModels.Pages;
 
 public sealed record DemandRow(DemandListItem Demand, string Unit, string Maker, string? IssueStage = null)
 {
+    public bool IsUrgent => Demand.IsUrgent;
+
+    public string Workflow => WorkflowNames.ForCode(IssueStage is null ? "DMD.DEMAND" : "DMD.PERMANENT_ISSUE");
+
     public string Created => Demand.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HHmm' Hrs'", Localization.Loc.Instance.Culture);
 }
 
@@ -258,7 +262,7 @@ public sealed partial class DemandViewModel(PageContext context) : DemandEditing
 
     public bool CanDispatch => Guide?.Guidance.NextActionCode == "DISPATCH" && Session.Can(Capability.RecordStock);
 
-    public bool CanForward => Guide is { CanActNow: true, Guidance.NextActionCode: "FORWARD" };
+    public bool CanForward => !IsPermanentIssue && Guide is { CanActNow: true, Guidance.NextActionCode: "FORWARD" };
 
     public string? SimulatedText => Detail?.External is { } x
         ? L.Format("Demand.External.Done", x.Reference, x.ForwardedByName ?? "—", x.AuthorisedAt.ToLocalTime().ToString("dd MMM yyyy, HHmm' Hrs'", L.Culture))
@@ -285,6 +289,7 @@ public sealed partial class DemandViewModel(PageContext context) : DemandEditing
 
     /// <summary>True for a permanent-issue (W1) demand: it follows its own chain, so the ordinary demand guidance and stages are replaced by its own steps and timeline.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanForward))]
     public partial bool IsPermanentIssue { get; set; }
 
     public ObservableCollection<IssueStageRow> IssueStages { get; } = [];
@@ -361,8 +366,8 @@ public sealed partial class DemandViewModel(PageContext context) : DemandEditing
         IssueFacts.Add(new IssueFact(L["Hav.Field.Basis"], d.EntitlementBasis));
         IssueFacts.Add(new IssueFact(L["Hav.Entitlement"],
             $"{L["Entitlement." + d.Entitlement.StatusCode]} ({d.Entitlement.Held}/{(d.Entitlement.Authorised?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "—")})"));
-        IssueFacts.Add(new IssueFact(L["Hav.Col.OnCharge"], L.Format("Hav.HeldOfType", d.HeldOfSameType)
-            + (d.Item.IdenticalItemHeld ? " · " + L["Issue.Flag.Duplicate"] : string.Empty)));
+        var held = HeldOfTypeView.Of(d);
+        IssueFacts.Add(new IssueFact(L["Hav.Col.OnCharge"], held.Text, held.Tone));
         if (d.Order?.OrderNumber is { } order)
         {
             IssueFacts.Add(new IssueFact(L["Hav.Order"], $"{order} ({d.Order.StatusCode})"));

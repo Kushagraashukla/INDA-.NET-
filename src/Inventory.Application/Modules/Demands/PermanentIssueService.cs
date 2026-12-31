@@ -284,6 +284,28 @@ public sealed class PermanentIssueService(
             },
             cancellationToken);
 
+    /// <summary>The toggle back: whoever may mark a demand urgent can take the flag off again while it still waits for the Subedar Major.</summary>
+    public Task ClearUrgentAsync(Guid demandId, string? remarks, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteInTransactionAsync(
+            async ct =>
+            {
+                var demand = Guard.Found(await demands.FindAsync(demandId, ct).ConfigureAwait(false), "Demand", demandId);
+                var issue = Guard.Found(await data.FindByDemandAsync(demandId, ct).ConfigureAwait(false), "Permanent issue", demandId);
+                await access.DemandAsync(PermissionCatalog.DemandUrgent, demand.UnitId, ct).ConfigureAwait(false);
+                var user = await access.GetActiveUserIdAsync(ct).ConfigureAwait(false);
+                Guard.Rule(demand.StatusCode == DemandStatuses.Submitted && await CurrentStepRoleAsync(demand, ct).ConfigureAwait(false) == SubedarMajorRole,
+                    "dmd.permanent.urgent_stage", "A demand is marked urgent while it waits for the Subedar Major.");
+                Guard.Rule(issue.IsUrgent, "dmd.permanent.urgent_not_set", "The demand is not marked urgent.");
+                issue.IsUrgent = false;
+                issue.UrgentMarkedByUserId = null;
+                issue.UrgentMarkedAt = null;
+                issue.UrgentDueAt = null;
+                Log(demandId, "UNMARKED_URGENT", user, issue.StageCode, string.IsNullOrWhiteSpace(remarks) ? null : remarks.Trim());
+                await unitOfWork.SaveChangesAsync(ct).ConfigureAwait(false);
+                return true;
+            },
+            cancellationToken);
+
     /// <summary>Adjutant: records that an approver is absent and who may decide in their place (null = no delegate).</summary>
     public Task<Guid> CreateDelegationAsync(CreateDelegation command, CancellationToken cancellationToken)
     {

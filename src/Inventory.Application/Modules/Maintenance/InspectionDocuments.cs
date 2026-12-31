@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using Inventory.Application.Queries;
+using static Inventory.Application.Common.Documents.OfficialDocument;
 
 namespace Inventory.Application.Modules.Maintenance;
 
@@ -22,11 +23,9 @@ public static class InspectionDocuments
         ArgumentNullException.ThrowIfNull(detail);
         ArgumentNullException.ThrowIfNull(serialNumbers);
 
-        var b = new StringBuilder(4096);
-        AppendHead(b, $"Inspection Checklist {detail.Inspection.InspectionNumber}");
+        var b = Open($"Inspection Checklist {detail.Inspection.InspectionNumber}", unitName, extraCss: ExtraCss);
         AppendChecklist(b, detail, unitName, inspectionTypeName, storeName, template, serialNumbers, "Inspection Checklist");
-        b.Append("</body></html>");
-        return b.ToString();
+        return Close(b);
     }
 
     /// <summary>
@@ -37,57 +36,43 @@ public static class InspectionDocuments
     {
         ArgumentNullException.ThrowIfNull(record);
         var f = record.Firing;
-        var b = new StringBuilder(8192);
-        AppendHead(b, $"Training Firing Record {f.FiringNumber}");
-        b.Append("<h1>Training Firing Record</h1><div class=\"meta\">Controlled document — not an authorised Army order · Firing: <strong>")
-            .Append(H(f.FiringNumber)).Append("</strong></div><table><tbody>");
-        Pair(b, "Unit", record.UnitName);
-        Pair(b, "Training date", f.TrainingDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-        Pair(b, "Purpose", f.Purpose);
-        Pair(b, "Training order", f.AuthorityReference);
-        Pair(b, "Status", f.StatusCode);
-        Pair(b, "Rounds issued", f.IssuedQuantity?.ToString(CultureInfo.InvariantCulture) ?? "—");
-        Pair(b, "Rounds expended", f.ExpendedQuantity?.ToString(CultureInfo.InvariantCulture) ?? "—");
-        Pair(b, "Rounds returned", f.ReturnedQuantity?.ToString(CultureInfo.InvariantCulture) ?? "—");
-        b.Append("</tbody></table><h2>Steps</h2><table><thead><tr><th class=\"no\">#</th><th>Step</th><th>Record</th></tr></thead><tbody>");
+        var b = Open($"Training Firing Record {f.FiringNumber}", record.UnitName, extraCss: ExtraCss);
+        Heading(b, "Training Firing Record", "Firing: " + f.FiringNumber);
+        Controlled(b);
+        Rows(b,
+            ("Unit", record.UnitName),
+            ("Training date", f.TrainingDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+            ("Purpose", f.Purpose),
+            ("Training order", f.AuthorityReference),
+            ("Status", f.StatusCode),
+            ("Rounds issued", f.IssuedQuantity?.ToString(CultureInfo.InvariantCulture) ?? "—"),
+            ("Rounds expended", f.ExpendedQuantity?.ToString(CultureInfo.InvariantCulture) ?? "—"),
+            ("Rounds returned", f.ReturnedQuantity?.ToString(CultureInfo.InvariantCulture) ?? "—"));
+        Section(b, 1, "Steps");
         var step = 1;
+        Table(b, ["#", "Step", "Record"],
+            record.Steps.Select(x => new[] { (step++).ToString(CultureInfo.InvariantCulture), x.Title, x.Sheet is null ? "Pending" : $"{x.Sheet.Detail.Inspection.InspectionNumber} — {x.Sheet.Detail.Inspection.StatusCode}" }));
+        Signatures(b, "Training Officer", "Armourer", "Quartermaster");
         foreach (var (title, sheet) in record.Steps)
         {
-            b.Append("<tr><td class=\"no\">").Append(step++).Append("</td><td>").Append(H(title)).Append("</td><td>")
-                .Append(sheet is null ? "Pending" : H($"{sheet.Detail.Inspection.InspectionNumber} — {sheet.Detail.Inspection.StatusCode}")).Append("</td></tr>");
-        }
-
-        b.Append("</tbody></table><div class=\"sigs\"><div class=\"sig\">Training Officer</div><div class=\"sig\">Armourer</div><div class=\"sig\">Quartermaster</div></div>");
-        foreach (var (title, sheet) in record.Steps)
-        {
-            b.Append("<div class=\"pg\"></div>");
+            EndPage(b);
+            BeginPage(b, record.UnitName, newSheet: true);
             if (sheet is null)
             {
-                b.Append("<h1>").Append(H(title)).Append("</h1><div class=\"meta\">Not yet recorded for this firing.</div>");
+                Heading(b, title, "Not yet recorded for this firing.");
                 continue;
             }
 
             AppendChecklist(b, sheet.Detail, sheet.UnitName, sheet.InspectionTypeName, sheet.StoreName, sheet.Template, sheet.SerialNumbers, title);
         }
 
-        b.Append("</body></html>");
-        return b.ToString();
+        return Close(b);
     }
 
-    private static void AppendHead(StringBuilder b, string title)
-    {
-        b.Append("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>")
-            .Append(H(title)).Append("</title><style>")
-            .Append("body{font-family:Segoe UI,Arial,sans-serif;font-size:12px;color:#111;margin:24px}")
-            .Append("h1{font-size:18px;margin:0 0 4px}h2{font-size:13px;margin:16px 0 6px;border-bottom:1px solid #333;padding-bottom:2px}")
-            .Append(".meta{font-size:11px;color:#444;margin-bottom:12px}")
-            .Append("table{width:100%;border-collapse:collapse;margin:8px 0 12px}")
-            .Append("th,td{border:1px solid #555;padding:5px 7px;text-align:left;vertical-align:top}")
-            .Append("th{background:#eee;font-weight:600}.no{width:38px;text-align:center}")
-            .Append(".sigs{display:flex;gap:32px;margin-top:42px}.sig{flex:1;border-top:1px solid #111;padding-top:4px;font-size:11px}")
-            .Append(".pg{page-break-before:always;margin-top:24px}")
-            .Append("@media print{body{margin:12mm}}</style></head><body>");
-    }
+    private const string ExtraCss = ".no{width:38px;text-align:center}";
+
+    private static void Controlled(StringBuilder b) =>
+        b.Append("<div class=\"small\">Controlled document — not an authorised Army order.</div>");
 
     private static void AppendChecklist(
         StringBuilder b,
@@ -100,19 +85,16 @@ public static class InspectionDocuments
         string heading)
     {
         var i = detail.Inspection;
-        b.Append("<h1>").Append(H(heading)).Append("</h1>");
-        b.Append("<div class=\"meta\">Controlled document — not an authorised Army order · Inspection: <strong>")
-            .Append(H(i.InspectionNumber)).Append("</strong></div>");
-
-        b.Append("<table><tbody>");
-        Pair(b, "Unit", unitName);
-        Pair(b, "Inspection type", inspectionTypeName);
-        Pair(b, "Checklist template", template is not null ? $"{template.Name} (v{template.VersionNo})" : "None attached");
-        Pair(b, "Store", storeName ?? "—");
-        Pair(b, "Inspected on", i.InspectedAt.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture));
-        Pair(b, "Reference / order", detail.SourceReference ?? "—");
-        Pair(b, "Status", i.StatusCode);
-        b.Append("</tbody></table>");
+        Heading(b, heading, "Inspection: " + i.InspectionNumber);
+        Controlled(b);
+        Rows(b,
+            ("Unit", unitName),
+            ("Inspection type", inspectionTypeName),
+            ("Checklist template", template is not null ? $"{template.Name} (v{template.VersionNo})" : "None attached"),
+            ("Store", storeName ?? "—"),
+            ("Inspected on", i.InspectedAt.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture)),
+            ("Reference / order", detail.SourceReference ?? "—"),
+            ("Status", i.StatusCode));
 
         if (template is not null)
         {
@@ -153,11 +135,8 @@ public static class InspectionDocuments
         }
 
         b.Append("</tbody></table>");
-        b.Append("<div class=\"sigs\"><div class=\"sig\">Inspecting Officer</div><div class=\"sig\">Kote JCO / NCO</div><div class=\"sig\">Reviewing Authority</div></div>");
+        Signatures(b, "Inspecting Officer", "Kote JCO / NCO", "Reviewing Authority");
     }
-
-    private static void Pair(StringBuilder b, string label, string value) =>
-        b.Append("<tr><th style=\"width:200px\">").Append(H(label)).Append("</th><td>").Append(H(value)).Append("</td></tr>");
 
     private static string H(string value) => WebUtility.HtmlEncode(value);
 }

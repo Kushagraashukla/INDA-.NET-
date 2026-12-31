@@ -658,6 +658,11 @@ internal static class ApiEndpoints
             await s.MarkUrgentAsync(id, r.Remarks, ct).ConfigureAwait(false);
             return Results.NoContent();
         });
+        perm.MapPost("/{id:guid}/urgent/clear", async (Guid id, HandoverStepRequest r, PermanentIssueService s, CancellationToken ct) =>
+        {
+            await s.ClearUrgentAsync(id, r.Remarks, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
         perm.MapGet("/{id:guid}/documents/{kind}", async (Guid id, string kind, PermanentIssueQueries s, DocumentBarcodes barcodes, CancellationToken ct) =>
             Results.Content(await barcodes.AddAsync(PermanentIssueDocuments.Render(kind, await s.DetailAsync(id, ct).ConfigureAwait(false)), ct).ConfigureAwait(false), "text/html; charset=utf-8"));
         perm.MapPost("/{id:guid}/voucher", (Guid id, IssueHandoverService s, CancellationToken ct) => s.PrepareVoucherAsync(id, ct));
@@ -801,6 +806,8 @@ internal static class ApiEndpoints
         var wf = api.MapGroup("/workflow").WithTags("Workflow");
         wf.MapGet("/guidance", (string subjectType, Guid subjectId, WorkflowQueries s, CancellationToken ct) => s.GuidanceAsync(subjectType, subjectId, ct));
         wf.MapGet("/tasks", (WorkflowQueries s, CancellationToken ct) => s.TasksAsync(ct));
+        wf.MapGet("/my-records", ([AsParameters] ListQuery q, RecordQueries s, CancellationToken ct) =>
+            s.MineAsync(new MyRecordFilter(q.Search, q.Kind, q.Status, q.From, q.To), q.Page, ct));
     }
 
     /// <summary>W3 return / take back an item. Every step is a separate permission checked by the service (<c>ret.raise</c>, <c>ret.receive</c>, <c>ret.verify</c>, <c>ret.acknowledge</c>, <c>ret.account</c>).</summary>

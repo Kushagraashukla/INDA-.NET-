@@ -11,9 +11,14 @@ public sealed record ApprovalRow(ApprovalRequestListItem Request, string Action,
 {
     public string Reference => Request.SubjectReference;
 
+    public string Workflow => WorkflowNames.ForCode(Request.ActionCode);
+
     public string Status => Request.StatusCode;
 
     public DateTime SubmittedAt => Request.SubmittedAt;
+
+    /// <summary>The W1 demand is marked urgent: the flag stays on its approval at every step.</summary>
+    public bool IsUrgent => Request.IsUrgent;
 
     /// <summary>For a duty issue document: which indent, soldier and item it is for (so the approver knows what they are approving).</summary>
     public string? Summary { get; set; }
@@ -144,7 +149,7 @@ public sealed partial class ApprovalsViewModel(PageContext context) : PageViewMo
 
         Requests.Clear();
         var ordered = Tab == ApprovalTab.Waiting
-            ? rows.OrderBy(r => r.SubmittedAt)                                   // oldest first: first come, first decided
+            ? rows.OrderByDescending(r => r.SubmittedAt)                         // newest first
             : rows.OrderByDescending(r => r.Request.CompletedAt ?? r.SubmittedAt); // most recent decisions first
         foreach (var row in ordered)
         {
@@ -325,8 +330,8 @@ public sealed partial class ApprovalsViewModel(PageContext context) : PageViewMo
                     SubjectFacts.Add(new(L["Demand.Field.Purpose"], pi.Purpose));
                     SubjectFacts.Add(new(L["Hav.Field.Basis"], pi.EntitlementBasis));
                     SubjectFacts.Add(new(L["Hav.Entitlement"], L["Entitlement." + pi.Entitlement.StatusCode]));
-                    SubjectFacts.Add(new(L["Demand.Section.PermanentIssue"], L.Format("Hav.HeldOfType", pi.HeldOfSameType)
-                        + (pi.Item.IdenticalItemHeld ? " — " + L["Issue.Flag.Duplicate"] : string.Empty)));
+                    var held = HeldOfTypeView.Of(pi);
+                    SubjectFacts.Add(new(L["Demand.Section.PermanentIssue"], held.Text, held.Tone));
                     if (pi.RequiredBy is { } due)
                     {
                         SubjectFacts.Add(new(L["Hav.Field.RequiredBy"], due.ToString("dd MMM yyyy", L.Culture)));
@@ -449,6 +454,7 @@ public sealed partial class ApprovalsViewModel(PageContext context) : PageViewMo
             L.Format("Approvals.Approve.Message", row.Action, row.Reference),
             L["Approvals.Approve.Confirm"],
             [.. SubjectFacts.Select(f => new KeyValuePair<string, string>(f.Label, f.Value))],
+            FactTones: SubjectFacts.Where(f => f.Tone is not null).ToDictionary(f => f.Label, f => f.Tone!),
             Consequence: L[row.Request.ActionCode == "DMD.PERMANENT_ISSUE" ? "Approvals.Approve.ConsequenceW1" : "Approvals.Approve.Consequence"]));
         if (!confirmed)
         {

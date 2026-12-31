@@ -1,6 +1,6 @@
 ﻿using System.Globalization;
-using System.Net;
 using System.Text;
+using static Inventory.Application.Common.Documents.OfficialDocument;
 
 namespace Inventory.Application.Modules.Demands;
 
@@ -29,10 +29,15 @@ public static class ReturnDocuments
     {
         ArgumentNullException.ThrowIfNull(r);
         ArgumentNullException.ThrowIfNull(people);
-        var b = Page($"Return voucher {r.ReturnNumber}");
+        var b = Open($"Return voucher {r.ReturnNumber}");
         for (var i = 0; i < Copies.Length; i++)
         {
-            b.Append(i == 0 ? "<section>" : "<section class=\"next\">");
+            if (i > 0)
+            {
+                EndPage(b);
+                BeginPage(b, null, newSheet: true);
+            }
+
             Heading(b, "Return voucher", $"{r.ReturnNumber} - {Copies[i]}");
             Rows(b,
                 ("Soldier", r.PersonName), ("Reason", r.ReasonName), ("Reference", r.ReasonReference), ("Status", r.StatusCode),
@@ -49,16 +54,15 @@ public static class ReturnDocuments
                     l.ConditionCode ?? "—", l.ReturnDocumentNumber ?? "—", l.LineStatusCode,
                 }));
             Signatures(b, "Soldier", "Kote NCO", "Kote JCO", "Quartermaster");
-            b.Append("</section>");
         }
 
-        return End(b);
+        return Close(b);
     }
 
     public static string ClearanceCertificate(ClearanceStatus status, TimeSpan utcOffset = default)
     {
         ArgumentNullException.ThrowIfNull(status);
-        var b = Page($"Clearance certificate - {status.PersonName}");
+        var b = Open($"Clearance certificate - {status.PersonName}");
         Heading(b, "Soldier clearance certificate", status.PersonName);
         Rows(b, ("Soldier", status.PersonName), ("Checked", Time(status.CheckedAt, utcOffset)), ("Result", status.Cleared ? "Nothing outstanding" : "ITEMS OUTSTANDING"));
         b.Append("<p>Scope of this check (as of the time above): items issued to this soldier on the recorded issue documents, and open discrepancies against the soldier.</p>");
@@ -71,7 +75,7 @@ public static class ReturnDocuments
             new[] { "Ammunition accounts, private arms deposits, team assignments, appointment handovers", "NOT CHECKED - scope awaiting authority decision D6" },
         });
         Signatures(b, "Quartermaster", "Company Commander");
-        return End(b);
+        return Close(b);
     }
 
     /// <summary>A UTC instant shown in the organization's fixed offset (TIMEZONE_OFFSET), labelled with that offset.</summary>
@@ -80,64 +84,4 @@ public static class ReturnDocuments
             ? value.Add(offset).ToString(Stamp, CultureInfo.InvariantCulture) + (offset == TimeSpan.Zero ? " UTC" : " UTC" + (offset < TimeSpan.Zero ? "-" : "+") + offset.Duration().ToString("hh\\:mm", CultureInfo.InvariantCulture))
             : "—";
 
-    private static StringBuilder Page(string title) => new StringBuilder(
-        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>" + WebUtility.HtmlEncode(title) + "</title><style>" +
-        "body{font-family:Segoe UI,Arial,sans-serif;margin:24px;color:#000}h1{font-size:20px;margin:0 0 4px}.ref{font-family:Consolas,monospace;margin-bottom:12px}" +
-        "table{border-collapse:collapse;width:100%;margin-bottom:16px}td,th{border:1px solid #444;padding:5px 7px;text-align:left;font-size:12px}th{background:#eee}" +
-        "table.kv th{width:34%}.sig{display:inline-block;width:22%;margin:28px 1.5% 0 0;border-top:1px solid #000;font-size:12px}.next{page-break-before:always}" +
-        "</style></head><body>");
-
-    private static void Heading(StringBuilder b, string title, string reference) =>
-        b.Append("<h1>").Append(WebUtility.HtmlEncode(title)).Append("</h1><div class=\"ref\">").Append(WebUtility.HtmlEncode(reference)).Append("</div>");
-
-    private static void Rows(StringBuilder b, params (string Label, string? Value)[] rows)
-    {
-        b.Append("<table class=\"kv\">");
-        foreach (var (label, value) in rows)
-        {
-            b.Append("<tr><th>").Append(WebUtility.HtmlEncode(label)).Append("</th><td>").Append(WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(value) ? "—" : value)).Append("</td></tr>");
-        }
-
-        b.Append("</table>");
-    }
-
-    private static void Table(StringBuilder b, string[] headings, IEnumerable<string[]> rows)
-    {
-        b.Append("<table><tr>");
-        foreach (var heading in headings)
-        {
-            b.Append("<th>").Append(WebUtility.HtmlEncode(heading)).Append("</th>");
-        }
-
-        b.Append("</tr>");
-        var any = false;
-        foreach (var row in rows)
-        {
-            any = true;
-            b.Append("<tr>");
-            foreach (var cell in row)
-            {
-                b.Append("<td>").Append(WebUtility.HtmlEncode(cell)).Append("</td>");
-            }
-
-            b.Append("</tr>");
-        }
-
-        if (!any)
-        {
-            b.Append("<tr><td colspan=\"").Append(headings.Length).Append("\">No records.</td></tr>");
-        }
-
-        b.Append("</table>");
-    }
-
-    private static void Signatures(StringBuilder b, params string[] roles)
-    {
-        foreach (var role in roles)
-        {
-            b.Append("<div class=\"sig\">").Append(WebUtility.HtmlEncode(role)).Append("</div>");
-        }
-    }
-
-    private static string End(StringBuilder b) => b.Append("</body></html>").ToString();
 }

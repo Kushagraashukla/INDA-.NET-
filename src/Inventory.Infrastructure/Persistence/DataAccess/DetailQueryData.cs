@@ -567,7 +567,7 @@ internal sealed class DetailQueryData(InventoryDbContext db) : IDetailQueryData
                                s.StepActionCode, role == null ? null : role.Name, role == null ? null : role.PortalCode))
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         return new ApprovalRequestDetail(
-            new ApprovalRequestListItem(r.Id, r.ActionCode, r.SubjectType, r.SubjectId, r.SubjectReference, r.ScopeUnitId, r.MakerUserId, r.StatusCode, r.SubmittedAt, r.CompletedAt, maker),
+            new ApprovalRequestListItem(r.Id, r.ActionCode, r.SubjectType, r.SubjectId, r.SubjectReference, r.ScopeUnitId, r.MakerUserId, r.StatusCode, r.SubmittedAt, r.CompletedAt, maker, db.PermanentIssues.Any(p => (p.DemandId == r.SubjectId || p.Id == r.SubjectId) && p.IsUrgent && p.StageCode != Inventory.Domain.Modules.Demands.PermanentIssueStages.Closed && p.StageCode != Inventory.Domain.Modules.Demands.PermanentIssueStages.Cancelled && p.StageCode != Inventory.Domain.Modules.Demands.PermanentIssueStages.Expired)),
             steps);
     }
 

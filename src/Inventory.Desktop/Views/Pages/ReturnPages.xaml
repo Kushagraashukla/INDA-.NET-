@@ -25,6 +25,7 @@
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
                 <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Number}" Width="*" />
+                <DataGridTextColumn Header="{l:T Column.Workflow}" Binding="{Binding Workflow}" Width="*" />
                 <DataGridTextColumn Header="{l:T Hav.Field.Soldier}" Binding="{Binding Soldier}" Width="2*" />
                 <DataGridTextColumn Header="{l:T Column.Status}" Binding="{Binding Status}" Width="*" />
                 <DataGridTextColumn Header="{l:T ReturnDesk.Col.Lines}" Binding="{Binding Lines}" Width="*" />
@@ -73,7 +74,7 @@
                 <ItemsControl ItemsSource="{Binding ExpectedLines}" Margin="0,0,0,8" AutomationProperties.Name="{l:T ReturnDesk.Section.Lines}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="{x:Type p:ReturnLineRow}">
-                      <WrapPanel Margin="0,0,0,6">
+                      <WrapPanel Margin="0,0,0,6" Background="Transparent" c:RowTick.Enabled="True">
                         <CheckBox IsChecked="{Binding Tick, UpdateSourceTrigger=PropertyChanged}" Content="{Binding Item}" MinWidth="220" Margin="0,0,12,0" VerticalAlignment="Center" />
                         <TextBox Text="{Binding SerialEntry, UpdateSourceTrigger=PropertyChanged}" Width="220" MaxLength="80" Margin="0,0,12,0"
                                  Visibility="{Binding IsSerialized, Converter={StaticResource BoolToVisible}}" AutomationProperties.Name="{l:T ReturnDesk.Field.Serial}" />
@@ -192,7 +193,7 @@
                 <ItemsControl ItemsSource="{Binding RaiseLines}" Margin="8" AutomationProperties.Name="{l:T ReturnDesk.Section.Items}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="{x:Type p:RaiseLine}">
-                      <WrapPanel Margin="0,0,0,6">
+                      <WrapPanel Margin="0,0,0,6" Background="Transparent" c:RowTick.Enabled="True">
                         <CheckBox IsChecked="{Binding Selected, UpdateSourceTrigger=PropertyChanged}" MinWidth="320" Margin="0,0,12,0" VerticalAlignment="Center">
                           <TextBlock>
                             <Run Text="{Binding Item, Mode=OneWay}" FontWeight="SemiBold" /> <Run Text="{Binding Serial, Mode=OneWay}" /> · <Run Text="{Binding Outstanding, Mode=OneWay}" />

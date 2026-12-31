@@ -218,6 +218,15 @@ public sealed partial class IncomingDispatchesViewModel(PageContext context) : P
     public string DispatchFacts => Dispatch is null ? string.Empty
         : L.Format("Incoming.Facts", Reference.StoreName(Dispatch.Document.FromStoreId), Reference.StoreName(Dispatch.Document.ToStoreId), Dispatch.AuthorityReference ?? "—");
 
+    private Guid? _focusId;
+
+    /// <summary>Opened from "Your pending work" with the record id: that record is selected so the person lands on the work, not on a list.</summary>
+    public override Task OnNavigatedToAsync(object? parameter, CancellationToken ct)
+    {
+        _focusId = parameter as Guid?;
+        return base.OnNavigatedToAsync(parameter, ct);
+    }
+
     protected override async Task<bool> LoadAsync(CancellationToken ct)
     {
         var tasks = await Api.TasksAsync(ct);
@@ -227,7 +236,8 @@ public sealed partial class IncomingDispatchesViewModel(PageContext context) : P
             Incoming.Add(new IncomingRow(t, t.Since.ToLocalTime().ToString("dd MMM yyyy, HHmm' Hrs'", L.Culture)));
         }
 
-        Selected = null;
+        Selected = _focusId is { } focus ? Incoming.FirstOrDefault(i => i.Task.SubjectId == focus) : null;
+        _focusId = null;
         return Incoming.Count > 0;
     }
 

@@ -94,6 +94,7 @@
             <DataGrid ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" MaxHeight="320" AutomationProperties.Name="{l:T Hav.Section.Track}">
               <DataGrid.Columns>
                 <DataGridTextColumn Header="{l:T Column.Number}" Binding="{Binding Item.DemandNumber}" Width="140" />
+                <DataGridTextColumn Header="{l:T Column.Workflow}" Binding="{Binding Workflow}" Width="*" />
                 <DataGridTextColumn Header="{l:T Hav.Field.Soldier}" Binding="{Binding Item.PersonName}" Width="*" />
                 <DataGridTextColumn Header="{l:T Column.Item}" Binding="{Binding Item.ItemName}" Width="*" />
                 <DataGridTextColumn Header="{l:T Column.Status}" Binding="{Binding Stage}" Width="170" />
@@ -162,6 +163,13 @@
                 <DataGridTextColumn Header="{l:T Hav.Field.Soldier}" Binding="{Binding Item.PersonName}" Width="*" />
                 <DataGridTextColumn Header="{l:T Column.Item}" Binding="{Binding Item.ItemName}" Width="*" />
                 <DataGridTextColumn Header="{l:T Column.Status}" Binding="{Binding Stage}" Width="170" />
+                <DataGridTemplateColumn Header="{l:T Hav.Col.Flags}" Width="110">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                      <c:StatusBadge Status="URGENT" Visibility="{Binding IsUrgent, Converter={StaticResource BoolToVisible}}" />
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
                 <DataGridTextColumn Header="{l:T Desk.Col.Action}" Binding="{Binding Action}" Width="*" />
               </DataGrid.Columns>
             </DataGrid>
@@ -183,10 +191,12 @@
               <c:FormField Label="{l:T Desk.Field.Defect}" Margin="0,0,0,12" Visibility="{Binding NeedsDefect, Converter={StaticResource BoolToVisible}}">
                 <TextBox Text="{Binding Defect, UpdateSourceTrigger=PropertyChanged}" MaxLength="300" AutomationProperties.Name="{l:T Desk.Field.Defect}" />
               </c:FormField>
-              <c:FormField Label="{l:T Workflow.Field.Remarks}" Margin="0,0,0,12">
+              <c:FormField Label="{l:T Workflow.Field.Remarks}" Margin="0,0,0,12" Visibility="{Binding NeedsRemarks, Converter={StaticResource BoolToVisible}}">
                 <TextBox Text="{Binding Remarks, UpdateSourceTrigger=PropertyChanged}" MaxLength="300" AutomationProperties.Name="{l:T Workflow.Field.Remarks}" />
               </c:FormField>
-              <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="{l:T Desk.Perform}" Command="{Binding PerformCommand}" />
+              <CheckBox IsChecked="{Binding UrgentOn}" Content="{l:T Issue.Toggle.Urgent}" Margin="0,0,0,12" MinHeight="32"
+                        Visibility="{Binding IsMarkUrgentRow, Converter={StaticResource BoolToVisible}}" AutomationProperties.Name="{l:T Issue.Toggle.Urgent}" />
+              <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="{Binding PerformText}" Command="{Binding PerformCommand}" />
             </StackPanel>
           </Border>
           <TextBlock Text="{l:T Desk.Section.NoDelegate}" Style="{StaticResource Text.Overline}" Margin="0,0,0,8" />

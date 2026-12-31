@@ -238,7 +238,7 @@ public sealed class PermanentIssueQueries(
             if (await CanDecideAsync(item, user, cancellationToken).ConfigureAwait(false))
             {
                 actions.Add(IssueActions.Decide);
-                if (item.WaitingForRoleCode == PermanentIssueService.SubedarMajorRole && !item.IsUrgent)
+                if (item.WaitingForRoleCode == PermanentIssueService.SubedarMajorRole)
                 {
                     await AddIf(PermissionCatalog.DemandUrgent, IssueActions.Mark).ConfigureAwait(false);
                 }
